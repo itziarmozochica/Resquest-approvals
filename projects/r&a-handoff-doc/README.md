@@ -8,7 +8,7 @@ Four pages, most still empty: **Home**, **Gap review**, **Impact**, **Versions**
 | Home | `index.html` | Title, link to the prototype and What's new (read from `versions.html`). The screen map is a placeholder until the prototype is captured |
 | Gap review | `gap.html` | Empty: no features to review yet |
 | Impact | `impact.html` | Empty skeleton (question, numbers, next reads). No login, no data |
-| Versions | `versions.html` | Release 1 |
+| Versions | `versions.html` | Releases 1 and 2 |
 
 ## Run it
 
