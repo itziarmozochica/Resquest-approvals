@@ -1,4 +1,6 @@
 <div [fzAssistantHost]="assistantHostConfig" class="information-request-detail" data-testid="information-request-detail">
+  <ignt-breadcrumb class="information-request-detail__breadcrumb" [items]="breadcrumbItems()" data-testid="information-request-detail-breadcrumb" />
+
   @if (loading()) {
     <p class="information-request-detail__loading" data-testid="information-request-detail-loading">
       {{ 'informationRequests.detail.loading' | translate }}
@@ -10,106 +12,124 @@
   } @else if (request()) {
     @let ir = request()!;
 
-    <ignt-wrapper-card [elevation]="1">
-      <header class="information-request-detail__header">
-        <h1 class="information-request-detail__title">{{ 'informationRequests.detail.title' | translate }}</h1>
-        <div class="information-request-detail__header-actions">
-          <app-drive-folder-button
-            [launchId]="launchId()"
-            [folderUrl]="ir.driveFolderUrl ?? null"
-            [hasLaunchFallback]="!ir.isHubPermissionsEnabled"
-          />
-          @if (canCancel()) {
-            <ignt-button
-              variant="secondary"
-              [label]="'informationRequests.detail.cancel' | translate"
-              [disabled]="isLifecycleUpdating()"
-              (click)="cancel()"
-              data-testid="information-request-detail-cancel"
-            ></ignt-button>
-          } @else if (canReactivate()) {
-            <ignt-button
-              variant="secondary"
-              [label]="'informationRequests.detail.reactivate' | translate"
-              [disabled]="isLifecycleUpdating()"
-              (click)="reactivate()"
-              data-testid="information-request-detail-reactivate"
-            ></ignt-button>
-          }
-          @if (canEvaluate()) {
-            <ignt-button
-              variant="primary"
-              [label]="'informationRequests.detail.evaluate' | translate"
-              (click)="evaluate()"
-              data-testid="information-request-detail-evaluate"
-            ></ignt-button>
-          }
-          <ignt-tag [sentiment]="statusTagSentiment(ir.status)" variant="outline" [attr.data-status]="ir.status">
-            {{ statusLabelKey(ir.status) | translate }}
-          </ignt-tag>
-          @if (canCreatePlan()) {
-            <ignt-button
-              *permissionBased="Permissions.CAN_CREATE_PLANS"
-              variant="primary"
-              [label]="(creatingPlan() ? 'informationRequests.detail.creatingPlan' : 'informationRequests.detail.createPlan') | translate"
-              [disabled]="creatingPlan()"
-              (click)="createPlan()"
-              data-testid="information-request-detail-create-plan"
-            ></ignt-button>
-          }
-        </div>
-        @if (createPlanErrorKey(); as createPlanErrorKey) {
-          <p
-            class="information-request-detail__save-status information-request-detail__save-status--error"
-            data-testid="information-request-detail-create-plan-error"
-          >
-            {{ 'informationRequests.detail.createPlanErrors.' + createPlanErrorKey | translate }}
-          </p>
-        }
-        @if (createdPlanId(); as createdPlanId) {
-          <p
-            class="information-request-detail__save-status information-request-detail__save-status--success"
-            data-testid="information-request-detail-create-plan-success"
-          >
-            {{ 'informationRequests.detail.createPlanSuccess' | translate: { id: createdPlanId } }}
-          </p>
-        }
-      </header>
-
-      <div class="information-request-detail__summary">
-        <dl class="information-request-detail__meta">
-          <dt>{{ 'informationRequests.detail.name' | translate }}</dt>
-          <dd data-testid="information-request-detail-name">{{ ir.title || '—' }}</dd>
-          <dt>{{ 'informationRequests.detail.createdBy' | translate }}</dt>
-          <dd>{{ ir.createdBy || '—' }}</dd>
-          <dt>{{ 'informationRequests.detail.createdAt' | translate }}</dt>
-          <dd>{{ ir.createdAt | date: 'medium' }}</dd>
-          <dt>{{ 'informationRequests.detail.dueDate' | translate }}</dt>
-          <dd data-testid="information-request-detail-due-date">{{ ir.dueDate ? (ir.dueDate | date: 'mediumDate') : '—' }}</dd>
-        </dl>
-        <dl
-          class="information-request-detail__meta information-request-detail__description"
-          data-testid="information-request-detail-description"
-        >
-          <dt>{{ 'informationRequests.detail.description' | translate }}</dt>
-          <dd>{{ ir.description || '—' }}</dd>
-        </dl>
+    <header class="information-request-detail__header">
+      <div class="information-request-detail__title-group">
+        <h1 class="information-request-detail__title" data-testid="information-request-detail-title">
+          {{ ir.title || ('informationRequests.detail.title' | translate) }}
+        </h1>
+        <ignt-tag [sentiment]="statusTagSentiment(ir.status)" variant="outline" [attr.data-status]="ir.status">
+          {{ statusLabelKey(ir.status) | translate }}
+        </ignt-tag>
       </div>
-    </ignt-wrapper-card>
+      <div class="information-request-detail__header-actions">
+        <app-drive-folder-button
+          [launchId]="launchId()"
+          [folderUrl]="ir.driveFolderUrl ?? null"
+          [hasLaunchFallback]="!ir.isHubPermissionsEnabled"
+        />
+        @if (canEvaluate()) {
+          <ignt-button
+            variant="primary"
+            [label]="'informationRequests.detail.evaluate' | translate"
+            (click)="evaluate()"
+            data-testid="information-request-detail-evaluate"
+          ></ignt-button>
+        }
+        @if (canCreatePlan()) {
+          <ignt-button
+            *permissionBased="Permissions.CAN_CREATE_PLANS"
+            variant="primary"
+            [label]="(creatingPlan() ? 'informationRequests.detail.creatingPlan' : 'informationRequests.detail.createPlan') | translate"
+            [disabled]="creatingPlan()"
+            (click)="createPlan()"
+            data-testid="information-request-detail-create-plan"
+          ></ignt-button>
+        }
+        @if (hasHeaderActions()) {
+          <ignt-button
+            variant="secondary"
+            [label]="'approvals.detail.actionsLabel' | translate"
+            [trailingIcon]="{ name: 'chevron-down', variant: 'solid' }"
+            [igntMenuTriggerFor]="actionsMenu"
+            data-testid="information-request-detail-actions"
+          />
+          <ng-template #actionsMenu>
+            <ignt-menu>
+              @if (canCancel()) {
+                <ignt-menu-item
+                  [label]="'informationRequests.detail.cancel' | translate"
+                  value="cancel"
+                  [disabled]="isLifecycleUpdating()"
+                  (triggered)="cancel()"
+                  data-testid="information-request-detail-cancel"
+                />
+              } @else if (canReactivate()) {
+                <ignt-menu-item
+                  [label]="'informationRequests.detail.reactivate' | translate"
+                  value="reactivate"
+                  [disabled]="isLifecycleUpdating()"
+                  (triggered)="reactivate()"
+                  data-testid="information-request-detail-reactivate"
+                />
+              }
+              @if (canEditAlertsFromMenu()) {
+                <ignt-menu-item
+                  [label]="'approvals.detail.editAlerts' | translate"
+                  value="edit-alerts"
+                  (triggered)="goToEditAlerts()"
+                  data-testid="information-request-detail-edit-alerts"
+                />
+              }
+              @if (canEditFields() && !editingFields() && showsAnswers()) {
+                <ignt-menu-item
+                  [label]="'informationRequests.detail.fieldConfig.edit' | translate"
+                  value="edit-fields"
+                  [disabled]="loadingFieldCatalog()"
+                  (triggered)="enterFieldEditing()"
+                  data-testid="information-request-detail-edit-fields"
+                />
+              }
+            </ignt-menu>
+          </ng-template>
+        }
+      </div>
+    </header>
 
-    @if (canViewAlerts()) {
-      <ignt-wrapper-card [elevation]="1">
+    @if (createPlanErrorKey(); as createPlanErrorKey) {
+      <p
+        class="information-request-detail__save-status information-request-detail__save-status--error"
+        data-testid="information-request-detail-create-plan-error"
+      >
+        {{ 'informationRequests.detail.createPlanErrors.' + createPlanErrorKey | translate }}
+      </p>
+    }
+    @if (createdPlanId(); as createdPlanId) {
+      <p
+        class="information-request-detail__save-status information-request-detail__save-status--success"
+        data-testid="information-request-detail-create-plan-success"
+      >
+        {{ 'informationRequests.detail.createPlanSuccess' | translate: { id: createdPlanId } }}
+      </p>
+    }
+
+    <div class="information-request-detail__box" data-testid="information-request-detail-box">
+      <dl class="information-request-detail__meta" data-testid="information-request-detail-meta">
+        <dt>{{ 'informationRequests.detail.description' | translate }}</dt>
+        <dd data-testid="information-request-detail-description">{{ ir.description || '—' }}</dd>
+        <dt>{{ 'informationRequests.detail.createdBy' | translate }}</dt>
+        <dd>{{ ir.createdBy || '—' }}</dd>
+        <dt>{{ 'informationRequests.detail.createdAt' | translate }}</dt>
+        <dd>{{ ir.createdAt | date: 'medium' }}</dd>
+        <dt>{{ 'informationRequests.detail.dueDate' | translate }}</dt>
+        <dd data-testid="information-request-detail-due-date">{{ ir.dueDate ? (ir.dueDate | date: 'mediumDate') : '—' }}</dd>
+      </dl>
+    </div>
+
+    @if (canViewAlerts() && isCancelled()) {
+      <div class="information-request-detail__box">
         <section class="information-request-detail__section" data-testid="information-request-detail-alerts">
           <header class="information-request-detail__alerts-header">
             <h2>{{ 'informationRequests.new.steps.alerts' | translate }}</h2>
-            @if (!editingAlerts() && canManageAlerts()) {
-              <ignt-button
-                variant="secondary"
-                [label]="'common.edit' | translate"
-                (click)="openAlertsEditor()"
-                data-testid="information-request-detail-edit-alerts"
-              ></ignt-button>
-            }
           </header>
           @if (editingAlerts()) {
             <app-alert-config-form
@@ -151,7 +171,7 @@
             ></app-alert-config-form>
           }
         </section>
-      </ignt-wrapper-card>
+      </div>
     }
 
     @if (showsAiDeclaration()) {
@@ -193,19 +213,10 @@
     >
       <ignt-tabs-item [label]="'informationRequests.detail.tabs.detail' | translate">
         @if (showsAnswers()) {
-          <ignt-wrapper-card [elevation]="2">
+          <div class="information-request-detail__box">
             <section class="information-request-detail__section" data-testid="information-request-detail-questions">
               <header class="information-request-detail__questions-header">
                 <h2>{{ 'informationRequests.detail.answers' | translate }}</h2>
-                @if (canEditFields() && !editingFields()) {
-                  <ignt-button
-                    variant="secondary"
-                    [label]="(loadingFieldCatalog() ? 'common.loading' : 'informationRequests.detail.fieldConfig.edit') | translate"
-                    [disabled]="loadingFieldCatalog()"
-                    (click)="enterFieldEditing()"
-                    data-testid="information-request-detail-edit-fields"
-                  ></ignt-button>
-                }
                 @if (saving()) {
                   <span class="information-request-detail__save-status" data-testid="information-request-detail-saving">
                     {{ 'informationRequests.detail.saving' | translate }}
@@ -236,6 +247,12 @@
                 @if (editingFields()) {
                   <p class="information-request-detail__field-config-hint" data-testid="information-request-detail-field-config-hint">
                     {{ 'informationRequests.detail.fieldConfig.hint' | translate }}
+                  </p>
+                }
+
+                @if (!ir.questions?.length && !editingFields()) {
+                  <p class="information-request-detail__no-answers" data-testid="information-request-detail-no-answers">
+                    {{ 'informationRequests.detail.noAnswers' | translate }}
                   </p>
                 }
 
@@ -325,17 +342,14 @@
                 </footer>
               }
             </section>
-          </ignt-wrapper-card>
+          </div>
         }
       </ignt-tabs-item>
 
       <ignt-tabs-item [label]="'informationRequests.detail.tabs.history' | translate">
-        <ignt-wrapper-card [elevation]="1">
-          <section class="information-request-detail__section" data-testid="information-request-detail-history">
-            <h2>{{ 'editHistory.title' | translate }}</h2>
-            <app-edit-history-view [entries]="ir.editHistory" />
-          </section>
-        </ignt-wrapper-card>
+        <section class="information-request-detail__history" data-testid="information-request-detail-history">
+          <app-edit-history-view [entries]="ir.editHistory" />
+        </section>
       </ignt-tabs-item>
     </ignt-tabs>
   }

@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 
 import { AlertConfigFormComponent } from '@fz-original/app/modules/ir-approval/shared/components/alert-config-form/alert-config-form.component';
 import { DriveFolderButtonComponent } from '@fz-original/app/modules/ir-approval/shared/components/drive-folder-button/drive-folder-button.component';
@@ -51,19 +51,28 @@ import { PartnerService } from '@fz-original/app/shared/services/partner/partner
 import { ToastService } from '@fz-original/app/shared/services/toast/toast.service';
 import { Permissions } from '@fz-original/app/shared/services/user/permissions';
 import { UserService } from '@fz-original/app/shared/services/user/user.service';
-import { IgntButtonComponent, IgntButtonIcon, IgntDialogService, IgntTooltipDirective } from '@ignite/common';
+import {
+  IgntBreadcrumbComponent,
+  IgntBreadcrumbItem,
+  IgntButtonComponent,
+  IgntButtonIcon,
+  IgntDialogService,
+  IgntMenuComponent,
+  IgntMenuItemComponent,
+  IgntMenuTriggerForDirective,
+  IgntTooltipDirective,
+} from '@ignite/common';
 import { IgntIconComponent } from '@ignite/icon';
 import { IgntCheckboxComponent } from '@ignite/legacy/components/ignt-checkbox/ignt-checkbox.component';
 import { IgntIconButtonComponent } from '@ignite/legacy/components/ignt-icon-button/ignt-icon-button.component';
 import { IgntTabsItemComponent } from '@ignite/legacy/components/ignt-tabs/ignt-tabs-item/ignt-tabs-item.component';
 import { IgntTabsComponent } from '@ignite/legacy/components/ignt-tabs/ignt-tabs.component';
 import { IgntTagComponent, TagSentiment } from '@ignite/legacy/components/ignt-tag/ignt-tag.component';
-import { IgntWrapperCardComponent } from '@ignite/legacy/components/ignt-wrapper-card/ignt-wrapper-card.component';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { combineLatest, EMPTY, Observable, of } from 'rxjs';
 import { catchError, defaultIfEmpty, exhaustMap, filter, finalize, map, switchMap, take, tap } from 'rxjs/operators';
 
-import { ApprovalAddItemsComponent, ApprovalAddItemsKind } from '../../components/approval-add-items/approval-add-items.component';
+import { ApprovalAddItemsKind } from '../../components/approval-add-items/approval-add-items.component';
 import { ApprovalItemCommentsComponent } from '../../components/approval-item-comments/approval-item-comments.component';
 import { ApprovalItemReviewComponent } from '../../components/approval-item-review/approval-item-review.component';
 import {
@@ -153,10 +162,13 @@ interface ApprovalUrlItem {
     ReactiveFormsModule,
     TranslateModule,
     AlertConfigFormComponent,
+    IgntBreadcrumbComponent,
     IgntButtonComponent,
     IgntTooltipDirective,
     IgntCheckboxComponent,
-    IgntWrapperCardComponent,
+    IgntMenuComponent,
+    IgntMenuItemComponent,
+    IgntMenuTriggerForDirective,
     IgntTagComponent,
     IgntTabsComponent,
     IgntTabsItemComponent,
@@ -165,7 +177,6 @@ interface ApprovalUrlItem {
     ApprovalItemCommentsComponent,
     ApprovalItemReviewComponent,
     ApprovalReviewProgressComponent,
-    ApprovalAddItemsComponent,
     ApprovalSpreadsheetComponent,
     DriveFolderButtonComponent,
     DriveSyncBadgeComponent,
@@ -184,6 +195,20 @@ export class ApprovalDetailComponent {
   readonly loading = signal<boolean>(true);
   readonly error = signal<DetailErrorKey | null>(null);
   readonly launchId = signal<string>('');
+  protected readonly canEditAlertsFromMenu = computed<boolean>(() => !this.editingAlerts() && !this.isAlertConfigFrozen() && this.canManageAlerts());
+  readonly breadcrumbItems = computed<IgntBreadcrumbItem[]>(() => [
+    {
+      label: String(this.#translate.instant('projectManagement.records.breadcrumbRoot')),
+      routerLink: ['/project-management/projects'],
+      type: 'router',
+    },
+    {
+      label: String(this.#translate.instant('projectManagement.records.listTitle')),
+      routerLink: ['/project-management/projects', this.launchId()],
+      type: 'router',
+    },
+    { label: String(this.#translate.instant('approvals.detail.title')), type: 'label' },
+  ]);
   readonly partnerId = signal<number | null>(null);
   readonly activeTabIndex = signal<number>(0);
   readonly previewFile = signal<PreviewFile | null>(null);
@@ -256,6 +281,15 @@ export class ApprovalDetailComponent {
   readonly #reviewStagingVersion = signal<number>(0);
   /** Items covered by the decision currently in flight. Empty whenever nothing is being submitted. */
   readonly reviewingItemIds = signal<ReadonlySet<string>>(new Set<string>());
+  protected hasHeaderActions(approval: Approval): boolean {
+    return (
+      this.canCancel() ||
+      this.canReactivate() ||
+      this.canEditAlertsFromMenu() ||
+      (this.canAddItems() && this.addItemsKind(approval) !== null)
+    );
+  }
+
   /** Folder key → "every descendant asset is selected", recomputed only when selection or the tree changes. */
   readonly #folderSelection = computed<ReadonlyMap<string, boolean>>(() => {
     const selected = this.selectedItemIds();
@@ -304,6 +338,7 @@ export class ApprovalDetailComponent {
   readonly #ziflowService = inject(ZiflowFoldersService);
   readonly #partnerService = inject(PartnerService);
   readonly #activatedRoute = inject(ActivatedRoute);
+  readonly #router = inject(Router);
   readonly #dialogService = inject(IgntDialogService);
   readonly #toastService = inject(ToastService);
   readonly #translate = inject(TranslateService);
@@ -540,6 +575,20 @@ export class ApprovalDetailComponent {
       this.#userService.hasPermission(Permissions.CAN_SUBMIT_APPROVAL) &&
       this.#optimizely.isFeatureEnabled(FeatureFlags.PROJECT_MANAGEMENT_FZ) === true
     );
+  }
+
+  goToAddItems(): void {
+    const approval = this.approval();
+    if (!approval) return;
+    const base = this.launchId() ? ['/project-management/projects', this.launchId(), 'approvals'] : ['/project-management/approvals'];
+    void this.#router.navigate([...base, approval.id, 'add-items']);
+  }
+
+  goToEditAlerts(): void {
+    const approval = this.approval();
+    if (!approval) return;
+    const base = this.launchId() ? ['/project-management/projects', this.launchId(), 'approvals'] : ['/project-management/approvals'];
+    void this.#router.navigate([...base, approval.id, 'alerts']);
   }
 
   openAlertsEditor(): void {
