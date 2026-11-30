@@ -45,7 +45,7 @@ const MENU_ICONS = {
   versions: '<circle cx="8" cy="8" r="5.7"/><path d="M8 4.8V8l2.2 1.5"/>'
 };
 const PAGES = [
-    { id: 'list', label: 'List', href: 'list.html', title: 'List', sections: [['table-header', 'Table header'], ['rows', 'Rows']] },
+    { id: 'list', label: 'List', href: 'list.html', title: 'List', sections: [['table-header', 'Table header'], ['rows', 'Rows'], ['feedback', 'Feedback']] },
     { id: 'filters', label: 'Filters', href: 'filters.html', title: 'Filters', sections: [['form-type', 'Form type'], ['status', 'Status'], ['fields', 'Field filters']] },
     { id: 'header', label: 'Header', href: 'header.html', title: 'Header', sections: [['top-bar', 'Top bar']] },
     { id: 'home', label: 'Home', title: 'Requests & Approval handoff', href: 'index.html', sections: [] },
@@ -54,7 +54,7 @@ const PAGES = [
     { id: 'gap', label: 'Gap review', href: 'gap.html', title: 'Gap review', sections: [
       ['start', 'Start here'], ['archived', 'Archived']] },
     { id: 'versions', label: 'Versions', href: 'versions.html', sections: [
-      ['r1', 'Release 1']] },
+      ['r2', 'Release 2'], ['r1', 'Release 1']] },
   ];
   const curId = document.body.dataset.page || 'home';
   const cur = PAGES.find(p => p.id === curId) || PAGES[0];
