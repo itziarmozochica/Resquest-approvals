@@ -26,13 +26,21 @@ import { CreateMainPlanService } from '@fz-original/app/shared/services/plan/cre
 import { ToastService } from '@fz-original/app/shared/services/toast/toast.service';
 import { Permissions } from '@fz-original/app/shared/services/user/permissions';
 import { UserService } from '@fz-original/app/shared/services/user/user.service';
-import { IgntButtonComponent, IgntDialogService, IgntPillButtonComponent } from '@ignite/common';
+import {
+  IgntBreadcrumbComponent,
+  IgntBreadcrumbItem,
+  IgntButtonComponent,
+  IgntDialogService,
+  IgntMenuComponent,
+  IgntMenuItemComponent,
+  IgntMenuTriggerForDirective,
+  IgntPillButtonComponent,
+} from '@ignite/common';
 import { AlertSentiment } from '@ignite/legacy/components/ignt-alert/ignt-alert.component';
 import { IgntCheckboxComponent } from '@ignite/legacy/components/ignt-checkbox/ignt-checkbox.component';
 import { IgntTabsItemComponent } from '@ignite/legacy/components/ignt-tabs/ignt-tabs-item/ignt-tabs-item.component';
 import { IgntTabsComponent } from '@ignite/legacy/components/ignt-tabs/ignt-tabs.component';
 import { IgntTagComponent, TagSentiment } from '@ignite/legacy/components/ignt-tag/ignt-tag.component';
-import { IgntWrapperCardComponent } from '@ignite/legacy/components/ignt-wrapper-card/ignt-wrapper-card.component';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { combineLatest, defer, forkJoin, Observable, of, Subject, Subscription } from 'rxjs';
 import { catchError, debounceTime, exhaustMap, filter, map, switchMap, take, takeUntil, takeWhile, tap } from 'rxjs/operators';
@@ -97,8 +105,11 @@ const FIELD_CONFIG_ERROR_KEY_BY_CODE: Record<string, FieldConfigErrorKey> = {
     TranslateModule,
     AlertConfigFormComponent,
     FzAssistantHostDirective,
-    IgntWrapperCardComponent,
     IgntTagComponent,
+    IgntBreadcrumbComponent,
+    IgntMenuComponent,
+    IgntMenuItemComponent,
+    IgntMenuTriggerForDirective,
     IgntButtonComponent,
     IgntPillButtonComponent,
     IgntCheckboxComponent,
@@ -128,6 +139,19 @@ export class InformationRequestDetailComponent {
   readonly loading = signal<boolean>(true);
   readonly error = signal<DetailErrorKey | null>(null);
   readonly launchId = signal<string>('');
+  readonly breadcrumbItems = computed<IgntBreadcrumbItem[]>(() => [
+    {
+      label: String(this.#translateService.instant('projectManagement.records.breadcrumbRoot')),
+      routerLink: ['/project-management/projects'],
+      type: 'router',
+    },
+    {
+      label: String(this.#translateService.instant('projectManagement.records.listTitle')),
+      routerLink: ['/project-management/projects', this.launchId()],
+      type: 'router',
+    },
+    { label: String(this.#translateService.instant('informationRequests.detail.title')), type: 'label' },
+  ]);
   readonly partnerId = signal<number | null>(null);
   readonly saving = signal<boolean>(false);
   readonly saveError = signal<boolean>(false);
@@ -880,6 +904,24 @@ export class InformationRequestDetailComponent {
 
   onTabChange(index: number): void {
     this.activeTabIndex.set(index);
+  }
+
+  protected readonly canEditAlertsFromMenu = computed<boolean>(() => !this.editingAlerts() && !this.isCancelled() && this.canManageAlerts());
+
+  protected hasHeaderActions(): boolean {
+    return (
+      this.canCancel() ||
+      this.canReactivate() ||
+      this.canEditAlertsFromMenu() ||
+      (this.canEditFields() && !this.editingFields() && this.showsAnswers())
+    );
+  }
+
+  goToEditAlerts(): void {
+    const ir = this.request();
+    if (!ir) return;
+    const base = this.launchId() ? ['/project-management/projects', this.launchId(), 'information-requests'] : ['/project-management/information-requests'];
+    void this.#router.navigate([...base, ir.id, 'alerts']);
   }
 
   openAlertsEditor(): void {

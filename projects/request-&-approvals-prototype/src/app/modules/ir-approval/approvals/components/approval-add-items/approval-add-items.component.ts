@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, OnInit, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 
@@ -51,16 +51,22 @@ interface DrivePreflightSummary extends DriveFileValidation {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ApprovalAddItemsComponent {
+export class ApprovalAddItemsComponent implements OnInit {
   readonly partnerId = input<number | null>(null);
   readonly launchId = input<string>('');
   readonly approvalId = input<string>('');
   readonly description = input<string>('');
   readonly kind = input<ApprovalAddItemsKind>('url');
   readonly disabled = input<boolean>(false);
+  /** When false the host renders its own entry point and calls `toggle()`; only the open panel is shown. */
+  readonly showHeader = input<boolean>(true);
+  /** Opens the panel as soon as the component is created (used by the dedicated page). */
+  readonly startOpen = input<boolean>(false);
 
   /** Emitted after items were appended and the approval was re-sent for validation. */
   readonly added = output<void>();
+  /** Emitted whenever the panel closes: cancelled, or after a successful send. */
+  readonly closed = output<void>();
 
   readonly open = signal<boolean>(false);
   readonly submitting = signal<boolean>(false);
@@ -148,8 +154,15 @@ export class ApprovalAddItemsComponent {
     this.open.set(true);
   }
 
+  ngOnInit(): void {
+    if (this.startOpen()) {
+      this.open.set(true);
+    }
+  }
+
   close(): void {
     this.open.set(false);
+    this.closed.emit();
     this.error.set(false);
     if (this.kind() === 'asset') {
       this.#resetAssetDraft();

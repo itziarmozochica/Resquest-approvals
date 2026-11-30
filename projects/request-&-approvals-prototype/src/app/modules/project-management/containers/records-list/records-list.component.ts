@@ -31,7 +31,6 @@ import {
   IgntMenuItemComponent,
   IgntMenuTriggerForDirective,
 } from '@ignite/common';
-import { IgntIconButtonComponent } from '@ignite/legacy/components/ignt-icon-button/ignt-icon-button.component';
 import { IgntTagComponent, TagSentiment } from '@ignite/legacy/components/ignt-tag/ignt-tag.component';
 import {
   IgntTableColumnComponent,
@@ -124,7 +123,6 @@ interface RecordVm {
     IgntButtonComponent,
     IgntDialogContentComponent,
     IgntDialogHeaderComponent,
-    IgntIconButtonComponent,
     IgntMenuComponent,
     IgntMenuItemComponent,
     IgntMenuTriggerForDirective,
@@ -166,6 +164,7 @@ export class RecordsListComponent implements OnInit {
   readonly #partnerId = signal<number | null>(null);
   readonly #projectNames = signal<ReadonlyMap<string, string>>(new Map<string, string>());
   readonly launch = signal<Project | null>(null);
+  readonly pageSize = 10;
   readonly filtersPanel = viewChild<TemplateRef<unknown>>('filtersPanel');
   readonly searchConfig = computed<IgntTableSearchConfig>(() => ({ searchQuery: this.titleFilter() }));
   readonly hasActiveFilters = computed(
@@ -325,6 +324,17 @@ export class RecordsListComponent implements OnInit {
 
   onFilterClosed(): void {
     // Filters apply live from the side panel; nothing to commit on close.
+  }
+
+  createEvent(row: RecordVm): void {
+    if (row.request === undefined) {
+      return;
+    }
+    this.#openQuickSetupWizard(row, {
+      eventType: 'standard',
+      informationRequestId: row.request.id,
+      source: 'project_management',
+    });
   }
 
   duplicateRow(row: RecordVm): void {

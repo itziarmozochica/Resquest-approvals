@@ -60,6 +60,8 @@
       data-testid="records-list-table"
       [data]="rows()"
       [filterConfig]="filterConfig()"
+      [hasPagination]="true"
+      [pageSize]="pageSize"
       [searchConfig]="searchConfig()"
       [interactiveRows]="true"
       (filterClosed)="onFilterClosed()"
@@ -134,36 +136,7 @@
       <ignt-table-column key="actions" columnType="action" [header]="'approvals.list.columns.actions' | translate" [width]="96">
         <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">
           <div class="records-list__row-actions" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
-            @if (row.reviewable) {
-              <div class="records-list__actions">
-                <button
-                  type="button"
-                  ignt-icon-button
-                  class="records-list__approve"
-                  sentiment="secondary"
-                  size="small"
-                  [icon]="['fas', 'check-circle']"
-                  [disabled]="actionInProgress()"
-                  [attr.aria-label]="'approvals.list.actions.approve' | translate"
-                  [attr.title]="'approvals.list.actions.approve' | translate"
-                  (click)="approveRow(row, $event)"
-                  data-testid="records-list-approve"
-                ></button>
-                <button
-                  type="button"
-                  ignt-icon-button
-                  variant="danger"
-                  sentiment="secondary"
-                  size="small"
-                  [icon]="['fas', 'times-circle']"
-                  [disabled]="actionInProgress()"
-                  [attr.aria-label]="'approvals.list.actions.reject' | translate"
-                  [attr.title]="'approvals.list.actions.reject' | translate"
-                  (click)="rejectRow(row, $event)"
-                  data-testid="records-list-reject"
-                ></button>
-              </div>
-            } @else if (row.kind === 'approval' && row.result) {
+            @if (row.kind === 'approval' && row.result) {
               <ignt-tag
                 [sentiment]="resultSentiment(row.result)"
                 variant="outline"
@@ -173,18 +146,26 @@
                 {{ 'projectManagement.records.result.' + row.result | translate }}
               </ignt-tag>
             }
-            <button
-              type="button"
-              ignt-icon-button
-              sentiment="secondary"
+            <ignt-button
+              label=""
+              variant="tertiary"
+              sentiment="neutral"
               size="small"
-              [icon]="['fas', 'ellipsis-v']"
+              [leadingIcon]="{ name: 'ellipsis-v', variant: 'solid' }"
+              [ariaLabel]="'projectManagement.records.rowActions' | translate"
               [igntMenuTriggerFor]="rowMenu"
-              [attr.aria-label]="'projectManagement.records.rowActions' | translate"
               data-testid="records-list-row-menu"
-            ></button>
+            />
             <ng-template #rowMenu>
               <ignt-menu>
+                @if (row.kind === 'request') {
+                  <ignt-menu-item
+                    [label]="'projectManagement.records.createEvent' | translate"
+                    value="create-event"
+                    (triggered)="createEvent(row)"
+                    data-testid="records-list-create-event"
+                  />
+                }
                 <ignt-menu-item
                   [label]="'projectManagement.records.duplicate' | translate"
                   value="duplicate"
@@ -194,6 +175,7 @@
                 <ignt-menu-item
                   [label]="'projectManagement.records.remove' | translate"
                   value="remove"
+                  sentiment="danger"
                   (triggered)="removeRow(row)"
                   data-testid="records-list-remove"
                 />
@@ -205,7 +187,10 @@
     </ignt-table>
 
     @if (rows().length === 0) {
-      <p class="records-list__empty" data-testid="records-list-empty">{{ 'approvals.list.filters.noMatches' | translate }}</p>
+      <div class="records-list__empty" data-testid="records-list-empty">
+        <p class="records-list__empty-title">{{ 'projectManagement.records.emptyTitle' | translate }}</p>
+        <p class="records-list__empty-hint">{{ 'projectManagement.records.emptyHint' | translate }}</p>
+      </div>
     }
   }
 </div>

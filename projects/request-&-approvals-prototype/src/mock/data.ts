@@ -112,6 +112,14 @@ export const informationRequests = [
       timeline('IN_REVIEW', 'partner@example.com', 'Files uploaded', -3),
     ],
   }),
+  informationRequest('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', launches[0].id, {
+    title: 'Main event',
+    type: 'EVENT',
+    description: 'Details to set up the main event of the launch: name, dates, venue and ticket types.',
+    created_at: iso(-1),
+    updated_at: iso(-1),
+    timeline: [timeline('PENDING', 'pm@example.com', 'Created by PM', -1)],
+  }),
   informationRequest('cccccccc-1111-4111-8111-cccccccccccc', launches[1].id, {
     title: 'Confirm venue capacity per zone',
     type: 'OPERATIONS',
@@ -207,6 +215,57 @@ export const approvals = [
     ],
   }),
 ];
+
+// Filler records so the Barcelona launch spans two pages of the list (page size 10).
+const FILLER_REQUEST_TITLES = [
+  'Confirm stage dimensions',
+  'Upload sponsor logos',
+  'Provide emergency contact list',
+  'Share accessibility information',
+  'Confirm opening hours',
+  'Send catering requirements',
+  'Provide artist rider',
+  'Upload venue floor plan',
+];
+const FILLER_APPROVAL_TITLES = [
+  'Ticket artwork v1',
+  'Poster draft',
+  'Social media banner',
+  'Event description copy',
+  'Seating map',
+  'Merchandise catalogue',
+  'Press release',
+  'Email campaign header',
+];
+const fillerId = (prefix: string, index: number): string => `${prefix}-0000-4000-8000-${String(index + 1).padStart(12, '0')}`;
+
+informationRequests.push(
+  ...FILLER_REQUEST_TITLES.map((title, index) =>
+    informationRequest(fillerId('a1a1a1a1', index), launches[1].id, {
+      title,
+      type: index % 2 === 0 ? 'OPERATIONS' : 'CONTENT',
+      description: `${title} for the Barcelona Light Show.`,
+      created_at: iso(-(index + 1)),
+      updated_at: iso(-(index + 1)),
+      timeline: [timeline('PENDING', 'pm@example.com', 'Created by PM', -(index + 1))],
+    }),
+  ),
+);
+
+approvals.push(
+  ...FILLER_APPROVAL_TITLES.map((title, index) =>
+    approval(fillerId('b2b2b2b2', index), launches[1].id, {
+      title,
+      status: 'IN_REVIEW',
+      approval_type: index % 2 === 0 ? 'MARKETING_ASSET' : 'PRICING',
+      description: `Please review: ${title.toLowerCase()}.`,
+      due_date: iso(index + 3),
+      created_at: iso(-(index + 1)),
+      updated_at: iso(-(index + 1)),
+      timeline: [timeline('SUBMITTED', 'partner@example.com', 'Submitted for review', -(index + 1))],
+    }),
+  ),
+);
 
 export const approvalItemComments = [
   {
