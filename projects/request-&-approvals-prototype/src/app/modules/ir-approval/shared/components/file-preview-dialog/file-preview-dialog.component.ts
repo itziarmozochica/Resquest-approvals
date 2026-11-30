@@ -1,8 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, linkedSignal, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  output,
+  TemplateRef,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 
-import { IgntIconButtonComponent } from '@ignite/legacy/components/ignt-icon-button/ignt-icon-button.component';
+import { IgntButtonComponent, IgntDialogCloseDirective, IgntDialogModule, IgntDialogService, type IgntDialogRef } from '@ignite/common';
 import { TranslateModule } from '@ngx-translate/core';
 import { take, throwIfEmpty } from 'rxjs';
 
@@ -15,8 +28,7 @@ const NON_PREVIEWABLE_EXT = /\.(zip|rar|7z|tar|gz|exe|dmg|bin|iso|psd|ai|sketch)
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown.escape)': 'onEscape()' },
-  imports: [TranslateModule, IgntIconButtonComponent],
+  imports: [TranslateModule, IgntButtonComponent, IgntDialogCloseDirective, IgntDialogModule],
   selector: 'app-file-preview-dialog',
   standalone: true,
   styleUrl: './file-preview-dialog.component.scss',
@@ -32,7 +44,15 @@ export class FilePreviewDialogComponent {
   };
 
   readonly file = input<PreviewFile | null>(null);
+  /** Shows Approve / Reject in the footer. Closing with the X is always a plain cancel. */
+  readonly reviewable = input<boolean>(false);
   readonly closed = output<void>();
+  readonly approved = output<void>();
+  readonly rejected = output<void>();
+
+  readonly #dialogService = inject(IgntDialogService);
+  private readonly dialogTemplate = viewChild.required<TemplateRef<unknown>>('dialogTemplate');
+  #dialogRef: IgntDialogRef<'approve' | 'reject'> | null = null;
 
   readonly #sanitizer = inject(DomSanitizer);
   readonly #destroyRef = inject(DestroyRef);
@@ -85,14 +105,43 @@ export class FilePreviewDialogComponent {
       : this.#sanitizer.bypassSecurityTrustResourceUrl(`https://drive.google.com/file/d/${driveFileId}/preview`);
   });
 
-  close(): void {
-    this.closed.emit();
+  constructor() {
+    // The dialog is a design-system modal: it opens while a file is set and closes when the host clears it.
+    effect(() => {
+      const file = this.file();
+      untracked(() => (file ? this.#open() : this.#dismiss()));
+    });
+    this.#destroyRef.onDestroy(() => this.#dismiss());
   }
 
-  onEscape(): void {
-    if (this.file()) {
-      this.closed.emit();
+  protected openInDrive(url: string): void {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  #open(): void {
+    if (this.#dialogRef) {
+      return;
     }
+    const ref = this.#dialogService.openModal<'approve' | 'reject'>(this.dialogTemplate(), { size: 'md' });
+    this.#dialogRef = ref;
+    ref.closed$.pipe(take(1)).subscribe(result => {
+      if (this.#dialogRef !== ref) {
+        return;
+      }
+      this.#dialogRef = null;
+      if (result === 'approve') {
+        this.approved.emit();
+      } else if (result === 'reject') {
+        this.rejected.emit();
+      }
+      this.closed.emit();
+    });
+  }
+
+  #dismiss(): void {
+    const ref = this.#dialogRef;
+    this.#dialogRef = null;
+    ref?.close();
   }
 
   protected onMediaError(player: HTMLMediaElement): void {

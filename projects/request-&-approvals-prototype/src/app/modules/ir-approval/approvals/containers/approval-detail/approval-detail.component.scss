@@ -3,6 +3,23 @@
 @use '../../styles/approve-button' as approve-button;
 @use '../../../shared/styles/cancelled-tag' as cancelled-tag;
 
+// The modal renders outside `.approval-detail`, so this rule cannot be nested under it.
+.approval-detail__add-items--modal ::ng-deep .approval-add-items__panel {
+  margin-top: 0;
+  padding: 0;
+  border: none;
+  background-color: transparent;
+}
+
+.approval-detail__add-items--modal ::ng-deep .approval-add-items__hint {
+  font: foundations.$font-base-regular;
+  color: foundations.$color-text-main;
+}
+
+.approval-detail__add-items--modal ::ng-deep .fz-upload__paste {
+  background: foundations.$color-background-main;
+}
+
 .approval-detail {
   padding: foundations.$space-6;
   display: flex;
@@ -143,11 +160,108 @@
     }
   }
 
+  // Every asset is its own card: a neutral border, no fill and no shadow.
   &__asset {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: foundations.$space-2;
+    padding: foundations.$space-4;
+    border: 1px solid foundations.$palette-neutral-200;
+    border-radius: foundations.$radii-2;
+    background: transparent;
+    box-shadow: none;
+
+    &--selected {
+      border-color: foundations.$palette-primary-700;
+      background: foundations.$palette-primary-100;
+    }
+
+    // The whole card opens the file, except the checkbox and the action zone.
+    &--viewable {
+      cursor: pointer;
+    }
+
+    &--viewable .approval-detail__item-select {
+      cursor: default;
+    }
+  }
+
+  &__assets-list {
+    display: flex;
+    flex-direction: column;
+    gap: foundations.$space-2;
+  }
+
+  &__assets-actions {
+    display: flex;
+    align-items: center;
+    gap: foundations.$space-2;
+  }
+
+  // The design system has no Google Drive icon, so the logo is drawn before the label of an ordinary secondary button.
+  &__drive-button ::ng-deep .button__label::before {
+    content: '';
+    display: inline-block;
+    width: 18px;
+    height: 16px;
+    margin-inline-end: foundations.$space-2;
+    vertical-align: -2px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 87.3 78'%3E%3Cpath d='m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z' fill='%230066da'/%3E%3Cpath d='m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0-1.2 4.5h27.5z' fill='%2300ac47'/%3E%3Cpath d='m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.5l5.85 11.5z' fill='%23ea4335'/%3E%3Cpath d='m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z' fill='%2300832d'/%3E%3Cpath d='m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z' fill='%232684fc'/%3E%3Cpath d='m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z' fill='%23ffba00'/%3E%3C/svg%3E")
+      no-repeat center / contain;
+  }
+
+  // Sits right against "Select all" / "Deselect all": pulls the tag over the button's own side padding.
+  &__bulk-count-tag {
+    margin-inline-start: calc(-1 * #{foundations.$space-6});
+  }
+
+  // Same look as the History tab's "No changes recorded yet.".
+  &__assets-empty {
+    margin: 0;
+    color: foundations.$palette-neutral-500;
+  }
+
+  &__asset-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: foundations.$space-2;
+  }
+
+  &__asset-meta {
+    display: flex;
+    align-items: center;
+    gap: foundations.$space-2;
+  }
+
+  &__comment-count {
+    display: inline-flex;
+    align-items: center;
+    gap: foundations.$space-1;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: foundations.$palette-neutral-700;
+    font: foundations.$font-small-bold;
+    cursor: pointer;
+
+    &:hover {
+      color: foundations.$palette-primary-700;
+    }
+  }
+
+  // Approve / Reject, status badges and the menu: a zone of its own, pushed to the right, that does not open the file.
+  &__asset-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: foundations.$space-2;
+    margin-inline-start: auto;
+    cursor: default;
+  }
+
+  &__asset-menu {
+    flex: none;
   }
 
   &__item-select {
@@ -164,9 +278,16 @@
     flex: none;
   }
 
-  &__asset-name {
+  &__asset-info {
+    display: flex;
     flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: foundations.$space-1;
     min-width: 12rem;
+  }
+
+  &__asset-name {
     overflow-wrap: anywhere;
   }
 
@@ -177,6 +298,52 @@
     ::ng-deep .button {
       max-width: 100%;
       justify-content: flex-start;
+    }
+  }
+
+  // Small neutral counter next to a section title.
+  &__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    padding: 0 foundations.$space-1;
+    border-radius: 999px;
+    background: foundations.$palette-neutral-200;
+    color: foundations.$palette-neutral-700;
+    font: foundations.$font-small-bold;
+  }
+
+  &__assets-title-group {
+    display: flex;
+    align-items: center;
+    gap: foundations.$space-2;
+  }
+
+  &__assets &__assets-title {
+    display: inline-flex;
+    align-items: center;
+    gap: foundations.$space-2;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  // 16px only between the sections of Assets: title row, selection row and the list.
+  &__assets-section {
+    display: flex;
+    flex-direction: column;
+    gap: foundations.$space-4;
+    // The tab panel already adds its own top spacing; pull the section up so the gap under the tab line is 16px.
+    margin-top: calc(-1 * #{foundations.$space-2});
+
+    .approval-detail__section-header {
+      margin-bottom: 0;
+    }
+
+    // Only 8px between the selection / filter row and the cards below it.
+    .approval-detail__bulk {
+      margin-bottom: calc(-1 * #{foundations.$space-2});
     }
   }
 
@@ -574,11 +741,26 @@
   &__bulk {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     flex-wrap: wrap;
     gap: foundations.$space-3;
-    margin-bottom: foundations.$space-2;
-    padding-bottom: foundations.$space-2;
-    border-bottom: 1px solid foundations.$color-border-main;
+  }
+
+  // The tertiary button carries 24px of horizontal padding; pull it back so its label lines up with the title.
+  &__bulk-select > ignt-button {
+    margin-left: calc(-1 * #{foundations.$space-6});
+  }
+
+  // No hover background on Select all / Deselect all: the highlight spilled behind the "N selected" tag.
+  &__bulk-select > ignt-button ::ng-deep .button.button--tertiary:not(.button--disabled):hover {
+    background: transparent;
+  }
+
+  &__bulk-select,
+  &__bulk-buttons {
+    display: flex;
+    align-items: center;
+    gap: foundations.$space-2;
   }
 
   &__bulk-all {

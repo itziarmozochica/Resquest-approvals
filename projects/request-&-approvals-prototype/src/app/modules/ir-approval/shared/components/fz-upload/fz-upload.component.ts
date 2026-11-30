@@ -3,12 +3,15 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
+  ElementRef,
   inject,
   input,
   OnChanges,
   output,
   signal,
   SimpleChanges,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -16,7 +19,7 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { FileThumbnailComponent } from '@fz-original/app/modules/ir-approval/shared/components/file-thumbnail/file-thumbnail.component';
 import { GooglePickerService } from '@fz-original/app/shared/services/google-picker/google-picker.service';
 import { environment } from '@fz-original/environments/environment';
-import { IgntButtonComponent, IgntDialogService } from '@ignite/common';
+import { IgntButtonComponent, IgntDialogService, IgntFileUploadComponent, IgntPillComponent } from '@ignite/common';
 import { IgntInputFieldComponent } from '@ignite/legacy/components/ignt-input-field/ignt-input-field.component';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { defer, Observable, of, Subject } from 'rxjs';
@@ -50,7 +53,15 @@ const PDF_PREVIEW_WIDTH_PX = FILE_THUMBNAIL_WIDTH_PX * 2;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, TranslateModule, IgntButtonComponent, IgntInputFieldComponent, FileThumbnailComponent],
+  imports: [
+    ReactiveFormsModule,
+    TranslateModule,
+    IgntButtonComponent,
+    IgntFileUploadComponent,
+    IgntInputFieldComponent,
+    IgntPillComponent,
+    FileThumbnailComponent,
+  ],
   selector: 'app-fz-upload',
   standalone: true,
   styleUrl: './fz-upload.component.scss',
@@ -87,6 +98,10 @@ export class FzUploadComponent implements OnChanges {
   /** Computer and Drive sources lock each other out once one of them holds an item. */
   readonly mutuallyExclusive = input<boolean>(false);
   readonly previewResolver = input<FzPreviewResolver | null>(null);
+  /** Computer files show as removable pills above the dropzone instead of rows in the list. */
+  readonly computerItemsAsPills = input<boolean>(false);
+  /** Renders the computer source with the Ignite file-upload dropzone instead of the custom one. */
+  readonly igniteDropzone = input<boolean>(false);
   /**
    * Ids the host now shows itself. Once seen, an id stays resolved; matching uploaded rows (folders:
    * every id) leave the list and keep their preview for the host row.
@@ -101,6 +116,12 @@ export class FzUploadComponent implements OnChanges {
   readonly uploadedIdsChange = output<string[]>();
 
   readonly items = signal<FzUploadItem[]>([]);
+  protected readonly pillItems = computed<FzUploadItem[]>(() =>
+    this.computerItemsAsPills() ? this.items().filter(entry => entry.source === 'computer') : [],
+  );
+  protected readonly listItems = computed<FzUploadItem[]>(() =>
+    this.computerItemsAsPills() ? this.items().filter(entry => entry.source !== 'computer') : this.items(),
+  );
   readonly dragActive = signal<boolean>(false);
   readonly pickingFromDrive = signal<boolean>(false);
   readonly pickerError = signal<'pickerFailed' | null>(null);
@@ -132,11 +153,29 @@ export class FzUploadComponent implements OnChanges {
   readonly #fileCommitQueue$ = new Subject<{ uid: string; start: () => Observable<FzUploadResult> }>();
 
   readonly #seenResolvedIds = new Set<string>();
+  #igniteDropInProgress = false;
+  protected readonly igniteAccept = computed<string[]>(() =>
+    this.accept()
+      .split(',')
+      .map(token => token.trim())
+      .filter(token => token.length > 0),
+  );
+  private readonly igniteDropzoneHost = viewChild<ElementRef<HTMLElement>>('igniteDropzoneHost');
   readonly #handedOffIdByUid = new Map<string, string>();
 
   #destroyed = false;
 
   constructor() {
+    effect(onCleanup => {
+      const host = this.igniteDropzoneHost()?.nativeElement;
+      if (!host) {
+        return;
+      }
+      const listener = (event: DragEvent): void => this.onIgniteDropCapture(event);
+      host.addEventListener('drop', listener, { capture: true });
+      onCleanup(() => host.removeEventListener('drop', listener, { capture: true }));
+    });
+
     this.#fileCommitQueue$
       .pipe(
         mergeMap(
@@ -192,6 +231,29 @@ export class FzUploadComponent implements OnChanges {
 
   enqueueFiles(files: File[]): void {
     this.#enqueue(toPendingFromWebkitPath(files));
+  }
+
+  /**
+   * The Ignite dropzone also emits `filesSelected` for drops, but only with flat files. Drops are read
+   * here instead (capture phase, before Ignite's handler) so dropped folders still expand, and the
+   * selection Ignite emits during that same drop is ignored.
+   */
+  protected onIgniteDropCapture(event: DragEvent): void {
+    this.#igniteDropInProgress = true;
+    this.onDrop(event);
+  }
+
+  protected onIgniteDropEnd(): void {
+    this.#igniteDropInProgress = false;
+  }
+
+  protected onIgniteFilesSelected(files: readonly File[]): void {
+    if (this.#igniteDropInProgress) {
+      return;
+    }
+    this.skippedFiles.set([]);
+    this.noSupportedFiles.set(false);
+    this.enqueueFiles([...files]);
   }
 
   ngOnChanges(changes: SimpleChanges): void {

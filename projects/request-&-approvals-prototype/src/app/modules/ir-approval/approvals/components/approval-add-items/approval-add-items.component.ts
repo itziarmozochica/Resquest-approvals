@@ -60,6 +60,7 @@ export class ApprovalAddItemsComponent implements OnInit {
   readonly disabled = input<boolean>(false);
   /** When false the host renders its own entry point and calls `toggle()`; only the open panel is shown. */
   readonly showHeader = input<boolean>(true);
+  readonly filesAsPills = input<boolean>(false);
   /** Opens the panel as soon as the component is created (used by the dedicated page). */
   readonly startOpen = input<boolean>(false);
 

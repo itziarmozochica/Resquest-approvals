@@ -87,6 +87,8 @@ export class ApprovalItemCommentsComponent implements OnInit {
   readonly mentionable = input<ApprovalMentionable[]>([]);
   readonly isHubPermissionsEnabled = input<boolean>(false);
   readonly isMentionAccessAddBlocked = input<boolean>(false);
+  /** Inside a dialog: no box around the thread, and the host renders the send button in its footer. */
+  readonly modalMode = input<boolean>(false);
   readonly countChange = output<number>();
   readonly accessChanged = output<void>();
   readonly commentEdited = output<ApprovalItemComment>();
@@ -136,7 +138,7 @@ export class ApprovalItemCommentsComponent implements OnInit {
   protected readonly loading = signal<boolean>(true);
   protected readonly loadFailed = signal<boolean>(false);
   protected readonly refreshFailed = signal<boolean>(false);
-  protected readonly submitting = signal<boolean>(false);
+  readonly submitting = signal<boolean>(false);
   protected readonly editingId = linkedSignal<boolean, string | null>({
     source: () => this.canPost(),
     computation: (canPost, previous) => (canPost ? (previous?.value ?? null) : null),
@@ -150,7 +152,7 @@ export class ApprovalItemCommentsComponent implements OnInit {
   readonly #body = toSignal(this.bodyControl.valueChanges, { initialValue: '' });
   readonly #editBody = toSignal(this.editControl.valueChanges, { initialValue: '' });
 
-  protected readonly canSubmit = computed<boolean>(() => {
+  readonly canSubmit = computed<boolean>(() => {
     const body = this.#body().trim();
     return !this.submitting() && body.length > 0 && body.length <= approvalItemCommentMaxLength;
   });
@@ -354,7 +356,7 @@ export class ApprovalItemCommentsComponent implements OnInit {
     this.#load();
   }
 
-  protected submit(): void {
+  submit(): void {
     if (!this.canPost() || this.loadFailed() || !this.canSubmit()) {
       return;
     }

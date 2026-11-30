@@ -1,5 +1,40 @@
 <div class="fz-upload" data-testid="fz-upload">
-  @if (enableComputer()) {
+  @if (pillItems().length) {
+    <ul class="fz-upload__pills" data-testid="fz-upload-pills">
+      @for (entry of pillItems(); track entry.uid) {
+        <li class="fz-upload__pill" [attr.data-status]="entry.status" [attr.title]="entry.relativePath || entry.name" data-testid="fz-upload-pill">
+          <ignt-pill
+            [disabled]="disabled()"
+            [label]="
+              (entry.relativePath || entry.name) +
+              (entry.status === 'uploading' || entry.status === 'processing'
+                ? ' · ' + ('fzUpload.status.uploading' | translate)
+                : entry.status === 'failed'
+                  ? ' · ' + ('fzUpload.errors.' + (entry.errorKey ?? 'uploadFailed') | translate)
+                  : '')
+            "
+            [attr.aria-label]="('fzUpload.remove' | translate) + ' ' + (entry.relativePath || entry.name)"
+            (clicked)="remove(items().indexOf(entry))"
+            data-testid="fz-upload-pill-remove"
+          />
+        </li>
+      }
+    </ul>
+  }
+
+  @if (enableComputer() && igniteDropzone()) {
+    <div #igniteDropzoneHost (drop)="onIgniteDropEnd()" data-testid="fz-upload-dropzone">
+      <ignt-file-upload
+        multiple
+        [accept]="igniteAccept()"
+        [disabled]="computerLocked()"
+        [label]="dropHintKey() | translate"
+        [actionLabel]="'fzUpload.browse' | translate"
+        [hint]="formatsLabel()"
+        (filesSelected)="onIgniteFilesSelected($event)"
+      />
+    </div>
+  } @else if (enableComputer()) {
     <div
       class="fz-upload__dropzone"
       role="button"
@@ -152,9 +187,9 @@
     </div>
   }
 
-  @if (items().length) {
+  @if (listItems().length) {
     <ul class="fz-upload__entries" data-testid="fz-upload-entries">
-      @for (entry of items(); track entry.uid) {
+      @for (entry of listItems(); track entry.uid) {
         <li class="fz-upload__entry" [attr.data-status]="entry.status" data-testid="fz-upload-entry">
           @if (entry.source === 'computer') {
             <app-file-thumbnail [previewImageUrl]="entry.localPreviewUrl" [mimeType]="entry.mimeType" [fileName]="entry.name" />
@@ -196,7 +231,7 @@
             size="small"
             [label]="'fzUpload.remove' | translate"
             [disabled]="disabled()"
-            (click)="remove($index)"
+            (click)="remove(items().indexOf(entry))"
             data-testid="fz-upload-remove"
           />
         </li>

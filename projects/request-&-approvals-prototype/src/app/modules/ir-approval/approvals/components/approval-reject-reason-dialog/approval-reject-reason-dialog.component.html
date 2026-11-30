@@ -1,40 +1,42 @@
-<ignt-dialog-header data-testid="approval-reject-dialog-header">
-  {{ 'approvals.detail.rejectDialog.title' | translate }}
+@let title =
+  (data.items.length === 1 ? 'approvals.detail.rejectDialog.titleOne' : 'approvals.detail.rejectDialog.titleMany') | translate: { count: data.items.length, name: data.items[0]?.label };
+<ignt-dialog-header data-testid="approval-reject-dialog-header" hideCloseButton>
+  <span class="approval-reject-reason-dialog__title" [attr.title]="title">{{ title }}</span>
 </ignt-dialog-header>
 
 <ignt-dialog-content class="approval-reject-reason-dialog">
-  <p class="approval-reject-reason-dialog__hint">{{ 'approvals.detail.rejectDialog.hint' | translate }}</p>
-  <ul class="approval-reject-reason-dialog__list">
-    @for (item of data.items; track item.id) {
-      <li class="approval-reject-reason-dialog__item" data-testid="approval-reject-dialog-item">
-        <span class="approval-reject-reason-dialog__label">{{ item.label }}</span>
-        <textarea
-          rows="8"
-          class="approval-reject-reason-dialog__reason"
-          [value]="reasonFor(item.id)"
-          [attr.maxlength]="maxLength"
-          (input)="setReason(item.id, $any($event.target).value)"
-          [attr.placeholder]="'approvals.detail.rejectDialog.reasonPlaceholder' | translate"
-          [attr.aria-label]="item.label"
-          [attr.data-testid]="'approval-reject-dialog-reason-' + item.id"
-        ></textarea>
-      </li>
-    }
-  </ul>
+  <ignt-icon class="approval-reject-reason-dialog__icon" aria-hidden="true" name="times-circle" variant="light" size="display" />
+  <p class="approval-reject-reason-dialog__hint">
+    {{ (data.items.length === 1 ? 'approvals.detail.rejectDialog.hintOne' : 'approvals.detail.rejectDialog.hintMany') | translate }}
+  </p>
+  @if (data.items.length > 1) {
+    <app-approval-items-table [items]="data.items" />
+  }
+  <ignt-textarea-field
+    id="approval-reject-dialog-reason"
+    [label]="'approvals.detail.rejectDialog.reasonPlaceholder' | translate"
+    [rows]="4"
+    [maxlength]="maxLength"
+    resize="none"
+    [formControl]="reasonControl"
+    [customFormErrors]="reasonErrors"
+    data-testid="approval-reject-dialog-reason"
+  />
 </ignt-dialog-content>
 
 <ignt-dialog-footer [hideCancelButton]="true">
   <ignt-button
+    fill
     variant="secondary"
     [label]="'approvals.detail.rejectDialog.cancel' | translate"
     (click)="cancel()"
     data-testid="approval-reject-dialog-cancel"
   />
   <ignt-button
+    fill
     sentiment="danger"
     variant="primary"
     [label]="'approvals.detail.rejectDialog.confirm' | translate"
-    [disabled]="!allReasonsValid()"
     (click)="confirm()"
     data-testid="approval-reject-dialog-confirm"
   />

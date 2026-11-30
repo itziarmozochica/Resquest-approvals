@@ -5,6 +5,7 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { AlertConfigFormComponent } from '@fz-original/app/modules/ir-approval/shared/components/alert-config-form/alert-config-form.component';
+import { AlertConfigSummaryComponent } from '@fz-original/app/modules/ir-approval/shared/components/alert-config-summary/alert-config-summary.component';
 import { DriveFolderButtonComponent } from '@fz-original/app/modules/ir-approval/shared/components/drive-folder-button/drive-folder-button.component';
 import { EditHistoryViewComponent } from '@fz-original/app/modules/ir-approval/shared/components/edit-history-view/edit-history-view.component';
 import { UnsavedChangesExitDialogComponent } from '@fz-original/app/modules/ir-approval/shared/components/unsaved-changes-exit-dialog/unsaved-changes-exit-dialog.component';
@@ -104,6 +105,7 @@ const FIELD_CONFIG_ERROR_KEY_BY_CODE: Record<string, FieldConfigErrorKey> = {
     ReactiveFormsModule,
     TranslateModule,
     AlertConfigFormComponent,
+    AlertConfigSummaryComponent,
     FzAssistantHostDirective,
     IgntTagComponent,
     IgntBreadcrumbComponent,
@@ -912,7 +914,6 @@ export class InformationRequestDetailComponent {
     return (
       this.canCancel() ||
       this.canReactivate() ||
-      this.canEditAlertsFromMenu() ||
       (this.canEditFields() && !this.editingFields() && this.showsAnswers())
     );
   }

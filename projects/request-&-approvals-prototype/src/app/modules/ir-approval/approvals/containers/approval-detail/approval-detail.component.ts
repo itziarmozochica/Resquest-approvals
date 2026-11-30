@@ -7,6 +7,7 @@ import {
   DestroyRef,
   inject,
   signal,
+  TemplateRef,
   viewChild,
   viewChildren,
 } from '@angular/core';
@@ -15,6 +16,7 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { AlertConfigFormComponent } from '@fz-original/app/modules/ir-approval/shared/components/alert-config-form/alert-config-form.component';
+import { AlertConfigSummaryComponent } from '@fz-original/app/modules/ir-approval/shared/components/alert-config-summary/alert-config-summary.component';
 import { DriveFolderButtonComponent } from '@fz-original/app/modules/ir-approval/shared/components/drive-folder-button/drive-folder-button.component';
 import { DriveSyncBadgeComponent } from '@fz-original/app/modules/ir-approval/shared/components/drive-sync-badge/drive-sync-badge.component';
 import { EditHistoryViewComponent } from '@fz-original/app/modules/ir-approval/shared/components/edit-history-view/edit-history-view.component';
@@ -56,15 +58,19 @@ import {
   IgntBreadcrumbItem,
   IgntButtonComponent,
   IgntButtonIcon,
+  IgntDialogModule,
+  IgntDialogRef,
   IgntDialogService,
   IgntMenuComponent,
   IgntMenuItemComponent,
   IgntMenuTriggerForDirective,
   IgntTooltipDirective,
 } from '@ignite/common';
+import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { IgntIconComponent } from '@ignite/icon';
 import { IgntCheckboxComponent } from '@ignite/legacy/components/ignt-checkbox/ignt-checkbox.component';
 import { IgntIconButtonComponent } from '@ignite/legacy/components/ignt-icon-button/ignt-icon-button.component';
+import { IgntPillComponent } from '@ignite/legacy/components/ignt-pill/ignt-pill.component';
 import { IgntTabsItemComponent } from '@ignite/legacy/components/ignt-tabs/ignt-tabs-item/ignt-tabs-item.component';
 import { IgntTabsComponent } from '@ignite/legacy/components/ignt-tabs/ignt-tabs.component';
 import { IgntTagComponent, TagSentiment } from '@ignite/legacy/components/ignt-tag/ignt-tag.component';
@@ -72,7 +78,8 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { combineLatest, EMPTY, Observable, of } from 'rxjs';
 import { catchError, defaultIfEmpty, exhaustMap, filter, finalize, map, switchMap, take, tap } from 'rxjs/operators';
 
-import { ApprovalAddItemsKind } from '../../components/approval-add-items/approval-add-items.component';
+import { ApprovalApproveDialogComponent, ApproveDialogData, ApproveDialogResult } from '../../components/approval-approve-dialog/approval-approve-dialog.component';
+import { ApprovalAddItemsComponent, ApprovalAddItemsKind } from '../../components/approval-add-items/approval-add-items.component';
 import { ApprovalItemCommentsComponent } from '../../components/approval-item-comments/approval-item-comments.component';
 import { ApprovalItemReviewComponent } from '../../components/approval-item-review/approval-item-review.component';
 import {
@@ -153,22 +160,31 @@ interface ApprovalUrlItem {
   informOnly: boolean;
 }
 
+const skipConfirmationsStorageKey = 'ra-prototype.skip-approval-confirmations';
+
+type AssetFilter = 'all' | 'pending' | 'approved' | 'rejected';
+
 @Component({
   selector: 'app-approval-detail',
   templateUrl: './approval-detail.component.html',
   styleUrls: ['./approval-detail.component.scss'],
   imports: [
     CommonModule,
+    FontAwesomeModule,
     ReactiveFormsModule,
     TranslateModule,
     AlertConfigFormComponent,
+    AlertConfigSummaryComponent,
+    ApprovalAddItemsComponent,
     IgntBreadcrumbComponent,
     IgntButtonComponent,
+    IgntDialogModule,
     IgntTooltipDirective,
     IgntCheckboxComponent,
     IgntMenuComponent,
     IgntMenuItemComponent,
     IgntMenuTriggerForDirective,
+    IgntPillComponent,
     IgntTagComponent,
     IgntTabsComponent,
     IgntTabsItemComponent,
@@ -211,6 +227,17 @@ export class ApprovalDetailComponent {
   ]);
   readonly partnerId = signal<number | null>(null);
   readonly activeTabIndex = signal<number>(0);
+  private readonly addItemsModalTemplate = viewChild<TemplateRef<unknown>>('addItemsModal');
+  #addItemsModalRef: IgntDialogRef<unknown> | null = null;
+  readonly assetsBoxSelected = signal<boolean>(false);
+  readonly assetFilter = signal<AssetFilter>('all');
+  protected readonly assetFilters: readonly AssetFilter[] = ['all', 'pending', 'approved', 'rejected'];
+  readonly commentsModalAssetId = signal<string | null>(null);
+  protected readonly commentsModalAsset = computed<ApprovalAsset | null>(() => {
+    const id = this.commentsModalAssetId();
+    return id === null ? null : (this.approval()?.assets.find(asset => asset.id === id) ?? null);
+  });
+  private readonly commentsModalTemplate = viewChild<TemplateRef<unknown>>('commentsModal');
   readonly previewFile = signal<PreviewFile | null>(null);
   readonly previewingAssetId = signal<string | null>(null);
   protected readonly sheetUrl = computed<string | null>(() => this.#sheetUrl(this.approval()?.payload ?? {}));
@@ -285,7 +312,6 @@ export class ApprovalDetailComponent {
     return (
       this.canCancel() ||
       this.canReactivate() ||
-      this.canEditAlertsFromMenu() ||
       (this.canAddItems() && this.addItemsKind(approval) !== null)
     );
   }
@@ -744,14 +770,31 @@ export class ApprovalDetailComponent {
     if (!approval || partnerId === null || this.isLifecycleUpdating()) {
       return;
     }
-    this.#dialogService
-      .openConfirmModal(
-        this.#translate.instant(`approvals.detail.${action}Dialog.title`),
-        this.#translate.instant(`approvals.detail.${action}Dialog.message`),
-        { isDestructive: action === 'cancel' },
-      )
-      .closed$.pipe(
-        filter(confirmed => confirmed === true),
+    const confirmed$: Observable<boolean> =
+      action === 'cancel'
+        ? this.#dialogService
+            .openModal<ConfirmDialogResult, ConfirmDialogData>(ConfirmDialogComponent, {
+              size: 'sm',
+              data: {
+                cancelKey: 'approvals.detail.cancelDialog.keep',
+                confirmKey: 'approvals.detail.cancelDialog.confirm',
+                isAlert: true,
+                isDestructive: true,
+                messageKey: 'approvals.detail.cancelDialog.message',
+                questionKey: 'approvals.detail.cancelDialog.question',
+                titleKey: 'approvals.detail.cancelDialog.title',
+              },
+            })
+            .closed$.pipe(map(result => result?.confirmed === true))
+        : this.#dialogService
+            .openConfirmModal(
+              this.#translate.instant('approvals.detail.reactivateDialog.title'),
+              this.#translate.instant('approvals.detail.reactivateDialog.message'),
+            )
+            .closed$.pipe(map(confirmed => confirmed === true));
+    confirmed$
+      .pipe(
+        filter(confirmed => confirmed),
         take(1),
         takeUntilDestroyed(this.#destroyRef),
       )
@@ -845,6 +888,19 @@ export class ApprovalDetailComponent {
       return 'url';
     }
     return approval.assets.length > 0 ? 'asset' : null;
+  }
+
+  openAddItemsModal(): void {
+    const template = this.addItemsModalTemplate();
+    if (!template) {
+      return;
+    }
+    this.#addItemsModalRef = this.#dialogService.openModal(template, { size: 'md' });
+    this.#addItemsModalRef.closed$.pipe(take(1)).subscribe(() => (this.#addItemsModalRef = null));
+  }
+
+  closeAddItemsModal(): void {
+    this.#addItemsModalRef?.close();
   }
 
   onItemsAdded(): void {
@@ -1132,6 +1188,19 @@ export class ApprovalDetailComponent {
       next.delete(itemId);
     }
     this.#postingCommentThreadIds.set(next);
+  }
+
+  /** Opens the whole conversation of an asset in a modal, as a thread of messages. */
+  openCommentsModal(asset: ApprovalAsset): void {
+    const template = this.commentsModalTemplate();
+    if (!template) {
+      return;
+    }
+    this.commentsModalAssetId.set(asset.id);
+    this.#dialogService
+      .openModal(template, { size: 'md' })
+      .closed$.pipe(take(1))
+      .subscribe(() => this.commentsModalAssetId.set(null));
   }
 
   toggleCommentThread(itemId: string): void {
@@ -1474,7 +1543,37 @@ export class ApprovalDetailComponent {
       return;
     }
     const items = decidable.map(itemId => ({ itemId, decision, feedback: '' }));
-    this.#confirmCompletionThenSubmit(approval, items, options?.clearSelection ?? false);
+    const clearSelection = options?.clearSelection ?? false;
+    // Approving asks first, in one modal that also warns when it completes the approval.
+    if (decision === 'APPROVE' && !this.#skipsConfirmations()) {
+      this.#confirmApprove(approval, items, clearSelection, this.#wouldCompleteApproval(items));
+      return;
+    }
+    this.#confirmCompletionThenSubmit(approval, items, clearSelection);
+  }
+
+  #confirmApprove(
+    approval: Approval,
+    items: { itemId: string; decision: ApprovalItemReviewDecision; feedback: string }[],
+    clearSelection: boolean,
+    completesApproval: boolean,
+  ): void {
+    const data: ApproveDialogData = {
+      completesApproval,
+      items: items.map(item => this.#itemRow(approval, item.itemId)),
+    };
+    this.#dialogService
+      .openModal<ApproveDialogResult, ApproveDialogData>(ApprovalApproveDialogComponent, { data, size: 'sm' })
+      .closed$.pipe(take(1), takeUntilDestroyed(this.#destroyRef))
+      .subscribe(result => {
+        if (!result) {
+          return;
+        }
+        if (result.dontShowAgain) {
+          this.#rememberSkipConfirmations();
+        }
+        this.#submitReviews(approval, items, clearSelection);
+      });
   }
 
   /** Would this action leave the approval with no required item left to review? */
@@ -1546,7 +1645,7 @@ export class ApprovalDetailComponent {
     items: { itemId: string; decision: ApprovalItemReviewDecision; feedback: string }[],
     clearSelection: boolean,
   ): void {
-    if (!this.#wouldCompleteApproval(items)) {
+    if (!this.#wouldCompleteApproval(items) || this.#skipsConfirmations()) {
       this.#submitReviews(approval, items, clearSelection);
       return;
     }
@@ -1554,6 +1653,7 @@ export class ApprovalDetailComponent {
       .openModal<ConfirmDialogResult, ConfirmDialogData>(ConfirmDialogComponent, {
         size: 'sm',
         data: {
+          dontShowAgainKey: 'approvals.detail.confirmComplete.dontShowAgain',
           messageKey: 'approvals.detail.confirmComplete.message',
           titleKey: 'approvals.detail.confirmComplete.title',
         },
@@ -1561,9 +1661,29 @@ export class ApprovalDetailComponent {
       .closed$.pipe(take(1), takeUntilDestroyed(this.#destroyRef))
       .subscribe(result => {
         if (result?.confirmed) {
+          if (result.dontShowAgain) {
+            this.#rememberSkipConfirmations();
+          }
           this.#submitReviews(approval, items, clearSelection);
         }
       });
+  }
+
+  /** "Don't show this again" is remembered in this browser only. */
+  #skipsConfirmations(): boolean {
+    try {
+      return localStorage.getItem(skipConfirmationsStorageKey) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  #rememberSkipConfirmations(): void {
+    try {
+      localStorage.setItem(skipConfirmationsStorageKey, '1');
+    } catch {
+      // Storage can be blocked; the confirmation then simply keeps showing.
+    }
   }
 
   #submitReviews(
@@ -1791,12 +1911,12 @@ export class ApprovalDetailComponent {
 
   #openRejectReasonDialog(approval: Approval, itemIds: string[], clearSelection = false): void {
     const data: RejectReasonDialogData = {
-      items: itemIds.map(itemId => ({ id: itemId, label: this.#itemLabel(approval, itemId) })),
+      items: itemIds.map(itemId => this.#itemRow(approval, itemId)),
       // A retry after a failed or blocked submit starts from what was typed, not an empty form.
       initialReasons: Object.fromEntries(itemIds.map(itemId => [itemId, this.#draftRejectReasons.get(itemId) ?? ''])),
     };
     this.#dialogService
-      .openModal<RejectReasonDialogResult, RejectReasonDialogData>(ApprovalRejectReasonDialogComponent, { data })
+      .openModal<RejectReasonDialogResult, RejectReasonDialogData>(ApprovalRejectReasonDialogComponent, { data, size: 'sm' })
       .closed$.pipe(take(1), takeUntilDestroyed(this.#destroyRef))
       .subscribe(reasons => {
         if (!reasons) {
@@ -1809,6 +1929,17 @@ export class ApprovalDetailComponent {
         }));
         this.#confirmCompletionThenSubmit(approval, items, clearSelection);
       });
+  }
+
+  /** What the confirmation dialogs show for an item: its name plus, for an asset, a small preview. */
+  #itemRow(approval: Approval, itemId: string): { id: string; label: string; mimeType?: string | null; thumbnailUrl?: string | null } {
+    const asset = approval.assets.find(item => item.id === itemId);
+    return {
+      id: itemId,
+      label: this.#itemLabel(approval, itemId),
+      mimeType: asset?.mimeType,
+      thumbnailUrl: asset?.isZiflow ? undefined : asset?.thumbnailUrl,
+    };
   }
 
   #itemLabel(approval: Approval, itemId: string): string {
@@ -2041,12 +2172,60 @@ export class ApprovalDetailComponent {
     return this.selectedItemIds().size;
   }
 
+  /** Select all / deselect all from the Assets header: marks the assets box and selects every item the user can decide on. */
+  toggleSelectAllAssets(approval: Approval): void {
+    const next = !this.assetsBoxSelected();
+    this.assetsBoxSelected.set(next);
+    const visible = new Set(approval.assets.filter(asset => this.matchesAssetFilter(approval, asset)).map(asset => asset.id));
+    this.selectedItemIds.set(next ? new Set(this.allItemIds(approval).filter(id => visible.has(id))) : new Set<string>());
+  }
+
+  /** Whether an asset card shows under the current status filter (pending = not decided yet). */
+  matchesAssetFilter(approval: Approval, asset: ApprovalAsset): boolean {
+    const filter = this.assetFilter();
+    if (filter === 'all') {
+      return true;
+    }
+    const status = this.assetDisplayStatus(asset, approval);
+    if (filter === 'approved') {
+      return status === ApprovalStatus.APPROVED;
+    }
+    if (filter === 'rejected') {
+      return status === ApprovalStatus.REJECTED;
+    }
+    return !this.isDecidedStatus(status);
+  }
+
+  visibleAssetCount(approval: Approval): number {
+    return approval.assets.filter(asset => this.matchesAssetFilter(approval, asset)).length;
+  }
+
+  setAssetFilter(filter: AssetFilter): void {
+    this.assetFilter.set(filter);
+  }
+
   toggleSelectAllItems(approval: Approval): void {
     this.selectedItemIds.set(this.allItemsSelected(approval) ? new Set<string>() : new Set(this.allItemIds(approval)));
   }
 
   isItemSelected(itemId: string): boolean {
     return this.selectedItemIds().has(itemId);
+  }
+
+  /**
+   * Pressing anywhere on the card opens the file, except the checkbox and the action zone on the right
+   * (Approve / Reject, the menu and the status badges), which keep their own behaviour.
+   */
+  onAssetCardClick(asset: ApprovalAsset, event: Event): void {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('ignt-checkbox, .approval-detail__asset-actions, button, a, input, label')) {
+      return;
+    }
+    if (this.canViewZiflow(asset)) {
+      this.openZiflowReview(asset);
+    } else if (this.canViewAsset(asset)) {
+      this.openAssetPreview(asset);
+    }
   }
 
   toggleItemSelected(itemId: string, selected: boolean): void {
@@ -2210,6 +2389,21 @@ export class ApprovalDetailComponent {
     this.previewFile.set(null);
   }
 
+  /** Approve / Reject chosen from the preview modal. */
+  reviewPreviewedItem(decision: ApprovalItemReviewDecision): void {
+    const itemId = this.previewFile()?.itemId;
+    if (itemId !== undefined) {
+      this.reviewItem(itemId, decision);
+    }
+  }
+
+  protected canReviewPreviewedItem(): boolean {
+    const approval = this.approval();
+    const itemId = this.previewFile()?.itemId;
+    const asset = approval?.assets.find(candidate => candidate.id === itemId);
+    return approval !== undefined && asset !== undefined && this.canDecideAsset(approval, asset);
+  }
+
   #clearActionError(): void {
     this.actionError.set(false);
     this.actionErrorMessage.set(null);
@@ -2226,6 +2420,7 @@ export class ApprovalDetailComponent {
 
   #openDrivePreview(asset: ApprovalAsset): void {
     this.previewFile.set({
+      itemId: asset.id,
       driveFileId: asset.driveFileId ?? '',
       mimeType: asset.mimeType ?? '',
       originalName: asset.fileName,
@@ -2235,6 +2430,7 @@ export class ApprovalDetailComponent {
 
   #openS3Preview(asset: ApprovalAsset, file: ApprovalFileUrl, fetchUrl: () => Observable<BaseResponse<ApprovalFileUrl | null>>): void {
     this.previewFile.set({
+      itemId: asset.id,
       driveFileId: '',
       mimeType: file.contentType || asset.mimeType || '',
       originalName: asset.fileName,
