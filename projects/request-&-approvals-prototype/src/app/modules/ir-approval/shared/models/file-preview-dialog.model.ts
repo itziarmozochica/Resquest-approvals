@@ -1,6 +1,8 @@
 import { Observable } from 'rxjs';
 
 export interface PreviewFile {
+  /** The approval item the file belongs to, when the host can review it from the preview. */
+  itemId?: string;
   driveFileId: string;
   webViewLink: string;
   originalName: string;

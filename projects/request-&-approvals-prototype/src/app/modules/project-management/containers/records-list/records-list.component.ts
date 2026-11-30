@@ -621,7 +621,7 @@ export class RecordsListComponent implements OnInit {
       return;
     }
     this.#dialogService
-      .openModal<RejectReasonDialogResult, RejectReasonDialogData>(ApprovalRejectReasonDialogComponent, { data: { items } })
+      .openModal<RejectReasonDialogResult, RejectReasonDialogData>(ApprovalRejectReasonDialogComponent, { data: { items }, size: 'sm' })
       .closed$.pipe(take(1), takeUntilDestroyed(this.#destroyRef))
       .subscribe(reasons => {
         if (reasons) {

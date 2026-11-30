@@ -22,6 +22,9 @@ const P = PARTNER_ID;
 type Row = Record<string, unknown>;
 const byLaunch = (list: Row[], launchId: string): Row[] => list.filter(item => item['launch_id'] === launchId);
 const find = (list: Row[], id: string): Row | undefined => list.find(item => item['id'] === id);
+// Assets nobody has decided on yet: deciding the last of them is what completes an approval.
+const pendingAssetIds = (approval: Row): string[] =>
+  ((approval['assets'] as Row[] | undefined) ?? []).filter(asset => !asset['review_status']).map(asset => asset['id'] as string);
 const notFound = (what: string): MockResponse => ({ status: 404, body: { data: null, error: { message: `${what} not found` } } });
 const echo = (req: MockRequest, extra: Record<string, unknown> = {}): MockResponse =>
   ok({ id: `mock-${Date.now()}`, ...(typeof req.body === 'object' && req.body !== null ? (req.body as object) : {}), ...extra });
@@ -114,7 +117,40 @@ export const mockRoutes: MockRoute[] = [
     test: new RegExp(`/3\\.0/partners/(?:\\d+)/(?:projects/[^/]+/)?approvals/([^/]+)/?(\\?.*)?$`),
     handler: (_r, m) => {
       const found = find(approvals, m[1]);
-      return found ? ok(found) : notFound('approval');
+      return found ? ok({ ...found, pending_required_item_ids: pendingAssetIds(found) }) : notFound('approval');
+    },
+  },
+  {
+    // Reviewing assets keeps the decision on the mock record, so it survives a reload of the approval.
+    method: 'POST',
+    test: new RegExp(`/3\\.0/partners/(?:\\d+)/(?:projects/[^/]+/)?approvals/([^/]+)/items/review/?(\\?.*)?$`),
+    handler: (req, m) => {
+      const approval = find(approvals, m[1]);
+      if (!approval) {
+        return notFound('approval');
+      }
+      const body = req.body as {
+        decision?: string;
+        item_ids?: string[];
+        items?: { decision: string; feedback?: string; item_id: string }[];
+      };
+      const decisions = body.items ?? (body.item_ids ?? []).map(itemId => ({ decision: body.decision ?? 'PENDING', item_id: itemId }));
+      const statusByDecision: Record<string, string | undefined> = { APPROVE: 'APPROVED', PENDING: undefined, REJECT: 'REJECTED' };
+      const assets = (approval['assets'] as Row[] | undefined) ?? [];
+      for (const decision of decisions) {
+        const asset = assets.find(candidate => candidate['id'] === decision.item_id);
+        if (asset) {
+          asset['review_status'] = statusByDecision[decision.decision];
+          asset['review_feedback'] = (decision as { feedback?: string }).feedback ?? '';
+        }
+      }
+      const itemReviews: Record<string, unknown> = {};
+      for (const asset of assets) {
+        if (asset['review_status']) {
+          itemReviews[asset['id'] as string] = { feedback: asset['review_feedback'] ?? '', status: asset['review_status'] };
+        }
+      }
+      return ok({ approval_id: m[1], item_reviews: itemReviews, pending_required_item_ids: pendingAssetIds(approval), status: approval['status'] });
     },
   },
   {
@@ -123,6 +159,16 @@ export const mockRoutes: MockRoute[] = [
       req.method === 'POST'
         ? ok({ ...(req.body as object), id: `comment-${Date.now()}`, item_id: m[1], kind: 'comment', author_email: 'mock.user@example.com', author_name: 'Mock User', created_at: new Date().toISOString() })
         : ok({ comments: approvalItemComments.filter(c => c.item_id === m[1]) }),
+  },
+  {
+    // Preview URL of an uploaded file: a generated placeholder image so the preview modal has something to show.
+    test: new RegExp(`/3\\.0/partners/(?:\\d+)/(?:projects/[^/]+/)?approvals/[^/]+/files/([^/]+)/url/?(\\?.*)?$`),
+    handler: (_r, m) => {
+      const svg =
+        "<svg xmlns='http://www.w3.org/2000/svg' width='960' height='600'><rect width='960' height='600' fill='%23ee6a55'/><ellipse cx='330' cy='210' rx='260' ry='140' fill='%23f6f1ec'/></svg>";
+      const asset = approvals.flatMap(a => (a.assets as { id: string; file_name: string }[]) ?? []).find(a => a.id === m[1]);
+      return ok({ content_type: 'image/png', file_name: asset?.file_name ?? 'image.png', url: `data:image/svg+xml;utf8,${svg}` });
+    },
   },
   { method: 'POST', test: new RegExp(`/3\\.0/partners/(?:\\d+)/(?:projects/[^/]+/)?approvals/?(\\?.*)?$`), handler: req => echo(req, { status: 'SUBMITTED', assets: [], rows: [], timeline: [] }) },
 
