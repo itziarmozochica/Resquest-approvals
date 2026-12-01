@@ -1,3 +1,5 @@
+import { IgntTypeaheadModule } from '@fz-original/app/shared/layout/filters/ignt-typeahead/ignt-typeahead.module';
+import type { SelectOption } from '@fz-original/app/shared/layout/filters/select/select.interface';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -9,7 +11,10 @@ import {
   OnDestroy,
   signal,
   SimpleChanges,
+  TemplateRef,
+  viewChild,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ControlValueAccessor, FormBuilder, FormControl, FormGroup, NG_VALUE_ACCESSOR, ReactiveFormsModule } from '@angular/forms';
 
 import { AlertDirectoryRow } from '@fz-original/app/shared/services/alert-directory/alert-directory.model';
@@ -19,12 +24,13 @@ import { PartnerService } from '@fz-original/app/shared/services/partner/partner
 import { SlackChannel } from '@fz-original/app/shared/services/slack-channels/slack-channels.model';
 import { SlackChannelsService } from '@fz-original/app/shared/services/slack-channels/slack-channels.service';
 import { SlackUserIdOverrideService } from '@fz-original/app/shared/services/slack-user-id-override/slack-user-id-override.service';
-import { IgntButtonComponent, IgntTooltipDirective } from '@ignite/common';
+import { IgntSwitchComponent, IgntButtonComponent, IgntDialogModule, IgntDialogService, IgntTooltipDirective, type IgntDialogRef } from '@ignite/common';
+import { IgntCheckboxComponent } from '@ignite/legacy/components/ignt-checkbox/ignt-checkbox.component';
 import { IgntIconButtonComponent } from '@ignite/legacy/components/ignt-icon-button/ignt-icon-button.component';
 import { IgntInputFieldComponent } from '@ignite/legacy/components/ignt-input-field/ignt-input-field.component';
 import { IgntToggleComponent } from '@ignite/legacy/components/ignt-toggle/ignt-toggle.component';
 import { NgSelectModule } from '@ng-select/ng-select';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateService, TranslateModule } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
 
 import {
@@ -81,6 +87,10 @@ const HOUR_OPTIONS: number[] = Array.from({ length: 24 }, (_, i) => i);
     NgSelectModule,
     IgntToggleComponent,
     IgntButtonComponent,
+    IgntCheckboxComponent,
+    IgntDialogModule,
+    IgntTypeaheadModule,
+    IgntSwitchComponent,
     IgntInputFieldComponent,
     IgntTooltipDirective,
     IgntIconButtonComponent,
@@ -98,6 +108,8 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
   @Input() projectId: string | null = null;
   @Input() currentUserEmail: string | null = null;
   @Input() showValidationMode = false;
+  /** Notifications page: the page owns the enable switch, and the three boxes sit side by side with the reminder fields stacked. */
+  @Input() pageLayout = false;
 
   readonly form: FormGroup<AlertConfigScalarsForm>;
   readonly frequencyOptions = FREQUENCY_OPTIONS;
@@ -105,6 +117,33 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
   readonly localeOptions = LOCALE_OPTIONS;
   readonly hourOptions = HOUR_OPTIONS;
   readonly timezoneOptions: string[];
+  readonly #translate = inject(TranslateService);
+  readonly frequencySelectOptions: SelectOption[] = FREQUENCY_OPTIONS.map(id => ({ id, title: this.#translate.instant('alertConfigForm.frequency.options.' + id) }));
+  readonly validationModeSelectOptions: SelectOption[] = VALIDATION_MODE_OPTIONS.map(id => ({ id, title: this.#translate.instant('alertConfigForm.validationMode.options.' + id) }));
+  readonly hourSelectOptions: SelectOption[] = HOUR_OPTIONS.map(id => ({ id, title: String(id) }));
+  readonly timezoneSelectOptions: SelectOption[];
+  readonly localeSelectOptions: SelectOption[] = LOCALE_OPTIONS.map(id => ({ id, title: id.toUpperCase() }));
+  /** Language subsection: checkbox that reveals one default language for every contact. */
+  readonly useDefaultLanguage = signal(false);
+
+  /** Switch ON: every contact gets the chosen message language (changing the selector re-applies it). */
+  onUseDefaultLanguage(on: boolean): void {
+    this.useDefaultLanguage.set(on);
+    if (on) {
+      this.applyLocaleToAll(this.form.controls.locale.value);
+    }
+  }
+
+  /** Orders-style selector (ignt-typeahead) works with {id,title} options: find the one for a form value. */
+  optionFor(options: SelectOption[], value: unknown): SelectOption | undefined {
+    return options.find(option => option.id === value);
+  }
+
+  pickOption(control: 'frequency' | 'reminderTimezone' | 'reminderLocalHour' | 'validationMode' | 'locale', option: { id: unknown }): void {
+    const ctrl = this.form.controls[control] as unknown as { setValue(v: unknown): void; markAsDirty(): void };
+    ctrl.setValue(option.id);
+    ctrl.markAsDirty();
+  }
 
   readonly partnerDirectory = signal<AlertDirectoryRow[]>([]);
   readonly pmDirectory = signal<AlertDirectoryRow[]>([]);
@@ -121,6 +160,114 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
   readonly recipientDelivery = signal<Record<string, RecipientDelivery>>({});
 
   readonly nobodySelected = computed(() => selectedRecipients(this.recipientDelivery()).length === 0);
+
+  // --- Partner contacts: only the people added from the "Add new" modal are listed and configured. ---
+  readonly #dialogService = inject(IgntDialogService);
+  private readonly addPartnersTemplate = viewChild<TemplateRef<unknown>>('addPartnersModal');
+  #addPartnersRef: IgntDialogRef<unknown> | null = null;
+  protected readonly searchIcon: [string, string] = ['far', 'search'];
+  readonly addedPartnerEmails = signal<ReadonlySet<string>>(new Set<string>());
+  readonly modalSearchControl = new FormControl<string>('', { nonNullable: true });
+  readonly #modalSearch = toSignal(this.modalSearchControl.valueChanges, { initialValue: '' });
+  readonly modalSelection = signal<ReadonlySet<string>>(new Set<string>());
+  /** Added contacts, narrowed by the search box above the table. */
+  readonly addedPartnerRows = computed(() => {
+    const added = this.addedPartnerEmails();
+    return this.partnerDirectory().filter(row => added.has(row.emailNorm));
+  });
+  /** Every added contact already gets email: the button above the table then reads "Deselect all". */
+  readonly allAddedPartnersOn = computed(() => {
+    const delivery = this.recipientDelivery();
+    const rows = this.addedPartnerRows();
+    return rows.length > 0 && rows.every(row => delivery[row.emailNorm]?.email === true);
+  });
+
+  /** Select all / Deselect all above the table: turns email on (or off) for every added contact. */
+  toggleAllAddedPartners(): void {
+    const on = !this.allAddedPartnersOn();
+    let delivery = this.recipientDelivery();
+    for (const row of this.addedPartnerRows()) {
+      delivery = this.#applyPatch(delivery, { emailNorm: row.emailNorm, patch: { email: on } });
+    }
+    this.recipientDelivery.set(delivery);
+    this.#emit();
+  }
+  readonly hasAddedPartners = computed(() => this.addedPartnerEmails().size > 0);
+  /** Contacts that can still be added, narrowed by the search box in the modal. */
+  readonly availablePartnerRows = computed(() => {
+    const added = this.addedPartnerEmails();
+    const term = this.#modalSearch().trim().toLowerCase();
+    return this.partnerDirectory().filter(row => !added.has(row.emailNorm) && (!term || row.emailDisplay.toLowerCase().includes(term)));
+  });
+
+  openAddPartners(): void {
+    const template = this.addPartnersTemplate();
+    if (!template) {
+      return;
+    }
+    this.modalSelection.set(new Set<string>());
+    this.modalSearchControl.setValue('');
+    this.#addPartnersRef = this.#dialogService.openModal(template, { size: 'sm' });
+  }
+
+  toggleModalSelection(emailNorm: string, checked: boolean): void {
+    const next = new Set(this.modalSelection());
+    if (checked) {
+      next.add(emailNorm);
+    } else {
+      next.delete(emailNorm);
+    }
+    this.modalSelection.set(next);
+  }
+
+  private readonly addPmTemplate = viewChild<TemplateRef<unknown>>('addPmModal');
+  #addPmRef: IgntDialogRef<unknown> | null = null;
+  readonly pmEmailControl = new FormControl<string>('', { nonNullable: true });
+  readonly #pmEmail = toSignal(this.pmEmailControl.valueChanges, { initialValue: '' });
+  readonly pmEmailValid = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.#pmEmail().trim()));
+
+  openAddPm(): void {
+    const template = this.addPmTemplate();
+    if (!template) {
+      return;
+    }
+    this.pmEmailControl.setValue('');
+    this.#addPmRef = this.#dialogService.openModal(template, { size: 'sm' });
+  }
+
+  closeAddPm(): void {
+    this.#addPmRef?.close();
+    this.#addPmRef = null;
+  }
+
+  /** Adds the typed email to PM contacts (email on) and closes the modal. */
+  confirmAddPm(): void {
+    if (!this.pmEmailValid()) {
+      return;
+    }
+    this.addFeverContact({ email: this.pmEmailControl.value.trim() } as FeverContactPicked);
+    this.closeAddPm();
+  }
+
+  closeAddPartners(): void {
+    this.#addPartnersRef?.close();
+    this.#addPartnersRef = null;
+  }
+
+  /** Adds the ticked contacts to Partner contacts, notified by email until changed in the table. */
+  confirmAddPartners(): void {
+    const picked = [...this.modalSelection()];
+    if (picked.length > 0) {
+      this.addedPartnerEmails.set(new Set([...this.addedPartnerEmails(), ...picked]));
+      let delivery = this.recipientDelivery();
+      for (const emailNorm of picked) {
+        delivery = this.#applyPatch(delivery, { emailNorm, patch: { email: true } });
+      }
+      this.recipientDelivery.set(delivery);
+      this.#emit();
+    }
+    this.closeAddPartners();
+  }
   readonly pmRecipientDelivery = signal<Record<string, RecipientDelivery>>({});
   readonly slackUserIdOverrides = signal<Record<string, string>>({});
   // Drives both the directory search (add new) and the filter over already-added PMs (one shared bar).
@@ -174,6 +321,7 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
   constructor() {
     const fb = this.#fb;
     this.timezoneOptions = buildTimezoneOptions();
+    this.timezoneSelectOptions = this.timezoneOptions.map(id => ({ id, title: id }));
     this.form = fb.group<AlertConfigScalarsForm>({
       alertsEnabled: fb.nonNullable.control(DEFAULT_ALERT_CONFIG.alertsEnabled),
       validationMode: fb.nonNullable.control<ApprovalValidationMode>(DEFAULT_ALERT_CONFIG.validationMode),
@@ -221,6 +369,7 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
       { emitEvent: false },
     );
     this.recipientDelivery.set({ ...next.recipientDelivery });
+    this.addedPartnerEmails.set(new Set(selectedRecipients(next.recipientDelivery)));
     this.pmRecipientDelivery.set({ ...next.pmRecipientDelivery });
     this.slackUserIdOverrides.set({ ...next.slackUserIdOverrides });
     this.frequencyValue.set(next.frequency);

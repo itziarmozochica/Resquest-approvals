@@ -68,18 +68,37 @@
       (searchChanged)="setTitleFilter($event)"
       (rowInteraction)="openRecord($event.item)"
     >
-      <ignt-table-column key="kind" columnType="secondary" [header]="'projectManagement.records.typeColumn' | translate">
-        <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">
-          <ignt-tag [sentiment]="row.kind === 'approval' ? 'info' : 'accent'" variant="outline" [attr.data-kind]="row.kind">
-            {{
-              (row.kind === 'approval' ? 'projectManagement.records.kindApproval' : 'projectManagement.records.kindRequest') | translate
-            }}
-          </ignt-tag>
-        </ng-template>
-      </ignt-table-column>
-
       <ignt-table-column key="title" columnType="primary" [header]="'approvals.list.columns.title' | translate">
         <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">{{ row.title }}</ng-template>
+      </ignt-table-column>
+
+      <ignt-table-column key="kind" columnType="secondary" [header]="'projectManagement.records.typeColumn' | translate">
+        <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">
+          @if (isMainEventRow(row)) {
+            <!-- The whole cell is one button: tag and icon together open Create event. -->
+            <button
+              type="button"
+              class="records-list__kind records-list__kind--action"
+              [attr.aria-label]="'projectManagement.records.createEvent' | translate"
+              (click)="$event.stopPropagation(); createEvent(row)"
+              (keydown)="$event.stopPropagation()"
+              data-testid="records-list-open-create-event"
+            >
+              <ignt-tag sentiment="sharp" variant="outline" [attr.data-kind]="row.kind">
+                {{ 'projectManagement.records.kindRequest' | translate }}
+              </ignt-tag>
+              <ignt-icon class="records-list__kind-icon" name="external-link" variant="light" size="sm" aria-hidden="true" />
+            </button>
+          } @else {
+            <span class="records-list__kind">
+              <ignt-tag sentiment="sharp" variant="outline" [attr.data-kind]="row.kind">
+                {{
+                  (row.kind === 'approval' ? 'projectManagement.records.kindApproval' : 'projectManagement.records.kindRequest') | translate
+                }}
+              </ignt-tag>
+            </span>
+          }
+        </ng-template>
       </ignt-table-column>
 
       <ignt-table-column key="recordType" [header]="'projectManagement.records.formTypeColumn' | translate">
@@ -90,6 +109,10 @@
 
       <ignt-table-column key="launchName" [header]="'approvals.list.columns.launch' | translate">
         <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">{{ row.launchName }}</ng-template>
+      </ignt-table-column>
+
+      <ignt-table-column key="launchCity" [header]="'approvals.list.columns.city' | translate">
+        <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">{{ row.launchCity }}</ng-template>
       </ignt-table-column>
 
       <ignt-table-column key="createdAt" [header]="'approvals.list.columns.created' | translate">
@@ -146,16 +169,16 @@
                 {{ 'projectManagement.records.result.' + row.result | translate }}
               </ignt-tag>
             }
-            <ignt-button
-              label=""
-              variant="tertiary"
-              sentiment="neutral"
+            <button
+              type="button"
+              ignt-icon-button
               size="small"
-              [leadingIcon]="{ name: 'ellipsis-v', variant: 'solid' }"
-              [ariaLabel]="'projectManagement.records.rowActions' | translate"
+              sentiment="tertiary"
+              [icon]="['fas', 'ellipsis-v']"
               [igntMenuTriggerFor]="rowMenu"
+              [attr.aria-label]="'projectManagement.records.rowActions' | translate"
               data-testid="records-list-row-menu"
-            />
+            ></button>
             <ng-template #rowMenu>
               <ignt-menu>
                 @if (row.kind === 'request') {

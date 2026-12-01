@@ -1,15 +1,27 @@
-import { UpperCasePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, EventEmitter, input, Input, Output, signal } from '@angular/core';
+import { IgntSwitchComponent } from '@ignite/common';
+import { NgTemplateOutlet, UpperCasePipe } from '@angular/common';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, type TemplateRef, viewChild, computed, EventEmitter, inject, input, Input, Output, type Signal, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 
 import { AlertDirectoryRow } from '@fz-original/app/shared/services/alert-directory/alert-directory.model';
 import { SlackChannel } from '@fz-original/app/shared/services/slack-channels/slack-channels.model';
-import { IgntButtonComponent } from '@ignite/common';
+import { IgntButtonComponent, IgntDialogModule, IgntDialogService, type IgntDialogRef } from '@ignite/common';
+import {
+  IGNT_TABLE_TRANSLATIONS,
+  IgntTableColumnComponent,
+  IgntTableColumnTemplateDirective,
+  IgntTableComponent,
+  type IgntTableTranslations,
+} from '@ignite/table';
 import { IgntCheckboxComponent } from '@ignite/legacy/components/ignt-checkbox/ignt-checkbox.component';
 import { IgntInputFieldComponent } from '@ignite/legacy/components/ignt-input-field/ignt-input-field.component';
 import { IgntRadioComponent } from '@ignite/legacy/components/ignt-radio/ignt-radio.component';
+import { IgntTypeaheadModule } from '@fz-original/app/shared/layout/filters/ignt-typeahead/ignt-typeahead.module';
+import type { SelectOption } from '@fz-original/app/shared/layout/filters/select/select.interface';
 import { NgSelectModule } from '@ng-select/ng-select';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { map } from 'rxjs/operators';
 
 import { AlertLocale, hasRecipientPermission, RecipientDelivery, SlackDelivery } from '../../../models/alert-config.model';
 import { OverridePatch, RowPatch } from '../../../models/recipient-delivery-table.model';
@@ -24,9 +36,30 @@ import { isFeverEmail } from '../../../utils/fever-email.util';
     IgntCheckboxComponent,
     IgntInputFieldComponent,
     IgntRadioComponent,
+    IgntTableComponent,
+    IgntTableColumnComponent,
+    IgntTableColumnTemplateDirective,
     NgSelectModule,
     TranslateModule,
     UpperCasePipe,
+    NgTemplateOutlet,
+    IgntSwitchComponent,
+    IgntDialogModule,
+    IgntTypeaheadModule,
+  ],
+  providers: [
+    {
+      multi: true,
+      provide: IGNT_TABLE_TRANSLATIONS,
+      useFactory: (): Signal<Partial<IgntTableTranslations>> => {
+        const translateService = inject(TranslateService);
+        const resolve = (): Partial<IgntTableTranslations> => ({
+          emptyMessage: translateService.instant('alertConfigForm.directory.noMatches'),
+          searchLabel: translateService.instant('alertConfigForm.partners.searchLabel'),
+        });
+        return toSignal(translateService.onLangChange.pipe(map(resolve)), { initialValue: resolve() });
+      },
+    },
   ],
   selector: 'app-recipient-delivery-table',
   standalone: true,
@@ -46,6 +79,10 @@ export class RecipientDeliveryTableComponent {
   @Input() idPrefix = 'row';
   /** Opt-in: render an email search box and cap the table height with vertical scroll. */
   @Input() showFilter = false;
+  /** 'cards': one card per contact instead of the design-system table. */
+  @Input() layout: 'table' | 'cards' = 'table';
+  /** Cards: hide each contact's language (one message language is set for everyone). */
+  @Input() hideLanguage = false;
   /** Filter term driven from outside (e.g. the shared PM search bar). Applies even when showFilter is off. */
   @Input() externalFilter = '';
   readonly isPermissionVisible = input(false);
@@ -57,6 +94,9 @@ export class RecipientDeliveryTableComponent {
   @Output() applyLocaleToAll = new EventEmitter<AlertLocale>();
 
   readonly filterQuery = signal('');
+  /** Only types the rows the column templates receive. */
+  protected readonly rowType = {} as AlertDirectoryRow;
+  protected readonly searchIcon: [string, string] = ['far', 'search'];
   readonly addTypedChannel = (term: string): SlackChannel => {
     const id = this.#resolveChannelId(term);
     return this.slackChannels().find(channel => channel.id === id) ?? { id, name: id };
@@ -224,6 +264,70 @@ export class RecipientDeliveryTableComponent {
 
   trackByEmailNorm(_index: number, row: AlertDirectoryRow): string {
     return row.emailNorm;
+  }
+
+  readonly #dialogService = inject(IgntDialogService);
+  readonly #cdr = inject(ChangeDetectorRef);
+  readonly channelModal = viewChild.required<TemplateRef<unknown>>('channelModal');
+  #channelRef: IgntDialogRef<unknown> | null = null;
+  #channelRow: AlertDirectoryRow | null = null;
+  draftChannel: string | null = null;
+  draftMember = '';
+
+  /** Channel switch ON: ask for the channel (and optional member ID) in a modal; the card shows a preview after saving. */
+  openChannelModal(row: AlertDirectoryRow): void {
+    this.#channelRow = row;
+    this.draftChannel = this.slackMode(row) === 'channel' ? this.channelIdFor(row) || null : null;
+    this.draftMember = this.overrideFor(row);
+    this.#channelRef = this.#dialogService.openModal(this.channelModal(), { size: 'md' });
+    this.#cdr.markForCheck();
+  }
+
+  closeChannelModal(save: boolean): void {
+    const row = this.#channelRow;
+    this.#channelRef?.close();
+    this.#channelRef = null;
+    this.#channelRow = null;
+    if (!row) {
+      return;
+    }
+    if (save && this.draftChannel) {
+      this.rowPatch.emit({ emailNorm: row.emailNorm, patch: { slackDelivery: 'channel', slackChannelId: this.#resolveChannelId(this.draftChannel) } });
+      this.overridePatch.emit({ emailNorm: row.emailNorm, value: this.draftMember.trim() });
+      this.overrideCommit.emit({ emailNorm: row.emailNorm, value: this.draftMember.trim() });
+    }
+    this.#cdr.markForCheck();
+  }
+
+  #localeOptsSource: AlertLocale[] | null = null;
+  #localeOpts: SelectOption[] = [];
+
+  /** Stable option list (same array/objects between change detections, so the typeahead doesn't re-render forever). */
+  get localeSelectOptions(): SelectOption[] {
+    if (this.#localeOptsSource !== this.localeOptions) {
+      this.#localeOptsSource = this.localeOptions;
+      this.#localeOpts = this.localeOptions.map(id => ({ id, title: id.toUpperCase() }));
+    }
+    return this.#localeOpts;
+  }
+
+  localeOption(row: AlertDirectoryRow): SelectOption | undefined {
+    const id = this.localeFor(row);
+    return this.localeSelectOptions.find(option => option.id === id);
+  }
+
+  readonly channelSelectOptions = computed<SelectOption[]>(() =>
+    this.slackChannels().map(channel => ({ id: channel.id, title: this.channelOptionLabel(channel) })),
+  );
+
+  channelOptionById(id: string | null): SelectOption | undefined {
+    return id ? this.channelSelectOptions().find(option => option.id === id) : undefined;
+  }
+
+  channelPreview(row: AlertDirectoryRow): string {
+    const id = this.channelIdFor(row);
+    const channel = this.slackChannels().find(c => c.id === id);
+    return channel ? this.channelOptionLabel(channel) : `#${id}`;
   }
 
   #permissionAfterAlertToggle(row: AlertDirectoryRow, checked: boolean): Partial<RecipientDelivery> {

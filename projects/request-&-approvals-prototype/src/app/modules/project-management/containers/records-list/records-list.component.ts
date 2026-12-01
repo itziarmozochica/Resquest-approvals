@@ -1,6 +1,19 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, Input, OnInit, signal, TemplateRef, viewChild } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  Injector,
+  Input,
+  OnInit,
+  type Signal,
+  signal,
+  TemplateRef,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 
 import {
@@ -31,6 +44,8 @@ import {
   IgntMenuItemComponent,
   IgntMenuTriggerForDirective,
 } from '@ignite/common';
+import { IgntIconComponent } from '@ignite/icon';
+import { IgntIconButtonComponent } from '@ignite/legacy/components/ignt-icon-button/ignt-icon-button.component';
 import { IgntTagComponent, TagSentiment } from '@ignite/legacy/components/ignt-tag/ignt-tag.component';
 import {
   IgntTableColumnComponent,
@@ -39,10 +54,12 @@ import {
   IgntTableFilterConfig,
   IgntTableHeaderTemplateDirective,
   IgntTableSearchConfig,
+  IGNT_TABLE_TRANSLATIONS,
+  type IgntTableTranslations,
 } from '@ignite/table';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { combineLatest, forkJoin, Observable } from 'rxjs';
-import { filter, switchMap, take } from 'rxjs/operators';
+import { filter, map, switchMap, take } from 'rxjs/operators';
 
 import {
   ConfirmDialogComponent,
@@ -99,6 +116,7 @@ interface RecordVm {
   recordType: string;
   launchId: string;
   launchName: string;
+  launchCity: string;
   createdAt: Date;
   dueDate: string | null;
   pending: boolean;
@@ -114,6 +132,19 @@ interface RecordVm {
 
 @Component({
   selector: 'app-records-list',
+  providers: [
+    {
+      multi: true,
+      provide: IGNT_TABLE_TRANSLATIONS,
+      useFactory: (): Signal<Partial<IgntTableTranslations>> => {
+        const translateService = inject(TranslateService);
+        const resolve = (): Partial<IgntTableTranslations> => ({
+          searchLabel: translateService.instant('projectManagement.records.searchLabel'),
+        });
+        return toSignal(translateService.onLangChange.pipe(map(resolve)), { initialValue: resolve() });
+      },
+    },
+  ],
   templateUrl: './records-list.component.html',
   styleUrls: ['./records-list.component.scss'],
   imports: [
@@ -130,6 +161,8 @@ interface RecordVm {
     IgntTableColumnTemplateDirective,
     IgntTableComponent,
     IgntTableHeaderTemplateDirective,
+    IgntIconButtonComponent,
+    IgntIconComponent,
     IgntTagComponent,
   ],
   standalone: true,
@@ -163,6 +196,7 @@ export class RecordsListComponent implements OnInit {
   readonly #launchId = signal<string>('');
   readonly #partnerId = signal<number | null>(null);
   readonly #projectNames = signal<ReadonlyMap<string, string>>(new Map<string, string>());
+  readonly #projectCities = signal<ReadonlyMap<string, string>>(new Map<string, string>());
   readonly launch = signal<Project | null>(null);
   readonly pageSize = 10;
   readonly filtersPanel = viewChild<TemplateRef<unknown>>('filtersPanel');
@@ -227,7 +261,8 @@ export class RecordsListComponent implements OnInit {
         if (status === 'pending' && (!row.pending || row.outOfCirculation)) return false;
         if (status === 'completed' && (row.pending || row.outOfCirculation)) return false;
         if (status === 'cancelled' && !row.cancelled) return false;
-        if (title && !row.title.toLowerCase().includes(title)) return false;
+        // The search box looks in the title, the launch name and the launch city.
+        if (title && ![row.title, row.launchName, row.launchCity].some(value => value.toLowerCase().includes(title))) return false;
         if (launch && !row.launchName.toLowerCase().includes(launch)) return false;
         if (created && this.#dateKey(row.createdAt) !== created) return false;
         if (due && (!row.dueDate || this.#dateKey(row.dueDate) !== due)) return false;
@@ -326,6 +361,11 @@ export class RecordsListComponent implements OnInit {
     // Filters apply live from the side panel; nothing to commit on close.
   }
 
+  /** The launch's main-event request: its row gets a shortcut to the Create event flow next to the type tag. */
+  isMainEventRow(row: RecordVm): boolean {
+    return row.kind === 'request' && row.request !== undefined && isQuickSetupInformationRequest(row.request);
+  }
+
   createEvent(row: RecordVm): void {
     if (row.request === undefined) {
       return;
@@ -385,6 +425,11 @@ export class RecordsListComponent implements OnInit {
   }
 
   openRecord(row: RecordVm): void {
+    // The main-event request opens Create event from its own icon next to the type tag, so its row opens the request.
+    if (this.isMainEventRow(row)) {
+      this.#navigateToRecordDetail(row);
+      return;
+    }
     const request = row.request;
     // Read at click time, never as a field initialiser: this decides a single click, and `isFeatureEnabled()`
     // answers `null` while the SDK is still uninitialised — which must read as OFF, hence `=== true`.
@@ -739,10 +784,15 @@ export class RecordsListComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.#destroyRef))
       .subscribe(response => {
         const names = new Map<string, string>();
+        const cities = new Map<string, string>();
         for (const project of response.data ?? []) {
           names.set(project.id, project.name);
+          if (project.city) {
+            cities.set(project.id, project.city);
+          }
         }
         this.#projectNames.set(names);
+        this.#projectCities.set(cities);
       });
   }
 
@@ -774,6 +824,7 @@ export class RecordsListComponent implements OnInit {
       recordType: request.serviceName || request.type || '—',
       launchId: request.launchId,
       launchName: this.#launchNameFor(request.launchId),
+      launchCity: this.#launchCityFor(request.launchId),
       createdAt: request.createdAt,
       dueDate: request.dueDate ?? null,
       pending: isPendingRequest(request),
@@ -806,6 +857,7 @@ export class RecordsListComponent implements OnInit {
       recordType: this.#humanizeType((approval.payload?.['subtype'] as string) || approval.category || ''),
       launchId: approval.launchId,
       launchName: this.#launchNameFor(approval.launchId),
+      launchCity: this.#launchCityFor(approval.launchId),
       createdAt: approval.createdAt,
       dueDate: approval.dueDate ?? null,
       pending,
@@ -817,6 +869,10 @@ export class RecordsListComponent implements OnInit {
       requestStatus: null,
       approval,
     };
+  }
+
+  #launchCityFor(launchId: string): string {
+    return this.#projectCities().get(launchId) ?? this.launch()?.city ?? '—';
   }
 
   #launchNameFor(launchId: string): string {
