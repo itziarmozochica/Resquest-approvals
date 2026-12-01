@@ -1,4 +1,4 @@
-import { CommonModule } from '@angular/common';
+import { CommonModule, formatDate } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -9,11 +9,13 @@ import {
   Input,
   OnInit,
   type Signal,
+  LOCALE_ID,
   signal,
   TemplateRef,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import {
@@ -38,19 +40,26 @@ import {
   IgntBreadcrumbItem,
   IgntButtonComponent,
   IgntDialogContentComponent,
+  IgntDialogFooterComponent,
   IgntDialogHeaderComponent,
   IgntDialogService,
   IgntMenuComponent,
   IgntMenuItemComponent,
   IgntMenuTriggerForDirective,
+  IgntPillButtonComponent,
 } from '@ignite/common';
 import { IgntIconComponent } from '@ignite/icon';
-import { IgntIconButtonComponent } from '@ignite/legacy/components/ignt-icon-button/ignt-icon-button.component';
+import { IgntTypeaheadModule } from '@fz-original/app/shared/layout/filters/ignt-typeahead/ignt-typeahead.module';
+import { FilterDateRangeModule } from '@fz-original/app/shared/layout/filters/date-range/date-range.module';
+import type { FilterDateRange } from '@fz-original/app/shared/layout/filters/date-range/date-range.interface';
+import type { SelectOption } from '@fz-original/app/shared/layout/filters/select/select.interface';
+import { IgntInputFieldComponent } from '@ignite/legacy/components/ignt-input-field/ignt-input-field.component';
 import { IgntTagComponent, TagSentiment } from '@ignite/legacy/components/ignt-tag/ignt-tag.component';
 import {
   IgntTableColumnComponent,
   IgntTableColumnTemplateDirective,
   IgntTableComponent,
+  IgntTableAppliedFilter,
   IgntTableFilterConfig,
   IgntTableHeaderTemplateDirective,
   IgntTableSearchConfig,
@@ -106,6 +115,9 @@ import {
 type QuickSetupWizardLauncherModule =
   typeof import('../../../plan/list-plan/components/create-event-modal/components/create-event-quick-setup-wizard/open-create-event-quick-setup-wizard.util');
 
+const isRangeSet = (range: FilterDateRange | null): boolean => range !== null && (range.startDate !== null || range.endDate !== null);
+
+export type RecordTypeFilter = 'all' | RecordKind;
 export type RecordKind = 'request' | 'approval';
 export type RecordStatusMode = 'all' | 'pending' | 'completed' | 'cancelled';
 
@@ -139,6 +151,7 @@ interface RecordVm {
       useFactory: (): Signal<Partial<IgntTableTranslations>> => {
         const translateService = inject(TranslateService);
         const resolve = (): Partial<IgntTableTranslations> => ({
+          emptyMessage: translateService.instant('projectManagement.records.emptyTitle'),
           searchLabel: translateService.instant('projectManagement.records.searchLabel'),
         });
         return toSignal(translateService.onLangChange.pipe(map(resolve)), { initialValue: resolve() });
@@ -153,15 +166,20 @@ interface RecordVm {
     IgntBreadcrumbComponent,
     IgntButtonComponent,
     IgntDialogContentComponent,
+    IgntDialogFooterComponent,
     IgntDialogHeaderComponent,
     IgntMenuComponent,
     IgntMenuItemComponent,
     IgntMenuTriggerForDirective,
+    IgntPillButtonComponent,
     IgntTableColumnComponent,
     IgntTableColumnTemplateDirective,
     IgntTableComponent,
     IgntTableHeaderTemplateDirective,
-    IgntIconButtonComponent,
+    IgntInputFieldComponent,
+    IgntTypeaheadModule,
+    FilterDateRangeModule,
+    ReactiveFormsModule,
     IgntIconComponent,
     IgntTagComponent,
   ],
@@ -190,8 +208,14 @@ export class RecordsListComponent implements OnInit {
   readonly statusMode = signal<RecordStatusMode>('pending');
   readonly titleFilter = signal<string>('');
   readonly launchFilter = signal<string>('');
-  readonly createdFilter = signal<string>('');
-  readonly dueFilter = signal<string>('');
+  readonly launchControl = new FormControl<string>('', { nonNullable: true });
+  // The panel edits a draft; nothing reaches the table until "Apply filters".
+  readonly draftType = signal<RecordTypeFilter>('all');
+  readonly draftStatus = signal<RecordStatusMode>('pending');
+  readonly draftCreated = signal<FilterDateRange | null>(null);
+  readonly draftDue = signal<FilterDateRange | null>(null);
+  readonly createdFilter = signal<FilterDateRange | null>(null);
+  readonly dueFilter = signal<FilterDateRange | null>(null);
 
   readonly #launchId = signal<string>('');
   readonly #partnerId = signal<number | null>(null);
@@ -201,18 +225,36 @@ export class RecordsListComponent implements OnInit {
   readonly pageSize = 10;
   readonly filtersPanel = viewChild<TemplateRef<unknown>>('filtersPanel');
   readonly searchConfig = computed<IgntTableSearchConfig>(() => ({ searchQuery: this.titleFilter() }));
-  readonly hasActiveFilters = computed(
-    () =>
-      this.launchFilter() !== '' ||
-      this.createdFilter() !== '' ||
-      this.dueFilter() !== '' ||
-      this.statusMode() !== this.defaultStatus ||
-      this.showRequests() !== this.defaultTypes.includes('request') ||
-      this.showApprovals() !== this.defaultTypes.includes('approval'),
-  );
+  /** One pill per applied filter, ids follow the `type:value` convention of the table's active filters. */
+  readonly appliedFilters = computed<IgntTableAppliedFilter[]>(() => {
+    const translate = (key: string): string => String(this.#translateService.instant(key));
+    const pills: IgntTableAppliedFilter[] = [];
+    const type = this.#appliedType();
+    if (type !== 'all') {
+      const value = translate(type === 'request' ? 'projectManagement.records.requests' : 'projectManagement.records.approvals');
+      pills.push({ id: `type:${type}`, label: `${translate('projectManagement.records.typeFilterTitle')}: ${value}` });
+    }
+    const status = this.statusMode();
+    if (status !== 'all') {
+      const value = translate('projectManagement.records.status' + status.charAt(0).toUpperCase() + status.slice(1));
+      pills.push({ id: `status:${status}`, label: `${translate('projectManagement.records.statusFilterTitle')}: ${value}` });
+    }
+    const launch = this.launchFilter().trim();
+    if (launch) {
+      pills.push({ id: `launch:${launch}`, label: `${translate('projectManagement.records.launchPill')}: ${launch}` });
+    }
+    if (isRangeSet(this.createdFilter())) {
+      pills.push({ id: 'created', label: `${translate('projectManagement.records.createdPill')}: ${this.#rangeLabel(this.createdFilter())}` });
+    }
+    if (isRangeSet(this.dueFilter())) {
+      pills.push({ id: 'due', label: `${translate('projectManagement.records.dueDatePill')}: ${this.#rangeLabel(this.dueFilter())}` });
+    }
+    return pills;
+  });
   readonly filterConfig = computed<IgntTableFilterConfig | null>(() => {
     const sidePanelContent = this.filtersPanel();
-    return sidePanelContent ? { isActive: this.hasActiveFilters(), sidePanelContent, sidePanelOptions: {} } : null;
+    const appliedFilters = this.appliedFilters();
+    return sidePanelContent ? { appliedFilters, isActive: appliedFilters.length > 0, sidePanelContent, sidePanelOptions: {} } : null;
   });
   readonly breadcrumbItems = computed<IgntBreadcrumbItem[]>(() => [
     {
@@ -233,6 +275,7 @@ export class RecordsListComponent implements OnInit {
   readonly #router = inject(Router);
   readonly #toastService = inject(ToastService);
   readonly #translateService = inject(TranslateService);
+  readonly #locale = inject(LOCALE_ID);
   readonly #userService = inject(UserService);
   readonly #optimizely = inject(OptimizelyService);
 
@@ -264,8 +307,8 @@ export class RecordsListComponent implements OnInit {
         // The search box looks in the title, the launch name and the launch city.
         if (title && ![row.title, row.launchName, row.launchCity].some(value => value.toLowerCase().includes(title))) return false;
         if (launch && !row.launchName.toLowerCase().includes(launch)) return false;
-        if (created && this.#dateKey(row.createdAt) !== created) return false;
-        if (due && (!row.dueDate || this.#dateKey(row.dueDate) !== due)) return false;
+        if (isRangeSet(created) && !this.#inRange(row.createdAt, created)) return false;
+        if (isRangeSet(due) && (!row.dueDate || !this.#inRange(row.dueDate, due))) return false;
         return true;
       })
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
@@ -299,6 +342,7 @@ export class RecordsListComponent implements OnInit {
     this.showRequests.set(this.defaultTypes.includes('request'));
     this.showApprovals.set(this.defaultTypes.includes('approval'));
     this.statusMode.set(this.#initialStatusMode());
+    this.syncDrafts();
     this.#partnerService
       .observePartner()
       .pipe(
@@ -349,16 +393,88 @@ export class RecordsListComponent implements OnInit {
     this.launchFilter.set(value);
   }
 
-  setCreatedFilter(value: string): void {
+  setCreatedFilter(value: FilterDateRange | null): void {
     this.createdFilter.set(value);
   }
 
-  setDueFilter(value: string): void {
+  setDueFilter(value: FilterDateRange | null): void {
     this.dueFilter.set(value);
   }
 
+  /** Closing the panel without applying discards the draft. */
   onFilterClosed(): void {
-    // Filters apply live from the side panel; nothing to commit on close.
+    this.syncDrafts();
+  }
+
+  readonly statusOptions: SelectOption[] = (['all', 'pending', 'completed', 'cancelled'] as const).map(id => ({
+    id,
+    title: this.#translateService.instant('projectManagement.records.status' + id.charAt(0).toUpperCase() + id.slice(1)),
+  }));
+  readonly draftStatusOption = computed<SelectOption | undefined>(() => this.statusOptions.find(option => option.id === this.draftStatus()));
+
+  syncDrafts(): void {
+    this.draftType.set(this.#appliedType());
+    this.draftStatus.set(this.statusMode());
+    this.draftCreated.set(this.createdFilter());
+    this.draftDue.set(this.dueFilter());
+    this.launchControl.setValue(this.launchFilter(), { emitEvent: false });
+  }
+
+  applyFilters(): void {
+    this.#setType(this.draftType());
+    this.setStatusMode(this.draftStatus());
+    this.setLaunchFilter(this.launchControl.value);
+    this.setCreatedFilter(this.draftCreated());
+    this.setDueFilter(this.draftDue());
+    this.#dialogService.closeAll();
+  }
+
+  /** Resets every filter, including the status: the table then lists every item. */
+  clearAllFilters(): void {
+    this.#setType('all');
+    this.setStatusMode('all');
+    this.launchFilter.set('');
+    this.createdFilter.set(null);
+    this.dueFilter.set(null);
+    this.syncDrafts();
+    this.#dialogService.closeAll();
+  }
+
+  onFilterPillRemoved(event: { id: string }): void {
+    const [kind] = event.id.split(':');
+    switch (kind) {
+      case 'type':
+        this.#setType('all');
+        break;
+      case 'status':
+        this.setStatusMode('all');
+        break;
+      case 'launch':
+        this.launchFilter.set('');
+        break;
+      case 'created':
+        this.createdFilter.set(null);
+        break;
+      case 'due':
+        this.dueFilter.set(null);
+        break;
+    }
+    this.syncDrafts();
+  }
+
+  #appliedType(): RecordTypeFilter {
+    if (this.showRequests() && this.showApprovals()) return 'all';
+    return this.showRequests() ? 'request' : 'approval';
+  }
+
+  #setType(type: RecordTypeFilter): void {
+    this.showRequests.set(type !== 'approval');
+    this.showApprovals.set(type !== 'request');
+  }
+
+  #rangeLabel(range: FilterDateRange | null): string {
+    const format = (date: Date | null): string => (date ? formatDate(date, 'dd/MM/yyyy', this.#locale) : '…');
+    return `${format(range?.startDate ?? null)} – ${format(range?.endDate ?? null)}`;
   }
 
   /** The launch's main-event request: its row gets a shortcut to the Create event flow next to the type tag. */
@@ -396,8 +512,9 @@ export class RecordsListComponent implements OnInit {
   clearFilters(): void {
     this.titleFilter.set('');
     this.launchFilter.set('');
-    this.createdFilter.set('');
-    this.dueFilter.set('');
+    this.launchControl.setValue('', { emitEvent: false });
+    this.createdFilter.set(null);
+    this.dueFilter.set(null);
   }
 
   // Pastel result chips (outline variant): approved & partially approved = green, rejected = red.
@@ -883,6 +1000,13 @@ export class RecordsListComponent implements OnInit {
   #humanizeType(value: string): string {
     const cleaned = value.replace(/[_-]+/g, ' ').trim();
     return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : '—';
+  }
+
+  #inRange(value: Date | string, range: FilterDateRange | null): boolean {
+    const key = this.#dateKey(value);
+    const start = range?.startDate ? this.#dateKey(range.startDate) : null;
+    const end = range?.endDate ? this.#dateKey(range.endDate) : null;
+    return (start === null || key >= start) && (end === null || key <= end);
   }
 
   #dateKey(value: Date | string): string {
