@@ -1,4 +1,4 @@
-# r&a-handoff-doc
+# ra-handoff-doc
 
 Handoff docs of the **Requests & Approval** prototype (`../request-&-approvals-prototype`), in the same shell as the Calendar handoff (`../gc-calendar-handoff-docs`).
 Four pages, most still empty: **Home**, **Gap review**, **Impact**, **Versions**.
@@ -16,7 +16,7 @@ The handoff and the prototype run on their own ports; "Open prototype" (top righ
 
 ```bash
 # this handoff, static, no build
-cd "projects/r&a-handoff-doc" && python3 -m http.server 6500     # http://localhost:6500/
+cd "projects/ra-handoff-doc" && python3 -m http.server 6500     # http://localhost:6500/
 
 # the prototype (its own folder, see its README)
 cd "projects/request-&-approvals-prototype" && pnpm exec ng serve --configuration localStaging --port 6400

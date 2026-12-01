@@ -7,7 +7,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-DOCS="../r&a-handoff-doc"
+DOCS="../ra-handoff-doc"
 OUT="dist/vercel-static"
 BUILD="dist/vercel-static-build"
 

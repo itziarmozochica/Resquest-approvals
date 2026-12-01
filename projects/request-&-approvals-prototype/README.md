@@ -1,6 +1,6 @@
 # Requests & Approval prototype
 
-> Lives in `itziarmozochica/Resquest-approvals`, under `projects/request-&-approvals-prototype/`, next to its handoff docs (`projects/r&a-handoff-doc/`).
+> Lives in `itziarmozochica/Resquest-approvals`, under `projects/request-&-approvals-prototype/`, next to its handoff docs (`projects/ra-handoff-doc/`).
 > Derived from a Fever Zone codebase (Angular 20.3). Environment-specific values were replaced with placeholders; the app runs on mock data.
 
 
