@@ -20,32 +20,26 @@ Check the build with `pnpm exec ng build --configuration development`.
 3. Need different data or states? Edit `src/mock/data.ts` ([04](04-api-and-mocks.md)).
 4. Copy lives in `src/assets/i18n/en.json` under `projectManagement`, `informationRequests`, `approvals`, `adminProjectManagement`.
 
-## Deploying to Vercel
+## Deploying to GitHub Pages
 
-One Vercel project serves both projects, as plain static files (no build on Vercel, so no private tokens there):
+The site is public on GitHub Pages:
 
-- `/` is the prototype.
-- `/handoff/` is the handoff docs; its "Open prototype" button goes to `/` on the same site.
+- `https://itziarmozochica.github.io/Resquest-approvals/` is the handoff docs (from `main`).
+- `https://itziarmozochica.github.io/Resquest-approvals/prototype/` is the prototype.
+
+Pages cannot build the prototype, because the build needs the private registries. So the prototype is built locally and published as plain static files:
 
 ```bash
-scripts/publish-vercel-static.sh
+scripts/publish-pages-build.sh
 ```
 
-This builds the prototype (`scripts/deploy-vercel-static.sh`, which also copies the docs into `handoff/` and keeps only the English translations), then force-pushes the result to the `vercel-static` branch of `origin`.
-That branch holds only the built site, so build output never piles up in the history of `main`. In Vercel, import this repository and set:
+This builds the prototype (`scripts/build-static-site.sh`, which also copies the docs into `handoff/` and keeps only the English translations), then force-pushes the result to the `pages-build` branch of `origin`.
+That branch holds only the built site, so build output never piles up in the history of `main`. Do not delete it: the Pages workflow reads the prototype from it.
 
-| Setting | Value |
-| --- | --- |
-| Framework Preset | Other |
-| Production Branch | `vercel-static` |
-| Build Command | empty (override on) |
-| Install Command | empty (override on) |
-| Output Directory | `.` |
-
-Run the publish script again after every change you want online. Vercel redeploys on each push to `vercel-static`.
-To try the same site locally, serve `dist/vercel-static` with any static server that falls back to `index.html` (all paths except `/handoff/` and `/assets/`).
+The workflow `.github/workflows/pages.yml` runs on every push to `main` or `pages-build`. It joins the handoff docs from `main` with the built prototype from `pages-build` (`scripts/assemble-pages.sh` rewrites the prototype's paths for `/prototype/`) and deploys the result.
+Run the publish script again after every prototype change you want online; handoff changes only need a merge to `main`.
+To try the built prototype locally, serve `dist/static-site` with any static server that falls back to `index.html` (all paths except `/handoff/` and `/assets/`).
 
 Notes:
-- The build needs the private registries once (see "Run locally"). Vercel itself does not.
-- A new Vercel project may be reachable by anyone with the URL. The prototype contains only mock data, but check *Deployment Protection* if you want it restricted.
-- To build on Vercel instead, the Vercel project would need the two registry tokens as environment variables.
+- The build needs the private registries once (see "Run locally"). Pages itself does not.
+- The site is public. The prototype contains only mock data, but never publish real keys, internal hosts or partner data.

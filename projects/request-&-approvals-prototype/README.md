@@ -25,4 +25,4 @@ Open `http://localhost:6300/project-management/projects?ofeat=project_management
 ## Status
 
 - Builds clean with `ng build --configuration development`.
-- Still talks to the staging API, so you need a staging login. Mock auth / permissions / data for a login-free Vercel deploy is the next step.
+- Still talks to the staging API, so you need a staging login. Mock auth / permissions / data for a login-free published site is the next step.
