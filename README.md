@@ -5,7 +5,7 @@ Two projects:
 | Folder | What it is |
 | --- | --- |
 | [`projects/request-&-approvals-prototype`](projects/request-%26-approvals-prototype) | Angular prototype of a Requests & Approval area, with no login and mock data served in the browser |
-| [`projects/r&a-handoff-doc`](projects/r%26a-handoff-doc) | Static handoff docs of that prototype (Home, Gap review, Impact, Versions) |
+| [`projects/ra-handoff-doc`](projects/ra-handoff-doc) | Static handoff docs of that prototype (Home, Gap review, Impact, Versions) |
 
 Each folder has its own README. The prototype's `AGENTS.md` and `docs/` explain the structure, the mocks and how to iterate.
 

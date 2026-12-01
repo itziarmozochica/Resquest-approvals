@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  const DOCS = location.origin + '/';
+  const DOCS = new URL('./', location.href).href;
   const PROTO_PROD = 'https://github.com/itziarmozochica/Resquest-approvals/tree/main/projects/request-%26-approvals-prototype';
   const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   // Deployed together with the prototype (docs under "/handoff/"): the prototype is one level up.
