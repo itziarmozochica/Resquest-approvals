@@ -14,9 +14,10 @@ import { Partner } from '@fz-original/app/shared/models/partner/partner.model';
 import { PartnerService } from '@fz-original/app/shared/services/partner/partner.service';
 import { UserService } from '@fz-original/app/shared/services/user/user.service';
 import { IgntBreadcrumbComponent, IgntBreadcrumbItem, IgntButtonComponent } from '@ignite/common';
+import { IgntToggleComponent } from '@ignite/legacy/components/ignt-toggle/ignt-toggle.component';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { combineLatest } from 'rxjs';
-import { filter, switchMap } from 'rxjs/operators';
+import { filter, map, switchMap } from 'rxjs/operators';
 
 import { Approval } from '../../models/approval.model';
 import { ApprovalsService } from '../../services/approvals.service';
@@ -25,7 +26,7 @@ import { ApprovalsService } from '../../services/approvals.service';
   selector: 'app-approval-edit-alerts',
   templateUrl: './approval-edit-alerts.component.html',
   styleUrls: ['./approval-edit-alerts.component.scss'],
-  imports: [ReactiveFormsModule, TranslateModule, AlertConfigFormComponent, IgntBreadcrumbComponent, IgntButtonComponent],
+  imports: [ReactiveFormsModule, TranslateModule, AlertConfigFormComponent, IgntBreadcrumbComponent, IgntButtonComponent, IgntToggleComponent],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -51,9 +52,20 @@ export class ApprovalEditAlertsComponent {
   readonly #value = toSignal(this.alertConfigControl.valueChanges, { initialValue: null as AlertConfigFormValue | null });
 
   readonly showValidationMode = computed(() => supportsValidationMode(this.approval()?.category));
-  readonly canSave = computed(
-    () => !this.saving() && !validationModeNeedsRecipient(this.#value()) && (this.form()?.isDirectoryLoaded() ?? false),
-  );
+  /** True once anything on the page changed: Save changes is available from then on. */
+  readonly #dirty = toSignal(this.alertConfigControl.valueChanges.pipe(map(() => this.alertConfigControl.dirty)), { initialValue: false });
+  readonly canSave = computed(() => !this.saving() && this.#dirty());
+  readonly alertsEnabled = computed(() => this.#value()?.alertsEnabled ?? true);
+  /** Contacts that get notifications: partner contacts plus PM contacts. */
+  readonly contactCount = computed(() => {
+    const value = this.#value();
+    if (!value) {
+      return 0;
+    }
+    const partners = Object.keys(value.recipientDelivery ?? {}).length || value.bdEmails.length;
+    const pms = Object.keys(value.pmRecipientDelivery ?? {}).length || value.pmEmails.length;
+    return partners + pms;
+  });
   readonly breadcrumbItems = computed<IgntBreadcrumbItem[]>(() => [
     {
       label: String(this.#translate.instant('projectManagement.records.breadcrumbRoot')),
@@ -66,7 +78,7 @@ export class ApprovalEditAlertsComponent {
       type: 'router',
     },
     { label: String(this.#translate.instant('approvals.detail.title')), routerLink: this.#detailLink(), type: 'router' },
-    { label: String(this.#translate.instant('approvals.detail.editAlerts')), type: 'label' },
+    { label: String(this.#translate.instant('approvals.detail.tabs.alerts')), type: 'label' },
   ]);
 
   constructor() {
@@ -95,6 +107,15 @@ export class ApprovalEditAlertsComponent {
         }
         this.alertConfigControl.setValue(fromAlertConfigPayload(response.data.alertConfig));
       });
+  }
+
+  setAlertsEnabled(event: Event): void {
+    const value = this.alertConfigControl.value;
+    if (!value) {
+      return;
+    }
+    this.alertConfigControl.markAsDirty();
+    this.alertConfigControl.setValue({ ...value, alertsEnabled: (event.target as HTMLInputElement).checked });
   }
 
   save(): void {

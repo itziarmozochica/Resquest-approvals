@@ -65,21 +65,42 @@
       [searchConfig]="searchConfig()"
       [interactiveRows]="true"
       (filterClosed)="onFilterClosed()"
+      (filterClearAll)="clearAllFilters()"
+      (filterPillRemoved)="onFilterPillRemoved($event)"
       (searchChanged)="setTitleFilter($event)"
       (rowInteraction)="openRecord($event.item)"
     >
-      <ignt-table-column key="kind" columnType="secondary" [header]="'projectManagement.records.typeColumn' | translate">
-        <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">
-          <ignt-tag [sentiment]="row.kind === 'approval' ? 'info' : 'accent'" variant="outline" [attr.data-kind]="row.kind">
-            {{
-              (row.kind === 'approval' ? 'projectManagement.records.kindApproval' : 'projectManagement.records.kindRequest') | translate
-            }}
-          </ignt-tag>
-        </ng-template>
-      </ignt-table-column>
-
       <ignt-table-column key="title" columnType="primary" [header]="'approvals.list.columns.title' | translate">
         <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">{{ row.title }}</ng-template>
+      </ignt-table-column>
+
+      <ignt-table-column key="kind" columnType="secondary" [header]="'projectManagement.records.typeColumn' | translate">
+        <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">
+          @if (isMainEventRow(row)) {
+            <!-- The whole cell is one button: tag and icon together open Create event. -->
+            <button
+              type="button"
+              class="records-list__kind records-list__kind--action"
+              [attr.aria-label]="'projectManagement.records.createEvent' | translate"
+              (click)="$event.stopPropagation(); createEvent(row)"
+              (keydown)="$event.stopPropagation()"
+              data-testid="records-list-open-create-event"
+            >
+              <ignt-tag sentiment="sharp" variant="outline" [attr.data-kind]="row.kind">
+                {{ 'projectManagement.records.kindRequest' | translate }}
+              </ignt-tag>
+              <ignt-icon class="records-list__kind-icon" name="external-link" variant="light" size="sm" aria-hidden="true" />
+            </button>
+          } @else {
+            <span class="records-list__kind">
+              <ignt-tag sentiment="sharp" variant="outline" [attr.data-kind]="row.kind">
+                {{
+                  (row.kind === 'approval' ? 'projectManagement.records.kindApproval' : 'projectManagement.records.kindRequest') | translate
+                }}
+              </ignt-tag>
+            </span>
+          }
+        </ng-template>
       </ignt-table-column>
 
       <ignt-table-column key="recordType" [header]="'projectManagement.records.formTypeColumn' | translate">
@@ -90,6 +111,10 @@
 
       <ignt-table-column key="launchName" [header]="'approvals.list.columns.launch' | translate">
         <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">{{ row.launchName }}</ng-template>
+      </ignt-table-column>
+
+      <ignt-table-column key="launchCity" [header]="'approvals.list.columns.city' | translate">
+        <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">{{ row.launchCity }}</ng-template>
       </ignt-table-column>
 
       <ignt-table-column key="createdAt" [header]="'approvals.list.columns.created' | translate">
@@ -185,104 +210,93 @@
         </ng-template>
       </ignt-table-column>
     </ignt-table>
-
-    @if (rows().length === 0) {
-      <div class="records-list__empty" data-testid="records-list-empty">
-        <p class="records-list__empty-title">{{ 'projectManagement.records.emptyTitle' | translate }}</p>
-        <p class="records-list__empty-hint">{{ 'projectManagement.records.emptyHint' | translate }}</p>
-      </div>
-    }
   }
 </div>
 
 <ng-template #filtersPanel>
-  <ignt-dialog-header>{{ 'projectManagement.records.filtersTitle' | translate }}</ignt-dialog-header>
+  <ignt-dialog-header focusCloseButton>{{ 'projectManagement.records.filtersTitle' | translate }}</ignt-dialog-header>
   <ignt-dialog-content>
     <div class="records-list__panel" data-testid="records-list-filters-panel">
-      <div class="records-list__toggles">
-        <div class="records-list__toggle-section">
-          <span class="records-list__toggle-title">{{ 'projectManagement.records.typeFilterTitle' | translate }}</span>
-          <div class="records-list__toggle-group" data-testid="records-list-type-toggle">
-            <ignt-button
-              [label]="'projectManagement.records.requests' | translate"
-              [variant]="showRequests() ? 'primary' : 'secondary'"
-              size="small"
-              (click)="toggleType('request')"
-              data-testid="records-list-toggle-requests"
-            />
-            <ignt-button
-              [label]="'projectManagement.records.approvals' | translate"
-              [variant]="showApprovals() ? 'primary' : 'secondary'"
-              size="small"
-              (click)="toggleType('approval')"
-              data-testid="records-list-toggle-approvals"
-            />
-          </div>
+      <section class="records-list__group">
+        <h3 class="records-list__group-title">{{ 'projectManagement.records.typeFilterTitle' | translate }}</h3>
+        <div class="records-list__pills" data-testid="records-list-type-toggle">
+          <ignt-pill-button
+            [label]="'projectManagement.records.typeAll' | translate"
+            [value]="'all'"
+            [checked]="draftType() === 'all'"
+            (checkedChange)="draftType.set('all')"
+            data-testid="records-list-type-all"
+          />
+          <ignt-pill-button
+            [label]="'projectManagement.records.requests' | translate"
+            [value]="'request'"
+            [checked]="draftType() === 'request'"
+            (checkedChange)="draftType.set('request')"
+            data-testid="records-list-type-request"
+          />
+          <ignt-pill-button
+            [label]="'projectManagement.records.approvals' | translate"
+            [value]="'approval'"
+            [checked]="draftType() === 'approval'"
+            (checkedChange)="draftType.set('approval')"
+            data-testid="records-list-type-approval"
+          />
         </div>
-        <div class="records-list__toggle-section">
-          <span class="records-list__toggle-title">{{ 'projectManagement.records.statusFilterTitle' | translate }}</span>
-          <div class="records-list__toggle-group" data-testid="records-list-status-toggle">
-            <ignt-button
-              [label]="'projectManagement.records.statusAll' | translate"
-              [variant]="statusMode() === 'all' ? 'primary' : 'secondary'"
-              size="small"
-              (click)="setStatusMode('all')"
-              data-testid="records-list-status-all"
-            />
-            <ignt-button
-              [label]="'projectManagement.records.statusPending' | translate"
-              [variant]="statusMode() === 'pending' ? 'primary' : 'secondary'"
-              size="small"
-              (click)="setStatusMode('pending')"
-              data-testid="records-list-status-pending"
-            />
-            <ignt-button
-              [label]="'projectManagement.records.statusCompleted' | translate"
-              [variant]="statusMode() === 'completed' ? 'primary' : 'secondary'"
-              size="small"
-              (click)="setStatusMode('completed')"
-              data-testid="records-list-status-completed"
-            />
-            <ignt-button
-              [label]="'projectManagement.records.statusCancelled' | translate"
-              [variant]="statusMode() === 'cancelled' ? 'primary' : 'secondary'"
-              size="small"
-              (click)="setStatusMode('cancelled')"
-              data-testid="records-list-status-cancelled"
-            />
-          </div>
-        </div>
-      </div>
-      <div class="records-list__filters" data-testid="records-list-filters">
-        <input
-          type="text"
-          class="records-list__filter-input"
-          [value]="launchFilter()"
-          (input)="setLaunchFilter($any($event.target).value)"
-          [attr.placeholder]="'approvals.list.filters.launch' | translate"
+      </section>
+
+      <section class="records-list__group">
+        <h3 class="records-list__group-title">{{ 'projectManagement.records.statusFilterTitle' | translate }}</h3>
+        <ignt-typeahead
+          [options]="statusOptions"
+          [selectedOption]="draftStatusOption()"
+          [editable]="false"
+          [isInDialog]="true"
+          (selected)="draftStatus.set($event.id)"
+          data-testid="records-list-status-select"
+        />
+      </section>
+
+      <section class="records-list__group">
+        <h3 class="records-list__group-title">{{ 'projectManagement.records.launchDetailsTitle' | translate }}</h3>
+        <ignt-input-field
+          id="records-list-filter-launch"
+          [label]="'approvals.list.filters.launch' | translate"
+          [formControl]="launchControl"
           data-testid="records-list-filter-launch"
         />
-        <label class="records-list__filter-field">
-          <span>{{ 'approvals.list.filters.created' | translate }}</span>
-          <input
-            type="date"
-            [value]="createdFilter()"
-            (input)="setCreatedFilter($any($event.target).value)"
-            data-testid="records-list-filter-created"
-          />
-        </label>
-        <label class="records-list__filter-field">
-          <span>{{ 'approvals.list.filters.due' | translate }}</span>
-          <input type="date" [value]="dueFilter()" (input)="setDueFilter($any($event.target).value)" data-testid="records-list-filter-due" />
-        </label>
-        <ignt-button
-          [label]="'approvals.list.filters.clear' | translate"
-          variant="tertiary"
-          size="small"
-          (click)="clearFilters()"
-          data-testid="records-list-filter-clear"
+        <app-date-range
+          class="records-list__date-range"
+          data-testid="records-list-filter-created"
+          [class.records-list__date-range--empty]="!draftCreated()?.startDate && !draftCreated()?.endDate"
+          [initialDateShown]="false"
+          [queryDateRange]="draftCreated()"
+          [allowClearDate]="true"
+          (selected)="draftCreated.set($event)"
         />
-      </div>
+        <app-date-range
+          class="records-list__date-range"
+          data-testid="records-list-filter-due"
+          [class.records-list__date-range--empty]="!draftDue()?.startDate && !draftDue()?.endDate"
+          [initialDateShown]="false"
+          [queryDateRange]="draftDue()"
+          [allowClearDate]="true"
+          (selected)="draftDue.set($event)"
+        />
+      </section>
     </div>
   </ignt-dialog-content>
+
+  <ignt-dialog-footer class="records-list__panel-footer" [hideCancelButton]="true">
+    <ignt-button
+      variant="tertiary"
+      [label]="'projectManagement.records.clearFilters' | translate"
+      (click)="clearAllFilters()"
+      data-testid="records-list-filter-clear"
+    />
+    <ignt-button
+      [label]="'projectManagement.records.applyFilters' | translate"
+      (click)="applyFilters()"
+      data-testid="records-list-filter-apply"
+    />
+  </ignt-dialog-footer>
 </ng-template>

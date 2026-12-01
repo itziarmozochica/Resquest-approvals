@@ -1,192 +1,301 @@
-<div class="recipient-delivery-table">
-  @if (showFilter) {
-    <div class="recipient-delivery-table__search">
-      <label class="visually-hidden" [for]="idPrefix + '-filter'">{{ 'alertConfigForm.directory.filterPlaceholder' | translate }}</label>
+@if (layout === 'cards') {
+  <!-- One card per contact: who, how they are notified (email / Slack) and in which language. -->
+  <div class="recipient-delivery-table__cards" [attr.data-testid]="idPrefix + '-cards'">
+    @if (showFilter) {
       <ignt-input-field
-        label=""
         type="search"
         [id]="idPrefix + '-filter'"
+        [label]="'alertConfigForm.partners.searchLabel' | translate"
+        [leadIcon]="searchIcon"
         [ngModel]="filterQuery()"
         (ngModelChange)="onFilterInput($event)"
-        [placeholder]="'alertConfigForm.directory.filterPlaceholder' | translate"
         [attr.data-testid]="idPrefix + '-filter'"
       />
-    </div>
-  }
-  <div class="recipient-delivery-table__scroll" [class.recipient-delivery-table__scroll--capped]="showFilter">
-    <div
-      class="recipient-delivery-table__grid"
-      [class.recipient-delivery-table__grid--with-permission]="isPermissionVisible()"
-      role="table"
-    >
-      <div class="recipient-delivery-table__row recipient-delivery-table__row--head" role="row">
-        <div role="columnheader">{{ 'alertConfigForm.directory.colEmail' | translate }}</div>
-        @if (isPermissionVisible()) {
-          <div class="recipient-delivery-table__center" role="columnheader">
-            {{ 'alertConfigForm.directory.colPermission' | translate }}
-          </div>
-        }
-        <div class="recipient-delivery-table__center" role="columnheader">{{ 'alertConfigForm.directory.colEmailAlerts' | translate }}</div>
-        <div class="recipient-delivery-table__center" role="columnheader">{{ 'alertConfigForm.directory.colSlackAlerts' | translate }}</div>
-        <div role="columnheader">{{ 'alertConfigForm.directory.colSlackHow' | translate }}</div>
-        <div role="columnheader">{{ 'alertConfigForm.directory.colLanguage' | translate }}</div>
-      </div>
-      @for (row of visibleRows(); track trackByEmailNorm($index, row)) {
-        <div class="recipient-delivery-table__row" role="row" [attr.data-testid]="idPrefix + '-row-' + row.emailNorm">
-          <div class="recipient-delivery-table__email" role="cell">
-            <span class="recipient-delivery-table__line">{{ row.emailDisplay }}</span>
-          </div>
-
-          @if (isPermissionVisible()) {
-            <div class="recipient-delivery-table__center" role="cell">
-              @if (isPermissionEligibleByEmail()[row.emailNorm]) {
-                <ignt-checkbox
-                  class="recipient-delivery-table__line"
-                  size="small"
-                  [checked]="isPermissionOnByEmail()[row.emailNorm]"
-                  [disabled]="disabled"
-                  (change)="onPermissionToggle(row, $event)"
-                  [ariaLabel]="'alertConfigForm.directory.colPermission' | translate"
-                  [dataTestId]="idPrefix + '-permission-' + row.emailNorm"
-                />
-              } @else {
-                <span class="visually-hidden" [attr.data-testid]="idPrefix + '-permission-na-' + row.emailNorm">
-                  {{ 'alertConfigForm.directory.permissionNotApplicable' | translate }}
-                </span>
-              }
-            </div>
-          }
-
-          <div class="recipient-delivery-table__center" role="cell">
-            <ignt-checkbox
-              class="recipient-delivery-table__line"
-              size="small"
-              [checked]="emailOn(row)"
-              [disabled]="disabled"
-              (change)="onEmailToggle(row, $event)"
-              [ariaLabel]="'alertConfigForm.directory.colEmailAlerts' | translate"
-              [dataTestId]="idPrefix + '-email-' + row.emailNorm"
-            />
-          </div>
-
-          <div class="recipient-delivery-table__center" role="cell">
-            <ignt-checkbox
-              class="recipient-delivery-table__line"
-              size="small"
-              [checked]="slackOn(row)"
-              [disabled]="disabled"
-              (change)="onSlackToggle(row, $event)"
-              [ariaLabel]="'alertConfigForm.directory.colSlackAlerts' | translate"
-              [dataTestId]="idPrefix + '-slack-' + row.emailNorm"
-            />
-          </div>
-
-          <div class="recipient-delivery-table__how" role="cell">
-            @if (slackOn(row)) {
-              <div class="recipient-delivery-table__modes">
-                <ignt-radio
-                  class="recipient-delivery-table__line"
-                  size="small"
-                  value="individual"
-                  [name]="idPrefix + '-mode-' + row.emailNorm"
-                  [checked]="slackMode(row) === 'individual'"
-                  [disabled]="disabled"
-                  [label]="'alertConfigForm.directory.slackIndividual' | translate"
-                  [dataTestId]="idPrefix + '-mode-individual-' + row.emailNorm"
-                  (change)="onModeIndividual(row)"
-                />
-                <ignt-radio
-                  size="small"
-                  value="channel"
-                  [name]="idPrefix + '-mode-' + row.emailNorm"
-                  [checked]="slackMode(row) === 'channel'"
-                  [disabled]="disabled"
-                  [label]="'alertConfigForm.directory.slackChannel' | translate"
-                  [dataTestId]="idPrefix + '-mode-channel-' + row.emailNorm"
-                  (change)="onModeChannel(row)"
-                />
-              </div>
-
-              @if (slackMode(row) === 'channel') {
-                <div class="recipient-delivery-table__channel">
-                  <label [for]="idPrefix + '-channel-' + row.emailNorm">
-                    {{ 'alertConfigForm.directory.channelIdLabel' | translate }}
-                  </label>
-                  <ng-select
-                    appendTo="body"
-                    bindLabel="name"
-                    bindValue="id"
-                    [labelForId]="idPrefix + '-channel-' + row.emailNorm"
-                    [items]="channelOptionsFor(row)"
-                    [addTag]="addTypedChannel"
-                    [searchFn]="matchesChannel"
-                    [ngModel]="channelIdFor(row) || null"
-                    (ngModelChange)="onChannelSelected(row, $event)"
-                    [disabled]="disabled"
-                    [placeholder]="'alertConfigForm.directory.channelPlaceholder' | translate"
-                    [attr.data-testid]="idPrefix + '-channel-input-' + row.emailNorm"
-                  >
-                    <ng-template ng-label-tmp let-item="item">{{ channelOptionLabel(item) }}</ng-template>
-                    <ng-template ng-option-tmp let-item="item">{{ channelOptionLabel(item) }}</ng-template>
-                  </ng-select>
-                </div>
-              }
-
-              @if (needsMemberIdOverride(row)) {
-                <div class="recipient-delivery-table__override">
-                  <p class="recipient-delivery-table__hint">{{ 'alertConfigForm.directory.slackMentionIdHelp' | translate }}</p>
-                  <ignt-input-field
-                    placeholder="U01ABCDEF"
-                    [id]="idPrefix + '-override-' + row.emailNorm"
-                    [label]="'alertConfigForm.directory.slackMentionIdLabel' | translate"
-                    [ngModel]="overrideFor(row)"
-                    (ngModelChange)="onOverrideInput(row, $event)"
-                    (blurred)="onOverrideBlur(row)"
-                    [disabled]="disabled"
-                    [attr.data-testid]="idPrefix + '-override-input-' + row.emailNorm"
-                  />
-                </div>
-              }
-            }
-          </div>
-
-          <div role="cell">
-            <div class="recipient-delivery-table__lang-cell">
-              <ng-select
+    }
+    @for (row of visibleRows(); track row.emailNorm) {
+      <article class="recipient-card" [attr.data-testid]="idPrefix + '-row-' + row.emailNorm">
+        <span class="recipient-card__email">{{ row.emailDisplay }}</span>
+        <div class="recipient-card__rows">
+          @if (!hideLanguage) {
+            <div class="recipient-card__row">
+              <span class="recipient-card__label">{{ 'alertConfigForm.directory.colLanguage' | translate }}</span>
+              <ignt-typeahead
                 class="recipient-delivery-table__locale"
-                appendTo="body"
-                [clearable]="false"
-                [searchable]="false"
-                [ngModel]="localeFor(row)"
-                (ngModelChange)="onLocaleChange(row, $event)"
+                container="body"
+                [attr.aria-label]="'alertConfigForm.directory.colLanguage' | translate"
+                [options]="localeSelectOptions"
+                [selectedOption]="localeOption(row)"
+                [editable]="false"
                 [disabled]="languageDisabled(row)"
-                [ariaLabel]="'alertConfigForm.directory.colLanguage' | translate"
+                (selected)="onLocaleChange(row, $event.id)"
                 [attr.data-testid]="idPrefix + '-locale-' + row.emailNorm"
-              >
-                @for (loc of localeOptions; track loc) {
-                  <ng-option [value]="loc">{{ loc | uppercase }}</ng-option>
-                }
-              </ng-select>
-              <ignt-button
-                variant="secondary"
-                size="small"
-                [label]="'alertConfigForm.directory.applyToAll' | translate"
-                [disabled]="languageDisabled(row)"
-                (click)="applyToAll(row)"
-                [attr.title]="'alertConfigForm.directory.applyLanguageToAll' | translate"
-                [attr.data-testid]="idPrefix + '-apply-all-' + row.emailNorm"
               />
             </div>
+          }
+          <div class="recipient-card__row">
+            <span class="recipient-card__label">{{ 'alertConfigForm.directory.colEmailAlerts' | translate }}</span>
+            <ignt-switch
+              [ariaLabel]="'alertConfigForm.directory.colEmailAlerts' | translate"
+              [checked]="emailOn(row)"
+              [disabled]="disabled"
+              (checkedChange)="onEmailToggle(row, $event)"
+              [attr.data-testid]="idPrefix + '-email-' + row.emailNorm"
+            />
           </div>
-        </div>
-      }
-      @if (showFilter && visibleRows().length === 0) {
-        <div class="recipient-delivery-table__row" role="row">
-          <div class="recipient-delivery-table__no-matches" role="cell" [attr.data-testid]="idPrefix + '-no-matches'">
-            {{ 'alertConfigForm.directory.noMatches' | translate }}
+          <div class="recipient-card__row">
+            <span class="recipient-card__label">{{ 'alertConfigForm.directory.colSlackAlerts' | translate }}</span>
+            <ignt-switch
+              [ariaLabel]="'alertConfigForm.directory.colSlackAlerts' | translate"
+              [checked]="slackOn(row)"
+              [disabled]="disabled"
+              (checkedChange)="onSlackToggle(row, $event)"
+              [attr.data-testid]="idPrefix + '-slack-' + row.emailNorm"
+            />
           </div>
+          @if (slackOn(row)) {
+            <div class="recipient-card__row recipient-card__row--top">
+              <div class="recipient-card__text">
+                <span class="recipient-card__label">{{ 'alertConfigForm.directory.slackChannel' | translate }}</span>
+                <span class="recipient-card__description">{{ 'alertConfigForm.directory.slackChannelDescription' | translate }}</span>
+              </div>
+              <ignt-switch
+                [ariaLabel]="'alertConfigForm.directory.slackChannel' | translate"
+                [checked]="slackMode(row) === 'channel'"
+                [disabled]="disabled"
+                (checkedChange)="$event ? openChannelModal(row) : onModeIndividual(row)"
+                [attr.data-testid]="idPrefix + '-mode-channel-' + row.emailNorm"
+              />
+            </div>
+            @if (slackMode(row) === 'channel' && channelIdFor(row)) {
+              <div class="recipient-card__preview" [attr.data-testid]="idPrefix + '-channel-preview-' + row.emailNorm">
+                <div class="recipient-card__text">
+                  <span>{{ channelPreview(row) }}</span>
+                  @if (overrideFor(row)) {
+                    <span class="recipient-card__description">{{ 'alertConfigForm.directory.slackMentionIdLabel' | translate }}: {{ overrideFor(row) }}</span>
+                  }
+                </div>
+                <ignt-button variant="tertiary" size="small" [label]="'common.edit' | translate" [disabled]="disabled" (click)="openChannelModal(row)" />
+              </div>
+            }
+          }
+          @if (isPermissionVisible()) {
+            <div class="recipient-card__row">
+              <span class="recipient-card__label">{{ 'alertConfigForm.directory.permissionCard' | translate }}</span>
+              <ignt-switch
+                [ariaLabel]="'alertConfigForm.directory.colPermission' | translate"
+                [checked]="isPermissionOnByEmail()[row.emailNorm]"
+                [disabled]="disabled"
+                (checkedChange)="onPermissionToggle(row, $event)"
+                [attr.data-testid]="idPrefix + '-permission-' + row.emailNorm"
+              />
+            </div>
+          }
         </div>
-      }
-    </div>
+      </article>
+    } @empty {
+      <p class="recipient-delivery-table__no-matches" [attr.data-testid]="idPrefix + '-no-matches'">
+        {{ 'alertConfigForm.directory.noMatches' | translate }}
+      </p>
+    }
   </div>
-</div>
+} @else {
+  <ignt-table
+    class="recipient-delivery-table"
+    [data]="visibleRows()"
+    [searchConfig]="showFilter ? { searchQuery: filterQuery() } : null"
+    (searchChanged)="onFilterInput($event)"
+    [attr.data-testid]="idPrefix + '-table'"
+  >
+    <ignt-table-column key="emailDisplay" columnType="primary" [header]="'alertConfigForm.directory.colEmail' | translate">
+      <ng-template [igntTableColumnTemplateType]="rowType" let-row="item">
+        <span class="recipient-delivery-table__line" [attr.data-testid]="idPrefix + '-row-' + row.emailNorm">{{ row.emailDisplay }}</span>
+      </ng-template>
+    </ignt-table-column>
+
+    @if (isPermissionVisible()) {
+      <ignt-table-column key="permission" [header]="'alertConfigForm.directory.colPermission' | translate">
+        <ng-template [igntTableColumnTemplateType]="rowType" let-row="item">
+          @if (isPermissionEligibleByEmail()[row.emailNorm]) {
+            <ignt-checkbox
+              size="small"
+              [checked]="isPermissionOnByEmail()[row.emailNorm]"
+              [disabled]="disabled"
+              (change)="onPermissionToggle(row, $event)"
+              [ariaLabel]="'alertConfigForm.directory.colPermission' | translate"
+              [dataTestId]="idPrefix + '-permission-' + row.emailNorm"
+            />
+          } @else {
+            <span class="visually-hidden" [attr.data-testid]="idPrefix + '-permission-na-' + row.emailNorm">
+              {{ 'alertConfigForm.directory.permissionNotApplicable' | translate }}
+            </span>
+          }
+        </ng-template>
+      </ignt-table-column>
+    }
+
+    <ignt-table-column key="email" [header]="'alertConfigForm.directory.colEmailAlerts' | translate">
+      <ng-template [igntTableColumnTemplateType]="rowType" let-row="item">
+        <ignt-checkbox
+          size="small"
+          [checked]="emailOn(row)"
+          [disabled]="disabled"
+          (change)="onEmailToggle(row, $event)"
+          [ariaLabel]="'alertConfigForm.directory.colEmailAlerts' | translate"
+          [dataTestId]="idPrefix + '-email-' + row.emailNorm"
+        />
+      </ng-template>
+    </ignt-table-column>
+
+    <ignt-table-column key="slack" [header]="'alertConfigForm.directory.colSlackAlerts' | translate">
+      <ng-template [igntTableColumnTemplateType]="rowType" let-row="item">
+        <ignt-checkbox
+          size="small"
+          [checked]="slackOn(row)"
+          [disabled]="disabled"
+          (change)="onSlackToggle(row, $event)"
+          [ariaLabel]="'alertConfigForm.directory.colSlackAlerts' | translate"
+          [dataTestId]="idPrefix + '-slack-' + row.emailNorm"
+        />
+      </ng-template>
+    </ignt-table-column>
+
+    <ignt-table-column key="slackHow" [header]="'alertConfigForm.directory.colSlackHow' | translate">
+      <ng-template [igntTableColumnTemplateType]="rowType" let-row="item">
+        <ng-container *ngTemplateOutlet="slackHowTpl; context: { $implicit: row }" />
+      </ng-template>
+    </ignt-table-column>
+
+    <ignt-table-column key="locale" [header]="'alertConfigForm.directory.colLanguage' | translate">
+      <ng-template [igntTableColumnTemplateType]="rowType" let-row="item">
+        <ng-container *ngTemplateOutlet="languageTpl; context: { $implicit: row }" />
+      </ng-template>
+    </ignt-table-column>
+  </ignt-table>
+}
+
+<ng-template #slackHowTpl let-row let-hideModes="hideModes">
+  <div class="recipient-delivery-table__how">
+    @if (slackOn(row)) {
+      @if (!hideModes) {
+      <div class="recipient-delivery-table__modes">
+        <ignt-radio
+          size="small"
+          value="individual"
+          [name]="idPrefix + '-mode-' + row.emailNorm"
+          [checked]="slackMode(row) === 'individual'"
+          [disabled]="disabled"
+          [label]="'alertConfigForm.directory.slackIndividual' | translate"
+          [dataTestId]="idPrefix + '-mode-individual-' + row.emailNorm"
+          (change)="onModeIndividual(row)"
+        />
+        <ignt-radio
+          size="small"
+          value="channel"
+          [name]="idPrefix + '-mode-' + row.emailNorm"
+          [checked]="slackMode(row) === 'channel'"
+          [disabled]="disabled"
+          [label]="'alertConfigForm.directory.slackChannel' | translate"
+          [dataTestId]="idPrefix + '-mode-channel-' + row.emailNorm"
+          (change)="onModeChannel(row)"
+        />
+      </div>
+      }
+
+      @if (slackMode(row) === 'channel') {
+        <div class="recipient-delivery-table__channel">
+          <label [for]="idPrefix + '-channel-' + row.emailNorm">
+            {{ 'alertConfigForm.directory.channelIdLabel' | translate }}
+          </label>
+          <ng-select
+            appendTo="body"
+            bindLabel="name"
+            bindValue="id"
+            [labelForId]="idPrefix + '-channel-' + row.emailNorm"
+            [items]="channelOptionsFor(row)"
+            [addTag]="addTypedChannel"
+            [searchFn]="matchesChannel"
+            [ngModel]="channelIdFor(row) || null"
+            (ngModelChange)="onChannelSelected(row, $event)"
+            [disabled]="disabled"
+            [placeholder]="'alertConfigForm.directory.channelPlaceholder' | translate"
+            [attr.data-testid]="idPrefix + '-channel-input-' + row.emailNorm"
+          >
+            <ng-template ng-label-tmp let-item="item">{{ channelOptionLabel(item) }}</ng-template>
+            <ng-template ng-option-tmp let-item="item">{{ channelOptionLabel(item) }}</ng-template>
+          </ng-select>
+        </div>
+      }
+
+      @if (needsMemberIdOverride(row)) {
+        <div class="recipient-delivery-table__override">
+          <p class="recipient-delivery-table__hint">{{ 'alertConfigForm.directory.slackMentionIdHelp' | translate }}</p>
+          <ignt-input-field
+            placeholder="U01ABCDEF"
+            [id]="idPrefix + '-override-' + row.emailNorm"
+            [label]="'alertConfigForm.directory.slackMentionIdLabel' | translate"
+            [ngModel]="overrideFor(row)"
+            (ngModelChange)="onOverrideInput(row, $event)"
+            (blurred)="onOverrideBlur(row)"
+            [disabled]="disabled"
+            [attr.data-testid]="idPrefix + '-override-input-' + row.emailNorm"
+          />
+        </div>
+      }
+    }
+  </div>
+</ng-template>
+
+<ng-template #languageTpl let-row>
+  <div class="recipient-delivery-table__lang-cell">
+    <ignt-typeahead
+      class="recipient-delivery-table__locale"
+      container="body"
+      [attr.aria-label]="'alertConfigForm.directory.colLanguage' | translate"
+      [options]="localeSelectOptions"
+      [selectedOption]="localeOption(row)"
+      [editable]="false"
+      [disabled]="languageDisabled(row)"
+      (selected)="onLocaleChange(row, $event.id)"
+      [attr.data-testid]="idPrefix + '-locale-' + row.emailNorm"
+    />
+    <ignt-button
+      variant="secondary"
+      size="small"
+      [label]="'alertConfigForm.directory.applyToAll' | translate"
+      [disabled]="languageDisabled(row)"
+      (click)="applyToAll(row)"
+      [attr.title]="'alertConfigForm.directory.applyLanguageToAll' | translate"
+      [attr.data-testid]="idPrefix + '-apply-all-' + row.emailNorm"
+    />
+  </div>
+</ng-template>
+
+<ng-template #channelModal>
+  <ignt-dialog-header>{{ 'alertConfigForm.directory.channelModalTitle' | translate }}</ignt-dialog-header>
+  <ignt-dialog-content>
+    <div class="recipient-card__modal">
+      <p class="recipient-card__description">{{ 'alertConfigForm.directory.slackChannelDescription' | translate }}</p>
+      <ignt-typeahead
+        container="body"
+        [isInDialog]="true"
+        [fieldLabel]="'alertConfigForm.directory.channelIdLabel' | translate"
+        [options]="channelSelectOptions()"
+        [selectedOption]="channelOptionById(draftChannel)"
+        (selected)="draftChannel = $event.id"
+        data-testid="channel-modal-select"
+      />
+      <p class="recipient-delivery-table__hint">{{ 'alertConfigForm.directory.slackMentionIdHelp' | translate }}</p>
+      <ignt-input-field
+        id="channel-modal-member"
+        placeholder="U01ABCDEF"
+        [label]="'alertConfigForm.directory.slackMentionIdLabel' | translate"
+        [(ngModel)]="draftMember"
+        data-testid="channel-modal-member"
+      />
+    </div>
+  </ignt-dialog-content>
+  <ignt-dialog-footer [hideCancelButton]="true">
+    <ignt-button fill variant="secondary" [label]="'common.cancel' | translate" (click)="closeChannelModal(false)" />
+    <ignt-button fill [label]="'common.save' | translate" [disabled]="!draftChannel" (click)="closeChannelModal(true)" data-testid="channel-modal-save" />
+  </ignt-dialog-footer>
+</ng-template>

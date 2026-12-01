@@ -126,6 +126,7 @@ export const informationRequests = [
   informationRequest('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', launches[0].id, {
     title: 'Main event',
     type: 'EVENT',
+    template_key: 'event_main_plan',
     description: 'Details to set up the main event of the launch: name, dates, venue and ticket types.',
     created_at: iso(-1),
     updated_at: iso(-1),

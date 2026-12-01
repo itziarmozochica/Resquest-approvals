@@ -25,6 +25,19 @@ const find = (list: Row[], id: string): Row | undefined => list.find(item => ite
 // Assets nobody has decided on yet: deciding the last of them is what completes an approval.
 const pendingAssetIds = (approval: Row): string[] =>
   ((approval['assets'] as Row[] | undefined) ?? []).filter(asset => !asset['review_status']).map(asset => asset['id'] as string);
+// Made-up contacts (example.com): never real partner data, the repository is public.
+const alertDirectoryPartners = [
+  'ana.garcia@partner.example.com',
+  'jon.garnica@partner.example.com',
+  'laura.martin@partner.example.com',
+  'marc.puig@partner.example.com',
+  'nuria.soler@partner.example.com',
+  'pablo.ruiz@partner.example.com',
+  'sara.lopez@partner.example.com',
+  'tomas.vidal@partner.example.com',
+  'events@partner.example.com',
+  'marketing@partner.example.com',
+];
 const notFound = (what: string): MockResponse => ({ status: 404, body: { data: null, error: { message: `${what} not found` } } });
 const echo = (req: MockRequest, extra: Record<string, unknown> = {}): MockResponse =>
   ok({ id: `mock-${Date.now()}`, ...(typeof req.body === 'object' && req.body !== null ? (req.body as object) : {}), ...extra });
@@ -104,6 +117,20 @@ export const mockRoutes: MockRoute[] = [
     },
   },
   { test: new RegExp(`/3\\.0/partners/(?:\\d+)/projects/[^/]+/drive-folder/`), handler: () => ok(null) },
+
+  // --- alert directory: fictional partner contacts so the Alerts step has people to add ---
+  {
+    method: 'GET',
+    test: new RegExp(`/3\\.0/partners/(?:\\d+)/alert-directory/?(\\?.*)?$`),
+    handler: () =>
+      ok({
+        hub_permissions_enabled: false,
+        partner_entries: alertDirectoryPartners.map(email => ({ email_display: email, email_norm: email, slack_user_id: null as string | null })),
+        pm_entries: [{ email_display: 'pm@example.com', email_norm: 'pm@example.com', slack_user_id: 'U0MOCKPM01' }],
+      }),
+  },
+  { method: 'POST', test: /\/alert-directory\/resolve-slack-ids\/?/, handler: () => ok({ slack_ids: {} }) },
+  { method: 'GET', test: /\/alert-directory\/fever-contacts\/?/, handler: () => ok({ results: [], total: 0 }) },
 
   // --- approvals ---
   {
