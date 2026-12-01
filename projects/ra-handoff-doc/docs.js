@@ -12,7 +12,7 @@
   const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   // Deployed together with the prototype (docs under "/handoff/"): the prototype is one level up.
   const COMBINED = /\/handoff\//.test(location.pathname);
-  const PROTO = COMBINED ? '../' : LOCAL ? 'http://localhost:6400/project-management/projects' : PROTO_PROD;
+  const PROTO = COMBINED ? '../' : /\.github\.io$/.test(location.hostname) ? '../../prototype/' : LOCAL ? 'http://localhost:6400/project-management/projects' : PROTO_PROD;
   const JIRA = { site: 'https://example.invalid', pid: '', key: 'KEY', board: 'Requests & Approval', types: [] };
   const figmaUrl = (node) => '#' + node;
 
