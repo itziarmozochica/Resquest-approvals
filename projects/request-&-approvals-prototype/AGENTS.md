@@ -5,7 +5,7 @@ Read this first. It tells you what this repo is, what is deliberately different 
 ## What this is
 
 A standalone, **login-free, mock-data** copy of the **Requests & Approval** area of FeverZone (Fever's B2B partner portal),
-meant for designers and engineers to iterate on its design and flow, and to be previewed on Vercel by people with no FeverZone access.
+meant for designers and engineers to iterate on its design and flow, and to be previewed on GitHub Pages by people with no FeverZone access.
 
 - Origin: a Fever Zone codebase (Angular 20.3). It is not synced with its source: changes here do not flow back.
 - Stack: Angular 20 (NgModules + standalone mix), TypeScript, SCSS, Ignite design system (`projects/ignite`), ngx-translate.

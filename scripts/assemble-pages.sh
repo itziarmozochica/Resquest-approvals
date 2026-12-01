@@ -3,10 +3,10 @@
 #
 #   /Resquest-approvals/                          redirects to the handoff docs
 #   /Resquest-approvals/projects/ra-handoff-doc/  the handoff docs (from main)
-#   /Resquest-approvals/prototype/                the built prototype (from the vercel-static branch)
+#   /Resquest-approvals/prototype/                the built prototype (from the pages-build branch)
 #
 # Usage: scripts/assemble-pages.sh <built-prototype-dir> <out-dir>
-# The prototype is built for "/" (Vercel), so here its base href, its absolute /assets/ paths and its
+# The prototype is built for "/", so here its base href, its absolute /assets/ paths and its
 # deep links are rewritten for the sub-path, and its service worker is dropped (its cache lists are absolute).
 set -euo pipefail
 
@@ -20,10 +20,10 @@ rm -rf "$OUT"
 mkdir -p "$OUT/projects" "$OUT/prototype"
 
 cp "$ROOT/index.html" "$OUT/index.html"
-rsync -a --exclude README.md --exclude vercel.json --exclude .gitignore --exclude .DS_Store \
+rsync -a --exclude README.md --exclude .gitignore --exclude .DS_Store \
   "$ROOT/projects/ra-handoff-doc/" "$OUT/projects/ra-handoff-doc/"
 
-rsync -a --exclude .git --exclude handoff --exclude vercel.json --exclude ngsw.json --exclude ngsw-worker.js \
+rsync -a --exclude .git --exclude handoff --exclude ngsw.json --exclude ngsw-worker.js \
   "$PROTO_SRC/" "$OUT/prototype/"
 
 # Base href and absolute asset paths

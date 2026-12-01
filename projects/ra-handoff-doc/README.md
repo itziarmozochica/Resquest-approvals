@@ -40,4 +40,4 @@ Off localhost the button goes to the prototype's folder on GitHub. When the docs
 
 ## Deploy
 
-Deployed together with the prototype at `/handoff/` (see the prototype's `docs/06-iterating-and-deploying.md`). On its own, any static host works (`vercel.json` only sets `noindex` on Gap review and Impact).
+Deployed together with the prototype at `/handoff/` (see the prototype's `docs/06-iterating-and-deploying.md`). On its own, any static host works.
