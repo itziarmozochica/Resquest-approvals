@@ -78,7 +78,6 @@ import {
 import { BaseResponse } from '../../../../shared/models/base-response';
 import { Partner } from '../../../../shared/models/partner/partner.model';
 import { FeatureFlags } from '../../../../shared/optimizely/feature-flags';
-import { OptimizelyService } from '../../../../shared/optimizely/optimizely.service';
 import { PartnerService } from '../../../../shared/services/partner/partner.service';
 import { ToastService } from '../../../../shared/services/toast/toast.service';
 import { Permissions } from '../../../../shared/services/user/permissions';
@@ -89,7 +88,6 @@ import type {
 } from '../../../plan/list-plan/components/create-event-modal/components/create-event-quick-setup-wizard/create-event-quick-setup-wizard.model';
 import { Project } from '../../models/project.model';
 import { RequestStatusVm } from '../../models/request-status-vm.model';
-import { PROJECT_MANAGEMENT_QUICK_SETUP_FROM_IR_FLAG } from '../../project-management.optimizely-features';
 import { ProjectsService } from '../../services/projects.service';
 import {
   irStatusSentiment,
@@ -277,7 +275,6 @@ export class RecordsListComponent implements OnInit {
   readonly #translateService = inject(TranslateService);
   readonly #locale = inject(LOCALE_ID);
   readonly #userService = inject(UserService);
-  readonly #optimizely = inject(OptimizelyService);
 
   readonly canCreateApproval = true;
   readonly canCreateInformationRequest = true;
@@ -541,18 +538,15 @@ export class RecordsListComponent implements OnInit {
     this.selectedApprovalIds.set(this.allSelected() ? new Set<string>() : new Set(this.reviewableRows().map(row => row.id)));
   }
 
+  /** Every column of a row opens the request or approval itself; the flow it asks for lives in its Type cell. */
   openRecord(row: RecordVm): void {
-    // The main-event request opens Create event from its own icon next to the type tag, so its row opens the request.
-    if (this.isMainEventRow(row)) {
-      this.#navigateToRecordDetail(row);
-      return;
-    }
-    const request = row.request;
-    // Read at click time, never as a field initialiser: this decides a single click, and `isFeatureEnabled()`
-    // answers `null` while the SDK is still uninitialised — which must read as OFF, hence `=== true`.
-    const quickSetupFromIr = this.#optimizely.isFeatureEnabled(PROJECT_MANAGEMENT_QUICK_SETUP_FROM_IR_FLAG) === true;
+    this.#navigateToRecordDetail(row);
+  }
 
-    if (row.kind !== 'request' || request === undefined || !quickSetupFromIr || !isQuickSetupInformationRequest(request)) {
+  /** The main-event request's Type cell: opens the flow the request is at (create the plan, resume it, or its dashboard). */
+  openRequestFlow(row: RecordVm): void {
+    const request = row.request;
+    if (!this.isMainEventRow(row) || request === undefined) {
       this.#navigateToRecordDetail(row);
       return;
     }
@@ -617,7 +611,7 @@ export class RecordsListComponent implements OnInit {
 
   /**
    * Create mode — the only place that opens the wizard without a `resumePlanId`. Reachable exclusively from the
-   * `mainPlanId === null` branch of `openRecord`, which is what keeps a second plan from ever being created
+   * `mainPlanId === null` branch of `openRequestFlow`, which is what keeps a second plan from ever being created
    * against an information request that already has one.
    */
   #openQuickSetupToCreatePlan(row: RecordVm, request: InformationRequest): void {
@@ -745,7 +739,8 @@ export class RecordsListComponent implements OnInit {
       return;
     }
 
-    void this.#router.navigate(['/plans/dashboard'], { queryParams: { planId } });
+    const url = this.#router.serializeUrl(this.#router.createUrlTree(['/plans/dashboard'], { queryParams: { planId } }));
+    window.open(url, '_blank', 'noopener');
   }
 
   #navigateToRecordDetail(row: RecordVm): void {

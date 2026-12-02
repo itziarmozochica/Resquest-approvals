@@ -269,6 +269,12 @@ export class SidebarComponent implements OnInit {
   hasManageTransportProviders = false;
   showRoleManagement = false;
   showSettings = false;
+  /** Prototype only, not part of the development: where the "Back to handoff" menu item goes (localhost, GitHub Pages or Vercel). */
+  readonly handoffUrl = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
+    ? 'http://localhost:6500/'
+    : location.hostname.endsWith('.github.io')
+      ? `${location.origin}/Resquest-approvals/projects/ra-handoff-doc/`
+      : `${location.origin}/handoff/`;
   showUserManagement = false;
   showProjectManagementEntry = false;
   showAdminProjectManagementSettings = false;
