@@ -1,0 +1,1 @@
+import{La as e,Ma as o,Na as r,Oa as i,Pa as c}from"./chunk-ATAYHF66.js";var n=(function(t){return t.accent="accent",t.danger="danger",t.info="info",t.positive="positive",t.warning="warning",t})(n||{}),g={[n.accent]:r,[n.danger]:e,[n.info]:o,[n.positive]:i,[n.warning]:c};export{n as a};
