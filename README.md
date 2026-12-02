@@ -7,6 +7,8 @@ Two projects:
 | [`projects/request-&-approvals-prototype`](projects/request-%26-approvals-prototype) | Angular prototype of a Requests & Approval area, with no login and mock data served in the browser |
 | [`projects/ra-handoff-doc`](projects/ra-handoff-doc) | Static handoff docs of that prototype (Home, Gap review, Impact, Versions) |
 
+Closed design decisions and what is handed to `feverzoneclient` live in [`delivery/`](delivery/README.md): decisions, deliveries (multi-screen packages, one PR stack each) and the delivery log.
+
 Each folder has its own README. The prototype's `AGENTS.md` and `docs/` explain the structure, the mocks and how to iterate.
 
 ## Notes
