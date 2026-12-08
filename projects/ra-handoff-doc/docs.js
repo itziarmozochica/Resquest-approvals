@@ -20,7 +20,7 @@
      build and ship, covering one or more sections. "refs" points a section to the task, on another page, that builds it. */
   // The pages menu: two groups (the calendar's parts, then the project's pages) and one 16px line glyph a page, drawn in
 // currentColor with a 1.3px stroke. Split is the prototype's own glyph (arrows-left-right-to-line), as a line.
-const MENU_GROUPS = [['Screens', ['list', 'filters', 'header']], ['Project', ['home', 'impact', 'gap', 'versions']]];
+const MENU_GROUPS = [['Screens', ['list', 'filters', 'header']], ['Project', ['home', 'interviews', 'impact', 'gap', 'versions']]];
 const MENU_ICONS = {
   headbar: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6.2h12"/>',
   toolbar: '<path d="M2 4h6M12 4h2M2 8h1.5M7.5 8H14M2 12h7M13 12h1"/><circle cx="10" cy="4" r="1.6"/><circle cx="5.5" cy="8" r="1.6"/><circle cx="11" cy="12" r="1.6"/>',
@@ -49,6 +49,7 @@ const PAGES = [
     { id: 'filters', label: 'Filters', href: 'filters.html', title: 'Filters', sections: [['form-type', 'Form type'], ['status', 'Status'], ['fields', 'Field filters']] },
     { id: 'header', label: 'Header', href: 'header.html', title: 'Header', sections: [['top-bar', 'Top bar']] },
     { id: 'home', label: 'Home', title: 'Requests & Approval handoff', href: 'index.html', sections: [] },
+    { id: 'interviews', label: 'Entrevistas', href: 'interviews.html', title: 'Entrevistas · Interviews', sections: [['who','Situation'],['top','Top pains'],['main','Main page'],['list','List'],['new','New request'],['schedule','Schedule'],['products','Products / Tickets'],['faqs','FAQs & venue'],['detail','Detail & approvals'],['partner','Partner-initiated & bulk'],['perm','Permissions'],['handoff','Event creation'],['next','Next steps']] },
     { id: 'impact', label: 'Impact', href: 'impact.html', title: 'Impact of Requests & Approval', sections: [
       ['question', 'The question'], ['numbers', 'In numbers'], ['next', 'Next reads']] },
     { id: 'gap', label: 'Gap review', href: 'gap.html', title: 'Gap review', sections: [
