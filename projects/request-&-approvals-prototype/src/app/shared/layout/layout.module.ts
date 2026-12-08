@@ -1,3 +1,4 @@
+import { DesignViewerRoleToggleComponent } from '../design-shortcuts/design-viewer-role-toggle.component';
 import { DialogModule } from '@angular/cdk/dialog';
 import { CommonModule } from '@angular/common';
 import { NgModule } from '@angular/core';
@@ -27,6 +28,7 @@ import { WhatsappPopupModule } from './whatsapp-popup/whatsapp-popup.module';
     AiSparkleIconComponent,
     CommonModule,
     ContactSupportBannerComponent,
+    DesignViewerRoleToggleComponent,
     DialogModule,
     FooterModule,
     FzAssistantDockLazyHostComponent,
