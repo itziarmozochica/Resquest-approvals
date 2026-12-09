@@ -6,7 +6,7 @@ import { FormsModule } from '@angular/forms';
 
 import { AlertDirectoryRow } from '@fz-original/app/shared/services/alert-directory/alert-directory.model';
 import { SlackChannel } from '@fz-original/app/shared/services/slack-channels/slack-channels.model';
-import { IgntButtonComponent, IgntDialogModule, IgntDialogService, type IgntDialogRef } from '@ignite/common';
+import { IgntButtonComponent, IgntDialogModule, IgntDialogService, IgntPillButtonComponent, type IgntDialogRef, type IgntPillButtonIcon } from '@ignite/common';
 import {
   IGNT_TABLE_TRANSLATIONS,
   IgntTableColumnComponent,
@@ -46,6 +46,7 @@ import { isFeverEmail } from '../../../utils/fever-email.util';
     IgntSwitchComponent,
     IgntDialogModule,
     IgntTypeaheadModule,
+    IgntPillButtonComponent,
   ],
   providers: [
     {
@@ -83,6 +84,8 @@ export class RecipientDeliveryTableComponent {
   @Input() layout: 'table' | 'cards' = 'table';
   /** Cards: hide each contact's language (one message language is set for everyone). */
   @Input() hideLanguage = false;
+  /** Cards: rendered inside a person tile that already shows who it is (no email line, no card border). */
+  @Input() embedded = false;
   /** Filter term driven from outside (e.g. the shared PM search bar). Applies even when showFilter is off. */
   @Input() externalFilter = '';
   readonly isPermissionVisible = input(false);
@@ -97,6 +100,8 @@ export class RecipientDeliveryTableComponent {
   /** Only types the rows the column templates receive. */
   protected readonly rowType = {} as AlertDirectoryRow;
   protected readonly searchIcon: [string, string] = ['far', 'search'];
+  /** Embedded cards: a channel pill that is on shows a check in front. */
+  protected readonly checkIcon: IgntPillButtonIcon = { name: 'check', variant: 'solid' };
   readonly addTypedChannel = (term: string): SlackChannel => {
     const id = this.#resolveChannelId(term);
     return this.slackChannels().find(channel => channel.id === id) ?? { id, name: id };

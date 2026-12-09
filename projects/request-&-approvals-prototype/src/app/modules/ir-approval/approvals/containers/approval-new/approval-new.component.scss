@@ -1,19 +1,56 @@
 @use 'foundations' as foundations;
+@use 'foundations/font/font-properties' as font-properties;
 @use 'components/navigation/headerbar/tokens' as headerbar;
 @use '../../../../../shared/styles/fz-form-inputs' as fz-inputs;
 
 @include fz-inputs.fz-form-inputs;
 
+// Full-page process like Onsite › Printing › Create printing configuration: header, stepper,
+// content, and an action bar stuck to the bottom of the viewport.
 .approval-new {
-  padding: foundations.$space-6;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - #{headerbar.$dimensions-height-large} - var(--impersonation-banner-height, 0px));
 
-  &__stepper {
-    display: block;
-    padding-block: foundations.$space-2;
+  @media (max-width: 1200px) {
+    min-height: calc(100dvh - #{headerbar.$dimensions-height} - var(--impersonation-banner-height, 0px));
   }
 
-  &__next {
-    display: inline-flex;
+  &__form {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+
+    &--busy {
+      pointer-events: none;
+    }
+  }
+
+  // Same title as the launch items list header.
+  &__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: foundations.$space-4;
+    padding: foundations.$space-6 foundations.$space-6 foundations.$space-4;
+  }
+
+  // The stepper header stays pinned at the top while the step's content scrolls under it.
+  &__stepper {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: foundations.$space-2 foundations.$space-6 foundations.$space-3;
+    background: foundations.$palette-neutral-white;
+  }
+
+  &__content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: foundations.$space-3;
+    // A 4px top padding only, so the focus ring of the first fields isn't hidden under the pinned stepper.
+    padding: foundations.$space-1 foundations.$space-6 foundations.$space-6;
   }
 
   input,
@@ -35,105 +72,92 @@
     }
   }
 
-  &__heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: foundations.$space-2;
-    margin-bottom: foundations.$space-3;
-  }
-
-  &__title {
-    margin: 0;
-    font-size: 1.75rem;
-    font-weight: 600;
-  }
-
-  &__form {
-    display: flex;
-    flex-direction: column;
-    gap: foundations.$space-3;
-
-    &--busy {
-      pointer-events: none;
-    }
-  }
-
   &__section {
     display: flex;
     flex-direction: column;
     gap: foundations.$space-2;
   }
 
-  // Only the title + due date card stays pinned: the title + stepper scroll away above it and the
-  // URL/upload editor scrolls underneath while the whole card stays visible. The top offset clears
-  // the fixed app header so the card isn't hidden behind it (matches layout padding).
-  &__sticky-details {
-    position: sticky;
-    top: calc(#{headerbar.$dimensions-height-large} + var(--impersonation-banner-height, 0px));
-    z-index: 4;
-    display: block;
-
-    @media (max-width: 1200px) {
-      top: calc(#{headerbar.$dimensions-height} + var(--impersonation-banner-height, 0px));
-    }
+  // B2BOPX-11 Context step: launch, approval type, campaign and details on one screen.
+  &__context {
+    gap: foundations.$space-6;
   }
 
-  &__option-grid {
+  &__context-block {
+    display: flex;
+    flex-direction: column;
+    gap: foundations.$space-3;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  // Launch + title + due date (and the campaign fields) share a row; they wrap on narrow screens.
+  &__context-row {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-    gap: foundations.$space-2;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: foundations.$space-3;
   }
 
-  &__option-list {
+  &__context-field {
+    min-width: 0;
+  }
+
+  // Every approval type in one grid, same size, in balanced rows (the column count comes from the component).
+  &__tile-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--tile-columns, 3), minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    gap: foundations.$space-3;
+  }
+
+  &__campaign-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: foundations.$space-4;
+  }
+
+  &__campaign-suggestions {
     display: flex;
     flex-direction: column;
     gap: foundations.$space-2;
   }
 
-  &__option-card,
-  &__option-row {
+  &__campaign-suggestions-label {
+    color: foundations.$color-text-subtle;
+    font: foundations.$font-small-regular;
+  }
+
+  &__campaign-suggestions-list {
     display: flex;
-    flex-direction: column;
-    gap: foundations.$space-1;
-    padding: foundations.$space-3;
-    text-align: left;
-    background: foundations.$color-background-main;
-    border: 1px solid foundations.$palette-neutral-200;
-    border-radius: foundations.$radii-2;
-    cursor: pointer;
-    box-shadow: 0 1px 2px rgba(foundations.$palette-primary-900, 0.06);
-    transition:
-      border-color 120ms ease-in-out,
-      background-color 120ms ease-in-out,
-      box-shadow 120ms ease-in-out,
-      transform 120ms ease-in-out;
+    flex-wrap: wrap;
+    gap: foundations.$space-2;
 
-    &:hover,
-    &:focus-visible {
-      border-color: foundations.$palette-primary-600;
-      box-shadow: 0 6px 16px rgba(foundations.$palette-primary-900, 0.14);
-      transform: translateY(-1px);
-    }
+    // On small screens the suggestions stay on one line and scroll sideways.
+    @media (max-width: 768px) {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      margin: 0 calc(-1 * #{foundations.$space-6});
+      padding: 0 foundations.$space-6 foundations.$space-1;
+      scrollbar-width: none;
 
-    &--selected {
-      border: 2px solid foundations.$palette-primary-600;
-      background: foundations.$palette-primary-100;
-      box-shadow: 0 6px 16px rgba(foundations.$palette-primary-900, 0.16);
+      &::-webkit-scrollbar {
+        display: none;
+      }
+
+      ignt-pill-button {
+        flex-shrink: 0;
+      }
     }
   }
 
-  &__option-card {
-    min-height: 6rem;
-  }
-
-  &__option-title {
-    font-weight: 600;
-  }
-
-  &__option-desc {
-    font-size: 0.875rem;
-    color: foundations.$palette-neutral-500;
+  &__context-title {
+    margin: 0;
+    padding: 0;
+    color: foundations.$color-text-main;
+    font: foundations.$font-h5;
   }
 
   &__guide {
@@ -166,36 +190,46 @@
 
   &__summary {
     display: grid;
-    grid-template-columns: minmax(6.5rem, max-content) 1fr;
-    gap: 0 foundations.$space-4;
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+    gap: foundations.$space-4 foundations.$space-6;
     margin: 0;
-    padding: 0 foundations.$space-4;
-    border: 1px solid foundations.$color-border-main;
-    border-radius: foundations.$radii-6;
-    background: foundations.$color-background-main;
 
     dt {
-      align-self: center;
-      padding: foundations.$space-2 0;
-      border-top: 1px solid foundations.$color-border-main;
-      font: foundations.$font-small-bold;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: foundations.$palette-neutral-500;
+      // Same label type as "Pending" in the launches list summary.
+      color: foundations.$color-text-subtle;
+      font-size: 0.75rem;
+      font-weight: font-properties.$weight-bold;
     }
 
     dd {
-      align-self: center;
       margin: 0;
-      padding: foundations.$space-2 0;
-      border-top: 1px solid foundations.$color-border-main;
-      color: foundations.$palette-neutral-900;
+      color: foundations.$color-text-main;
+      overflow-wrap: anywhere;
     }
+  }
 
-    dt:first-of-type,
-    dd:first-of-type {
-      border-top: none;
+  &__summary-item {
+    display: flex;
+    flex-direction: column;
+    gap: foundations.$space-1;
+    min-width: 0;
+
+    &--wide {
+      grid-column: 1 / -1;
     }
+  }
+
+  &__summary-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: foundations.$space-2;
+  }
+
+  &__summary-link-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: foundations.$space-2;
   }
 
   &__summary-title {
@@ -295,17 +329,7 @@
     margin: 0;
     display: flex;
     flex-direction: column;
-    gap: foundations.$space-2;
-
-    li {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: foundations.$space-2;
-      padding: foundations.$space-2 foundations.$space-3;
-      border: 1px solid foundations.$color-border-main;
-      border-radius: foundations.$radii-4;
-    }
+    gap: foundations.$space-3;
   }
 
   &__summary-mode {
@@ -327,6 +351,12 @@
     flex-basis: 100%;
     font-size: 0.85rem;
     color: foundations.$palette-neutral-500;
+  }
+
+  &__summary-people {
+    display: flex;
+    flex-wrap: wrap;
+    gap: foundations.$space-2;
   }
 
   &__badge {
@@ -379,12 +409,6 @@
     margin-left: 0.125rem;
   }
 
-  &__project-picker {
-    display: flex;
-    flex-direction: column;
-    gap: foundations.$space-1;
-  }
-
   &__hint {
     margin: 0;
     color: foundations.$palette-neutral-500;
@@ -399,18 +423,46 @@
   }
 
   &__error,
+  &__step-errors {
+    display: block;
+    margin: 0 foundations.$space-6 foundations.$space-3;
+  }
+
+  &__step-errors-list {
+    margin: 0;
+    padding-left: foundations.$space-4;
+  }
+
+  // Each link is a tile like the ones in the Content step: name + tag, then the URL.
+  &__summary-links li {
+    display: flex;
+    flex-direction: column;
+    gap: foundations.$space-1;
+    padding: foundations.$space-3 foundations.$space-4;
+    border: 1px solid foundations.$palette-neutral-200;
+    border-radius: foundations.$space-2;
+    background: foundations.$palette-neutral-white;
+  }
+
+  &__summary-link-name {
+    font: foundations.$font-base-bold;
+    overflow-wrap: anywhere;
+  }
+
+  &__summary-links &__summary-url {
+    color: foundations.$color-action-text-primary;
+    font: foundations.$font-small-regular;
+
+    &--title {
+      font: foundations.$font-base-regular;
+      overflow-wrap: anywhere;
+    }
+  }
+
   &__field-error {
     margin: 0;
     color: foundations.$palette-danger-700;
     font-size: 0.875rem;
-  }
-
-  &__actions {
-    display: flex;
-    gap: foundations.$space-1;
-    justify-content: flex-end;
-    padding-top: foundations.$space-1;
-    border-top: 1px solid foundations.$palette-neutral-200;
   }
 
   &__drive-preflight-list {

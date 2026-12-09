@@ -19,7 +19,7 @@ export const launches = [
     venue: 'Plaza Mayor',
     city: 'Madrid',
     country_code: 'ES',
-    pm_email: 'pm@example.com',
+    pm_email: 'alex.moreno@example.com',
     bd_email: 'bd@example.com',
     sales_launch_date: iso(-20),
     open_gates_date: iso(40),
@@ -38,7 +38,7 @@ export const launches = [
     venue: 'Parc del Fòrum',
     city: 'Barcelona',
     country_code: 'ES',
-    pm_email: 'pm@example.com',
+    pm_email: 'alex.moreno@example.com',
     bd_email: 'bd@example.com',
     sales_launch_date: iso(-5),
     open_gates_date: iso(75),
@@ -57,7 +57,7 @@ export const launches = [
     venue: 'Terraço do Carmo',
     city: 'Lisbon',
     country_code: 'PT',
-    pm_email: 'pm@example.com',
+    pm_email: 'alex.moreno@example.com',
     bd_email: 'bd@example.com',
     sales_launch_date: iso(10),
     open_gates_date: iso(120),
@@ -89,7 +89,7 @@ const informationRequest = (
   description: 'We need both ES and EN copy, max 280 characters each.',
   status: 'PENDING',
   attachments: [],
-  timeline: [timeline('PENDING', 'pm@example.com', 'Created by PM', -5)],
+  timeline: [timeline('PENDING', 'alex.moreno@example.com', 'Created by PM', -5)],
   alert_config: {
     alerts_enabled: true,
     frequency: 'every_2_days',
@@ -99,9 +99,9 @@ const informationRequest = (
       'partner@example.com': { email: true, slack: false },
       'ops@example.com': { email: true, slack: true },
     },
-    pm_recipient_delivery: { 'pm@example.com': { email: true, slack: true } },
+    pm_recipient_delivery: { 'alex.moreno@example.com': { email: true, slack: true } },
   },
-  created_by: 'pm@example.com',
+  created_by: 'alex.moreno@example.com',
   created_at: iso(-5),
   updated_at: iso(-2),
   ...overrides,
@@ -119,7 +119,7 @@ export const informationRequests = [
       { id: 'att-2', file_name: 'poster.png', file_size: 1_204_998, uploaded_at: iso(-3) },
     ],
     timeline: [
-      timeline('PENDING', 'pm@example.com', 'Created by PM', -6),
+      timeline('PENDING', 'alex.moreno@example.com', 'Created by PM', -6),
       timeline('IN_REVIEW', 'partner@example.com', 'Files uploaded', -3),
     ],
   }),
@@ -130,7 +130,7 @@ export const informationRequests = [
     description: 'Details to set up the main event of the launch: name, dates, venue and ticket types.',
     created_at: iso(-1),
     updated_at: iso(-1),
-    timeline: [timeline('PENDING', 'pm@example.com', 'Created by PM', -1)],
+    timeline: [timeline('PENDING', 'alex.moreno@example.com', 'Created by PM', -1)],
   }),
   informationRequest('cccccccc-1111-4111-8111-cccccccccccc', launches[1].id, {
     title: 'Confirm venue capacity per zone',
@@ -138,9 +138,9 @@ export const informationRequests = [
     status: 'APPROVED',
     description: 'Capacity for the main stage, VIP area and food court.',
     timeline: [
-      timeline('PENDING', 'pm@example.com', 'Created by PM', -12),
+      timeline('PENDING', 'alex.moreno@example.com', 'Created by PM', -12),
       timeline('IN_REVIEW', 'partner@example.com', 'Sent', -9),
-      timeline('APPROVED', 'pm@example.com', 'All good', -7),
+      timeline('APPROVED', 'alex.moreno@example.com', 'All good', -7),
     ],
   }),
   informationRequest('dddddddd-1111-4111-8111-dddddddddddd', launches[2].id, {
@@ -149,9 +149,9 @@ export const informationRequests = [
     status: 'REJECTED',
     description: 'Upload the signed safety plan and municipal permits.',
     timeline: [
-      timeline('PENDING', 'pm@example.com', 'Created by PM', -10),
+      timeline('PENDING', 'alex.moreno@example.com', 'Created by PM', -10),
       timeline('IN_REVIEW', 'partner@example.com', 'Sent', -6),
-      timeline('REJECTED', 'pm@example.com', 'The permit is expired, please send the current one.', -4),
+      timeline('REJECTED', 'alex.moreno@example.com', 'The permit is expired, please send the current one.', -4),
     ],
   }),
 ];
@@ -182,7 +182,7 @@ const approval = (id: string, launchId: string, overrides: Record<string, unknow
       'partner@example.com': { email: true, slack: false },
       'ops@example.com': { email: true, slack: true },
     },
-    pm_recipient_delivery: { 'pm@example.com': { email: true, slack: true } },
+    pm_recipient_delivery: { 'alex.moreno@example.com': { email: true, slack: true } },
   },
   created_by: 'partner@example.com',
   created_at: iso(-4),
@@ -288,7 +288,7 @@ export const approvals = [
     },
     timeline: [
       timeline('SUBMITTED', 'partner@example.com', 'Submitted for review', -5),
-      timeline('IN_REVIEW', 'pm@example.com', 'Reviewing', -3),
+      timeline('IN_REVIEW', 'alex.moreno@example.com', 'Reviewing', -3),
     ],
   }),
   approval('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', launches[1].id, {
@@ -322,7 +322,7 @@ export const approvals = [
     available_actions: [],
     timeline: [
       timeline('SUBMITTED', 'partner@example.com', 'Submitted for review', -9),
-      timeline('APPROVED', 'pm@example.com', 'Approved', -6),
+      timeline('APPROVED', 'alex.moreno@example.com', 'Approved', -6),
     ],
   }),
 ];
@@ -358,7 +358,7 @@ informationRequests.push(
       description: `${title} for the Barcelona Light Show.`,
       created_at: iso(-(index + 1)),
       updated_at: iso(-(index + 1)),
-      timeline: [timeline('PENDING', 'pm@example.com', 'Created by PM', -(index + 1))],
+      timeline: [timeline('PENDING', 'alex.moreno@example.com', 'Created by PM', -(index + 1))],
     }),
   ),
 );

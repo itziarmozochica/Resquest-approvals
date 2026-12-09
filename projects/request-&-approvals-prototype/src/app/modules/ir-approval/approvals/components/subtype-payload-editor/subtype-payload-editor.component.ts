@@ -1,10 +1,17 @@
+import { SectionHeaderComponent } from '@fz-original/app/modules/ir-approval/shared/components/section-header/section-header.component';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, Input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ReactiveFormsModule } from '@angular/forms';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 
-import { IgntButtonComponent } from '@ignite/common';
-import { TranslateModule } from '@ngx-translate/core';
+import { IgntButtonComponent, IgntPillButtonComponent } from '@ignite/common';
+import { IgntIconButtonComponent } from '@ignite/legacy/components/ignt-icon-button/ignt-icon-button.component';
+import { IgntInputFieldComponent } from '@ignite/legacy/components/ignt-input-field/ignt-input-field.component';
+import { IgntCheckboxComponent } from '@ignite/legacy/components/ignt-checkbox/ignt-checkbox.component';
+import { IgntTagComponent } from '@ignite/legacy/components/ignt-tag/ignt-tag.component';
+import { IgntTypeaheadModule } from '@fz-original/app/shared/layout/filters/ignt-typeahead/ignt-typeahead.module';
+import type { SelectOption } from '@fz-original/app/shared/layout/filters/select/select.interface';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { ApprovalsService } from '../../services/approvals.service';
 import {
@@ -25,7 +32,18 @@ import {
 @Component({
   selector: 'app-subtype-payload-editor',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TranslateModule, IgntButtonComponent],
+  imports: [SectionHeaderComponent, 
+    CommonModule,
+    ReactiveFormsModule,
+    TranslateModule,
+    IgntButtonComponent,
+    IgntPillButtonComponent,
+    IgntIconButtonComponent,
+    IgntInputFieldComponent,
+    IgntTagComponent,
+    IgntCheckboxComponent,
+    IgntTypeaheadModule,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './subtype-payload-editor.component.html',
   styleUrls: ['./subtype-payload-editor.component.scss'],
@@ -41,6 +59,23 @@ export class SubtypePayloadEditorComponent {
   readonly sheetLoading = signal<boolean>(false);
   readonly urlDraft = signal<string>('');
   readonly urlError = signal<string | null>(null);
+
+  /**
+   * URL tiles: each saved URL is a tile (name, URL, Approve / Inform only, edit and remove). One tile at a time
+   * is a form: a new one (`'new'`) or the saved one being edited (its index). With no URLs yet, the new form shows.
+   */
+  readonly editing = signal<number | 'new' | null>(null);
+  /** URLs ticked for the bulk Approve / Inform actions (same pattern as "People to notify"). */
+  readonly selectedUrls = signal<ReadonlySet<string>>(new Set<string>());
+  readonly draftUrl = new FormControl('', { nonNullable: true });
+  readonly draftName = new FormControl('', { nonNullable: true });
+  readonly #translate = inject(TranslateService);
+  readonly draftMode = signal<PartnerReviewMode>('approve');
+  /** What the URL needs from the partner, picked in a select (replaces the Approve / Inform only pills). */
+  readonly modeOptions: SelectOption[] = (['approve', 'inform'] as const).map(id => ({
+    id,
+    title: this.#translateMode(id),
+  }));
 
   readonly #destroyRef = inject(DestroyRef);
   readonly #approvalsService = inject(ApprovalsService);
@@ -108,6 +143,84 @@ export class SubtypePayloadEditorComponent {
     this.#markDirty();
   }
 
+  isFormOpen(index: number | 'new'): boolean {
+    const editing = this.editing();
+    return editing === index || (index === 'new' && editing === null && !this.entries().length);
+  }
+
+  startAdd(): void {
+    this.#openDraft('new', { url: '', description: '', mode: 'approve' });
+  }
+
+  startEdit(index: number): void {
+    const entry = this.entries()[index];
+    if (entry) {
+      this.#openDraft(index, entry);
+    }
+  }
+
+  cancelDraft(): void {
+    this.editing.set(null);
+    this.urlError.set(null);
+  }
+
+  saveDraft(): void {
+    if (this.disabled()) {
+      return;
+    }
+    const url = this.draftUrl.value.trim();
+    if (!this.#isValidUrl(url)) {
+      this.urlError.set('invalidUrl');
+      return;
+    }
+    const editing = this.editing();
+    const index = typeof editing === 'number' ? editing : -1;
+    if (this.entries().some((entry, i) => entry.url === url && i !== index)) {
+      this.urlError.set('duplicateUrl');
+      return;
+    }
+    // The optional display name travels in the entry's description.
+    const value = { url, mode: this.draftMode(), description: this.draftName.value.trim() };
+    if (index >= 0) {
+      this.form.controls.urlEntries.at(index)?.setValue(value);
+    } else {
+      this.form.controls.urlEntries.push(createUrlEntryGroup(value));
+    }
+    this.editing.set(null);
+    this.urlError.set(null);
+    this.#markDirty();
+  }
+
+  setDraftMode(mode: PartnerReviewMode | string | number): void {
+    if (mode === 'approve' || mode === 'inform') {
+      this.draftMode.set(mode);
+    }
+  }
+
+  #translateMode(mode: PartnerReviewMode): string {
+    return this.#translate.instant(`approvals.new.payload.urls.modeOption.${mode}`);
+  }
+
+  modeOption(mode: PartnerReviewMode): SelectOption | null {
+    return this.modeOptions.find(option => option.id === mode) ?? null;
+  }
+
+  removeEntry(index: number): void {
+    this.removeUrl(index);
+    const editing = this.editing();
+    if (typeof editing === 'number') {
+      this.editing.set(editing === index ? null : editing > index ? editing - 1 : editing);
+    }
+  }
+
+  #openDraft(target: number | 'new', entry: UrlListEntry): void {
+    this.draftUrl.setValue(entry.url);
+    this.draftName.setValue(entry.description);
+    this.draftMode.set(entry.mode);
+    this.urlError.set(null);
+    this.editing.set(target);
+  }
+
   onUrlDraftChange(value: string): void {
     this.urlDraft.set(value);
     this.urlError.set(null);
@@ -154,6 +267,49 @@ export class SubtypePayloadEditorComponent {
       return;
     }
     group.controls.mode.setValue(mode);
+    this.#markDirty();
+  }
+
+  isUrlSelected(url: string): boolean {
+    return this.selectedUrls().has(url);
+  }
+
+  selectedUrlCount(): number {
+    const urls = new Set(this.entries().map(entry => entry.url));
+    return [...this.selectedUrls()].filter(url => urls.has(url)).length;
+  }
+
+  allUrlsSelected(): boolean {
+    return this.entries().length > 0 && this.selectedUrlCount() === this.entries().length;
+  }
+
+  toggleUrlSelected(url: string, checked: boolean): void {
+    const next = new Set(this.selectedUrls());
+    if (checked) {
+      next.add(url);
+    } else {
+      next.delete(url);
+    }
+    this.selectedUrls.set(next);
+  }
+
+  toggleSelectAllUrls(checked: boolean): void {
+    this.selectedUrls.set(checked ? new Set(this.entries().map(entry => entry.url)) : new Set<string>());
+  }
+
+  /** Applies the mode to the ticked URLs only. */
+  setSelectedModes(mode: PartnerReviewMode): void {
+    if (this.disabled()) {
+      return;
+    }
+    const selected = this.selectedUrls();
+    this.form.controls.urlEntries.controls.forEach(group => {
+      if (selected.has(group.controls.url.value)) {
+        group.controls.mode.setValue(mode);
+      }
+    });
+    // Applied at once: clear the selection so every tile shows its new tag.
+    this.selectedUrls.set(new Set());
     this.#markDirty();
   }
 
