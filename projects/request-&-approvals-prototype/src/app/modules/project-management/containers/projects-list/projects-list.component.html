@@ -1,191 +1,172 @@
 <div class="launches-list" data-testid="launches-list">
-  <app-project-migration-banner />
   <header class="launches-list__header">
     <h1 class="launches-list__title">{{ 'projectManagement.list.title' | translate }}</h1>
-    <a class="launches-list__add-member" [routerLink]="usersRoute" data-testid="projects-list-add-member">
-      {{ 'projectManagement.list.addMember' | translate }}
-    </a>
-  </header>
-  <div class="launches-list__cta-row" data-testid="projects-list-cta-row">
-    @if (canCreateInformationRequest) {
-      <a
-        class="launches-list__cta-button"
-        [routerLink]="['/project-management/information-requests', 'new']"
-        data-testid="projects-list-cta-new-ir"
-      >
-        {{ 'projectManagement.list.createInformationRequest' | translate }}
-      </a>
-    }
-    @if (canCreateApproval) {
-      <a
-        class="launches-list__cta-button"
-        [routerLink]="['/project-management/approvals', 'new']"
-        data-testid="projects-list-cta-new-approval"
-      >
-        {{ 'projectManagement.list.createApproval' | translate }}
-      </a>
-    }
-  </div>
-
-  @if (!loading() && !error()) {
-    <div class="launches-list__summary" data-testid="projects-list-summary">
-      <a
-        class="launches-list__summary-card launches-list__summary-card--requests"
-        [class.launches-list__summary-card--has-pending]="totalPendingInformationRequests() > 0"
-        [routerLink]="['/project-management/information-requests']"
-        data-testid="projects-list-summary-requests"
-      >
-        <span class="launches-list__summary-value">{{ totalPendingInformationRequests() }}</span>
-        <span class="launches-list__summary-label">{{ 'projectManagement.list.pendingInformationRequests' | translate }}</span>
-      </a>
-      @if (canEvaluate) {
-        <a
-          class="launches-list__summary-card launches-list__summary-card--requests"
-          [class.launches-list__summary-card--has-pending]="totalPendingEvaluationInformationRequests() > 0"
-          [routerLink]="['/project-management/information-requests']"
-          [queryParams]="pendingEvaluationQueryParams"
-          data-testid="projects-list-summary-evaluation-requests"
-        >
-          <span class="launches-list__summary-value">{{ totalPendingEvaluationInformationRequests() }}</span>
-          <span class="launches-list__summary-label">{{ 'projectManagement.list.pendingEvaluationInformationRequests' | translate }}</span>
-        </a>
+    <div class="launches-list__header-actions">
+      @if (showAddMember()) {
+        <ignt-button
+          variant="secondary"
+          [label]="'projectManagement.list.addMember' | translate"
+          (click)="goToUsers()"
+          data-testid="projects-list-add-member"
+        />
       }
-      <a
-        class="launches-list__summary-card launches-list__summary-card--approvals"
-        [class.launches-list__summary-card--has-pending]="totalPendingApprovals() > 0"
-        [routerLink]="['/project-management/approvals']"
-        data-testid="projects-list-summary-approvals"
-      >
-        <span class="launches-list__summary-value">{{ totalPendingApprovals() }}</span>
-        <span class="launches-list__summary-label">{{ 'projectManagement.list.pendingApprovals' | translate }}</span>
-      </a>
-      @if (canEvaluate) {
-        <a
-          class="launches-list__summary-card launches-list__summary-card--approvals"
-          [class.launches-list__summary-card--has-pending]="totalPendingEvaluationApprovals() > 0"
-          [routerLink]="['/project-management/approvals']"
-          [queryParams]="pendingEvaluationQueryParams"
-          data-testid="projects-list-summary-evaluation-approvals"
-        >
-          <span class="launches-list__summary-value">{{ totalPendingEvaluationApprovals() }}</span>
-          <span class="launches-list__summary-label">{{ 'projectManagement.list.pendingEvaluationApprovals' | translate }}</span>
-        </a>
+      @if (isMarketing()) {
+        <!-- No flow yet: informing = sending an info notification the partner only reads. -->
+        <ignt-button
+          variant="secondary"
+          [label]="'projectManagement.list.inform' | translate"
+          data-testid="projects-list-inform"
+        />
+      }
+      @if (isMarketing() && canCreateApproval) {
+        <ignt-button
+          [label]="'projectManagement.list.createApproval' | translate"
+          (click)="create('approvals')"
+          data-testid="projects-list-create-approval"
+        />
+      } @else if (showCreate()) {
+        <ignt-button
+          [label]="'projectManagement.records.create' | translate"
+          [trailingIcon]="{ name: 'chevron-down', variant: 'solid' }"
+          [igntMenuTriggerFor]="createMenu"
+          data-testid="projects-list-create"
+        />
+        <ng-template #createMenu>
+          <ignt-menu>
+            @if (canCreateInformationRequest && !isMarketing()) {
+              <ignt-menu-item
+                [label]="'projectManagement.detail.createModal.request' | translate"
+                value="request"
+                (triggered)="create('information-requests')"
+                data-testid="projects-list-cta-new-ir"
+              />
+            }
+            @if (canCreateApproval) {
+              <ignt-menu-item
+                [label]="'projectManagement.detail.createModal.approval' | translate"
+                value="approval"
+                (triggered)="create('approvals')"
+                data-testid="projects-list-cta-new-approval"
+              />
+            }
+            <!-- No flow yet: an inform-only message the partner reads, with nothing to answer or approve.
+                 Marketing has it as its own secondary button, "Inform". -->
+            @if (!isMarketing()) {
+            <ignt-menu-item
+              [label]="'projectManagement.detail.createModal.notification' | translate"
+              value="notification"
+              [disabled]="true"
+              data-testid="projects-list-cta-new-notification"
+            />
+            }
+          </ignt-menu>
+        </ng-template>
       }
     </div>
-  }
+  </header>
 
   @if (loading()) {
     <p class="launches-list__loading" data-testid="launches-list-loading">{{ 'projectManagement.list.loading' | translate }}</p>
   } @else if (error()) {
-    <p class="launches-list__error" data-testid="launches-list-error">
-      {{ 'projectManagement.errors.' + error() | translate }}
-    </p>
+    <ignt-alert sentiment="danger" [description]="'projectManagement.errors.' + error() | translate" data-testid="launches-list-error" />
   } @else if (launches().length === 0) {
     <p class="launches-list__empty" data-testid="launches-list-empty">{{ 'projectManagement.list.empty' | translate }}</p>
   } @else {
-    <div class="launches-list__search-row">
-      <input
-        type="search"
-        class="launches-list__search"
-        [value]="searchTerm()"
-        (input)="searchTerm.set($any($event.target).value)"
-        [attr.placeholder]="'projectManagement.list.searchPlaceholder' | translate"
-        [attr.aria-label]="'projectManagement.list.searchPlaceholder' | translate"
-        data-testid="launches-list-search"
-      />
-    </div>
-    @if (filteredLaunches().length === 0) {
-      @if (searchTerm().trim()) {
-        <p class="launches-list__empty" data-testid="launches-list-no-matches">{{ 'projectManagement.list.noMatches' | translate }}</p>
-      } @else {
-        <p class="launches-list__empty" data-testid="launches-list-no-upcoming">{{ 'projectManagement.list.noUpcoming' | translate }}</p>
-      }
-    } @else {
-      <ul
-        class="launches-list__grid"
-        data-testid="launches-list-grid"
-        appInfiniteScrollLoader
-        [pageRequestCallback]="loadMoreLaunches"
-        [active]="active$"
-      >
-        @for (launch of visibleLaunches(); track launch.id) {
-          <li class="launches-list__card" data-testid="launches-list-row" [attr.data-launch-id]="launch.id" (click)="onLaunchClick(launch)">
-            <div class="launches-list__card-header">
-              <h2 class="launches-list__card-name">{{ launch.name }}</h2>
-              @if (canViewAdminFields && launch.displayCode) {
-                <span class="launches-list__card-code" data-testid="launches-list-display-code">{{ launch.displayCode }}</span>
+    <div class="launches-list__layout">
+      <div class="launches-list__side">
+        <!-- Three rows at most: title, what waits on you, and the totals. -->
+        <ignt-wrapper-card class="launches-list__summary" data-testid="projects-list-summary">
+          <h2 class="launches-list__active-title launches-list__summary-heading">
+            {{ 'projectManagement.list.summary.heading' | translate }}
+          </h2>
+          <div
+            class="launches-list__summary-main"
+            [attr.title]="(summary().isPartner ? 'projectManagement.list.summary.hintPartner' : 'projectManagement.list.summary.hintFever') | translate"
+          >
+            <span class="launches-list__summary-label">{{ 'projectManagement.list.summary.pending' | translate }}</span>
+            <!-- Each figure filters the table below to those pending items. -->
+            <span class="launches-list__summary-value" data-testid="projects-list-summary-pending">
+              <button type="button" class="launches-list__summary-link" (click)="showPending('approval')" data-testid="projects-list-summary-pending-approvals">
+                {{ summary().pendingApprovals }} {{ (summary().pendingApprovals === 1 ? 'projectManagement.list.approvalShort' : 'projectManagement.list.approvalsShort') | translate }}
+              </button>
+              @if (!isMarketing()) {
+                /
+                <button type="button" class="launches-list__summary-link" (click)="showPending('request')" data-testid="projects-list-summary-pending-requests">
+                  {{ summary().pendingRequests }} {{ (summary().pendingRequests === 1 ? 'projectManagement.list.requestShort' : 'projectManagement.list.requestsShort') | translate }}
+                </button>
               }
-            </div>
-            <p class="launches-list__card-city">{{ launch.city || '—' }}</p>
-
-            @if (canViewAdminFields) {
-              @if (launch.salesLaunchDate || launch.closedGatesDate) {
-                <dl class="launches-list__admin-dates" data-testid="launches-list-admin-dates">
-                  @if (launch.salesLaunchDate) {
-                    <dt>{{ 'projectManagement.admin.list.salesLaunchDate' | translate }}</dt>
-                    <dd>{{ launch.salesLaunchDate | date: 'mediumDate' }}</dd>
-                  }
-                  @if (launch.closedGatesDate) {
-                    <dt>{{ 'projectManagement.admin.list.closedGatesDate' | translate }}</dt>
-                    <dd>{{ launch.closedGatesDate | date: 'mediumDate' }}</dd>
-                  }
-                </dl>
-              }
+            </span>
+          </div>
+          <dl class="launches-list__summary-totals" data-testid="projects-list-summary-totals">
+            @if (!isMarketing()) {
+              <div>
+                <dt>{{ 'projectManagement.list.summary.totalRequests' | translate }}</dt>
+                <dd data-testid="projects-list-summary-total-requests">{{ summary().requestsTotal }}</dd>
+              </div>
             }
-
-            <div class="launches-list__counters">
-              <a
-                class="launches-list__counter launches-list__counter--info-requests"
-                [class.launches-list__counter--has-pending]="launch.pendingInformationRequestsCount > 0"
-                [routerLink]="['/project-management/projects', launch.id, 'information-requests']"
-                (click)="$event.stopPropagation()"
-                data-testid="launches-list-info-requests-counter"
-              >
-                <span class="launches-list__counter-value">{{ launch.pendingInformationRequestsCount }}</span>
-                <span class="launches-list__counter-label">{{ 'projectManagement.list.pendingInformationRequests' | translate }}</span>
-              </a>
-              @if (canEvaluate) {
-                <a
-                  class="launches-list__counter launches-list__counter--info-requests"
-                  [class.launches-list__counter--has-pending]="launch.pendingEvaluationInformationRequestsCount > 0"
-                  [routerLink]="['/project-management/projects', launch.id, 'information-requests']"
-                  [queryParams]="pendingEvaluationQueryParams"
-                  (click)="$event.stopPropagation()"
-                  data-testid="launches-list-evaluation-info-requests-counter"
-                >
-                  <span class="launches-list__counter-value">{{ launch.pendingEvaluationInformationRequestsCount }}</span>
-                  <span class="launches-list__counter-label">{{
-                    'projectManagement.list.pendingEvaluationInformationRequests' | translate
-                  }}</span>
-                </a>
-              }
-              <a
-                class="launches-list__counter launches-list__counter--approvals"
-                [class.launches-list__counter--has-pending]="launch.pendingApprovalsCount > 0"
-                [routerLink]="['/project-management/projects', launch.id, 'approvals']"
-                (click)="$event.stopPropagation()"
-                data-testid="launches-list-approvals-counter"
-              >
-                <span class="launches-list__counter-value">{{ launch.pendingApprovalsCount }}</span>
-                <span class="launches-list__counter-label">{{ 'projectManagement.list.pendingApprovals' | translate }}</span>
-              </a>
-              @if (canEvaluate) {
-                <a
-                  class="launches-list__counter launches-list__counter--approvals"
-                  [class.launches-list__counter--has-pending]="launch.pendingEvaluationApprovalsCount > 0"
-                  [routerLink]="['/project-management/projects', launch.id, 'approvals']"
-                  [queryParams]="pendingEvaluationQueryParams"
-                  (click)="$event.stopPropagation()"
-                  data-testid="launches-list-evaluation-approvals-counter"
-                >
-                  <span class="launches-list__counter-value">{{ launch.pendingEvaluationApprovalsCount }}</span>
-                  <span class="launches-list__counter-label">{{ 'projectManagement.list.pendingEvaluationApprovals' | translate }}</span>
-                </a>
-              }
+            <div>
+              <dt>{{ 'projectManagement.list.summary.totalApprovals' | translate }}</dt>
+              <dd data-testid="projects-list-summary-total-approvals">{{ summary().approvalsTotal }}</dd>
             </div>
-          </li>
-        }
-      </ul>
-    }
+            <div>
+              <dt>{{ 'projectManagement.list.summary.notifications' | translate }}</dt>
+              <dd data-testid="projects-list-summary-notifications">{{ notifications().sent }}</dd>
+            </div>
+          </dl>
+        </ignt-wrapper-card>
+
+        <ignt-wrapper-card class="launches-list__active" data-testid="launches-list-active">
+          <div class="launches-list__active-header">
+            <h2 class="launches-list__active-title">
+              {{ 'projectManagement.list.active.title' | translate }}
+              <ignt-tag sentiment="sharp" variant="outline">{{ activeLaunches().length }}</ignt-tag>
+            </h2>
+            @if (activeLaunches().length > activePageSize) {
+              <ignt-table-pagination
+                class="launches-list__active-pagination"
+                [pageIndex]="activePageIndex()"
+                [pageSize]="activePageSize"
+                [totalRowCount]="activeLaunches().length"
+                (pageChange)="onActivePageChange($event)"
+                data-testid="launches-list-active-pagination"
+              />
+            }
+          </div>
+          @if (activeLaunches().length === 0) {
+            <p class="launches-list__active-empty">{{ 'projectManagement.list.active.empty' | translate }}</p>
+          } @else {
+            <ul class="launches-list__active-list">
+              @for (launch of activePage(); track launch.id) {
+                <li>
+                  <button type="button" class="launches-list__active-item" (click)="onLaunchClick(launch)" data-testid="launches-list-active-item">
+                    <span class="launches-list__active-text">
+                      <span class="launches-list__active-name" [attr.title]="launch.name">{{ launch.name }}</span>
+                      <span class="launches-list__active-meta">{{ launch.city || '—' }}</span>
+                    </span>
+                    <dl class="launches-list__active-dates">
+                      <dt>{{ 'projectManagement.admin.list.salesLaunchDate' | translate }}</dt>
+                      <dd>{{ launch.salesLaunchDate ? (launch.salesLaunchDate | date: 'mediumDate') : '—' }}</dd>
+                      <dt>{{ 'projectManagement.admin.list.closedGatesDate' | translate }}</dt>
+                      <dd>{{ launch.closedGatesDate ? (launch.closedGatesDate | date: 'mediumDate') : '—' }}</dd>
+                    </dl>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        </ignt-wrapper-card>
+      </div>
+
+      <!-- Every request and approval of every launch: the same table a launch shows when you open it. -->
+      @for (role of [viewerRole()]; track role) {
+        <app-records-list
+          #records
+          class="launches-list__records"
+          [embedded]="true"
+          [defaultTypes]="role === 'marketing-staff' ? ['approval'] : ['request', 'approval']"
+          data-testid="launches-list-records"
+        />
+      }
+    </div>
   }
 </div>

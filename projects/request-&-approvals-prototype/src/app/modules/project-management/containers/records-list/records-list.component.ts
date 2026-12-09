@@ -191,6 +191,8 @@ export class RecordsListComponent implements OnInit {
   @Input() defaultTypes: RecordKind[] = ['request', 'approval'];
   @Input() defaultStatus: RecordStatusMode = 'pending';
   @Input() status?: string;
+  // Embedded in the Project Management home: no breadcrumb, title or Create (the home has its own).
+  @Input() embedded = false;
 
   readonly approvals = signal<Approval[]>([]);
   readonly requests = signal<InformationRequest[]>([]);
@@ -228,7 +230,7 @@ export class RecordsListComponent implements OnInit {
     const translate = (key: string): string => String(this.#translateService.instant(key));
     const pills: IgntTableAppliedFilter[] = [];
     const type = this.#appliedType();
-    if (type !== 'all') {
+    if (type !== 'all' && !this.typeLocked) {
       const value = translate(type === 'request' ? 'projectManagement.records.requests' : 'projectManagement.records.approvals');
       pills.push({ id: `type:${type}`, label: `${translate('projectManagement.records.typeFilterTitle')}: ${value}` });
     }
@@ -459,12 +461,27 @@ export class RecordsListComponent implements OnInit {
     this.syncDrafts();
   }
 
+  /** Used by the home summary: shows only the pending items of one type. */
+  showPending(type: 'request' | 'approval'): void {
+    this.#setType(type);
+    this.statusMode.set('pending');
+    this.syncDrafts();
+  }
+
   #appliedType(): RecordTypeFilter {
     if (this.showRequests() && this.showApprovals()) return 'all';
     return this.showRequests() ? 'request' : 'approval';
   }
 
+  /** Only one form type for this viewer (Marketing: approvals only): no Form type filter, and clearing never brings the other type back. */
+  get typeLocked(): boolean {
+    return this.defaultTypes.length === 1;
+  }
+
   #setType(type: RecordTypeFilter): void {
+    if (this.typeLocked) {
+      type = this.defaultTypes[0];
+    }
     this.showRequests.set(type !== 'approval');
     this.showApprovals.set(type !== 'request');
   }

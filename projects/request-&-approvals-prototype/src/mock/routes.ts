@@ -42,6 +42,23 @@ const notFound = (what: string): MockResponse => ({ status: 404, body: { data: n
 const echo = (req: MockRequest, extra: Record<string, unknown> = {}): MockResponse =>
   ok({ id: `mock-${Date.now()}`, ...(typeof req.body === 'object' && req.body !== null ? (req.body as object) : {}), ...extra });
 
+// Counters of a launch, computed from the mock records so the Project Management home has numbers to show.
+// "pending" = waiting on the partner; "evaluation" = waiting on Fever; "count" = every record the launch has ever had.
+const countersOf = (launchId: string): Record<string, number> => {
+  const irs = informationRequests.filter(r => r['launch_id'] === launchId || r['project_id'] === launchId);
+  const aps = approvals.filter(a => a['launch_id'] === launchId || a['project_id'] === launchId);
+  const n = (list: Record<string, unknown>[], statuses: string[]): number => list.filter(x => statuses.includes(String(x['status']))).length;
+  return {
+    pending_information_requests_count: n(irs, ['PENDING', 'CHANGES_REQUESTED']),
+    pending_approvals_count: n(aps, ['PENDING', 'REJECTED']),
+    pending_evaluation_information_requests_count: n(irs, ['SUBMITTED', 'IN_REVIEW']),
+    pending_evaluation_approvals_count: n(aps, ['SUBMITTED', 'IN_REVIEW']),
+    information_requests_count: irs.length,
+    approvals_count: aps.length,
+  };
+};
+const withCounters = <T extends object>(launch: T): T & Record<string, number> => ({ ...launch, ...countersOf(String((launch as { id?: unknown }).id)) });
+
 export const mockRoutes: MockRoute[] = [
   // --- optimizely: every known flag ON ---
   { test: /\/datafiles\/[^/]+\.json$/, handler: () => ({ body: buildDatafile(P, allFlagKeys()) }) },
@@ -108,12 +125,12 @@ export const mockRoutes: MockRoute[] = [
   { test: new RegExp(`/partners/(?:\\d+)/plans`), handler: () => ok({ plans: [], items: [], count: 0, total: 0 }) },
 
   // --- projects (launches) ---
-  { test: new RegExp(`/3\\.0/settings/partners/(?:\\d+)/projects/?(\\?.*)?$`), handler: () => ok({ projects: launches }) },
+  { test: new RegExp(`/3\\.0/settings/partners/(?:\\d+)/projects/?(\\?.*)?$`), handler: () => ok({ projects: launches.map(withCounters) }) },
   {
     test: new RegExp(`/3\\.0/settings/partners/(?:\\d+)/projects/([^/?]+)/?(\\?.*)?$`),
     handler: (_r, m) => {
       const launch = find(launches, m[1]);
-      return launch ? ok(launch) : notFound('project');
+      return launch ? ok(withCounters(launch)) : notFound('project');
     },
   },
   { test: new RegExp(`/3\\.0/partners/(?:\\d+)/projects/[^/]+/drive-folder/`), handler: () => ok(null) },

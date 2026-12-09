@@ -14,6 +14,8 @@ export function mapProjectDtoToProject(dto: ProjectApiDto): Project {
     lifecycleStatus: parseStatus(dto.lifecycle_status),
     pendingInformationRequestsCount: dto.pending_information_requests_count ?? 0,
     pendingApprovalsCount: dto.pending_approvals_count ?? 0,
+    totalInformationRequestsCount: dto.information_requests_count ?? 0,
+    totalApprovalsCount: dto.approvals_count ?? 0,
     pendingEvaluationInformationRequestsCount: dto.pending_evaluation_information_requests_count ?? 0,
     pendingEvaluationApprovalsCount: dto.pending_evaluation_approvals_count ?? 0,
     createdAt: new Date(dto.created_at),
