@@ -44,3 +44,13 @@ export const APPROVAL_TYPE_OPTIONS: ReadonlyArray<ApprovalTypeOption> = APPROVAL
 export type MarketingRequestLink = 'general' | 'specific' | 'none';
 
 export const MARKETING_REQUEST_LINK_OPTIONS: ReadonlyArray<MarketingRequestLink> = ['general', 'specific', 'none'];
+
+/** Icon per approval type on the Context step (Font Awesome names, as ignt-icon expects). */
+export const APPROVAL_SUBTYPE_ICONS: Readonly<Record<string, string>> = {
+  event: 'calendar-day',
+  marketing_landings: 'globe',
+  crm_campaign: 'envelope',
+  marketing_copy: 'file-lines',
+  marketing_asset: 'image',
+  marketing_secret_media: 'eye-slash',
+};

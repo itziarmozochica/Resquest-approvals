@@ -1,96 +1,196 @@
 @if (isUrlBased()) {
-  <section class="subtype-payload-editor" [formGroup]="form" data-testid="subtype-payload-editor-urls">
-    <h2 class="subtype-payload-editor__title">{{ 'approvals.new.payload.urls.title' | translate }}</h2>
-    <p class="subtype-payload-editor__hint">{{ 'approvals.new.payload.urls.hint' | translate }}</p>
-
-    <div class="subtype-payload-editor__row">
-      <input
-        type="url"
-        class="form-control"
-        [value]="urlDraft()"
-        (input)="onUrlDraftChange(eventValue($event))"
-        [placeholder]="'approvals.new.payload.urls.placeholder' | translate"
-        [disabled]="disabled()"
-        (keydown.enter)="addUrl(); $event.preventDefault()"
-        data-testid="subtype-payload-editor-url-input"
-      />
-      <ignt-button
-        variant="secondary"
-        [label]="'approvals.new.payload.urls.add' | translate"
-        [disabled]="disabled() || !urlDraft().trim().length"
-        (click)="addUrl()"
-        data-testid="subtype-payload-editor-url-add"
-      />
+  <section class="url-editor" [formGroup]="form" data-testid="subtype-payload-editor-urls">
+    <div class="url-editor__intro">
+      <app-section-header
+        [title]="'approvals.new.payload.urls.title' | translate"
+        [description]="'approvals.new.guide.' + subtype | translate"
+        [count]="entries().length || null"
+      >
+        @if (entries().length) {
+          <ignt-button
+            variant="secondary"
+            [label]="'common.add' | translate"
+            [disabled]="disabled() || editing() !== null || selectedUrlCount() > 0"
+            (click)="startAdd()"
+            data-testid="subtype-payload-editor-url-add"
+          />
+        }
+      </app-section-header>
     </div>
 
-    @if (urlError(); as errorKey) {
-      <p class="subtype-payload-editor__error" data-testid="subtype-payload-editor-url-error">
-        {{ 'approvals.new.payload.urls.errors.' + errorKey | translate }}
-      </p>
-    }
-
-    @if (entries().length) {
-      <div class="subtype-payload-editor__bulk" data-testid="subtype-payload-editor-bulk">
-        <span class="subtype-payload-editor__bulk-label">{{ 'approvals.new.payload.bulk.label' | translate }}</span>
-        <ignt-button
-          variant="secondary"
-          size="small"
-          [label]="'approvals.new.payload.bulk.approveAll' | translate"
-          [disabled]="disabled()"
-          (click)="setAllModes('approve')"
-          data-testid="subtype-payload-editor-set-all-approve"
-        />
-        <ignt-button
-          variant="secondary"
-          size="small"
-          [label]="'approvals.new.payload.bulk.informAll' | translate"
-          [disabled]="disabled()"
-          (click)="setAllModes('inform')"
-          data-testid="subtype-payload-editor-set-all-inform"
-        />
-      </div>
-
-      <ul class="subtype-payload-editor__list" data-testid="subtype-payload-editor-url-list">
-        @for (entry of entries(); track entry.url; let i = $index) {
-          <li class="subtype-payload-editor__item" data-testid="subtype-payload-editor-url-entry">
-            <div class="subtype-payload-editor__item-head">
-              <span class="subtype-payload-editor__url" [title]="entry.url">{{ entry.url }}</span>
-              <span class="subtype-payload-editor__select-wrap">
-                <select
-                  class="form-select subtype-payload-editor__mode"
-                  [value]="entry.mode"
-                  (change)="setMode(i, eventValue($event))"
-                  [disabled]="disabled()"
-                  [attr.data-testid]="'subtype-payload-editor-url-mode-' + i"
-                >
-                  <option value="approve">{{ 'approvals.new.payload.modes.approve' | translate }}</option>
-                  <option value="inform">{{ 'approvals.new.payload.modes.inform' | translate }}</option>
-                </select>
-              </span>
-              <ignt-button
-                variant="tertiary"
-                sentiment="danger"
-                size="small"
-                label="×"
-                [ariaLabel]="'approvals.new.payload.urls.remove' | translate"
-                [disabled]="disabled()"
-                (click)="removeUrl(i)"
-                [attr.data-testid]="'subtype-payload-editor-url-remove-' + i"
-              />
-            </div>
-            <input
-              type="text"
-              class="form-control subtype-payload-editor__description"
-              [value]="entry.description"
-              (input)="onDescriptionChange(i, eventValue($event))"
-              [placeholder]="'approvals.new.payload.urls.description.placeholder' | translate"
+    @if (entries().length > 1) {
+      <!-- Same selection pattern as the approval detail's Assets: Select all, "N selected", actions on the right. -->
+      <div class="url-editor__bulk" data-testid="subtype-payload-editor-bulk">
+        <div class="url-editor__bulk-select">
+          <ignt-button
+            variant="tertiary"
+            [label]="(allUrlsSelected() ? 'approvals.detail.itemActions.deselectAll' : 'approvals.detail.itemActions.selectAll') | translate"
+            [disabled]="disabled() || editing() !== null"
+            (click)="toggleSelectAllUrls(!allUrlsSelected())"
+            data-testid="subtype-payload-editor-select-all"
+          />
+          @if (selectedUrlCount() > 0) {
+            <ignt-tag class="url-editor__bulk-count-tag" sentiment="info" variant="solid">
+              {{ 'approvals.detail.itemActions.selected' | translate: { count: selectedUrlCount() } }}
+            </ignt-tag>
+          }
+        </div>
+        @if (selectedUrlCount() > 0) {
+          <div class="url-editor__bulk-buttons">
+            <ignt-button
+              variant="secondary"
+              size="small"
+              [label]="'approvals.new.payload.bulk.approveSelected' | translate"
               [disabled]="disabled()"
-              [attr.data-testid]="'subtype-payload-editor-url-description-' + i"
+              (click)="setSelectedModes('approve')"
+              data-testid="subtype-payload-editor-set-all-approve"
             />
-          </li>
+            <ignt-button
+              variant="secondary"
+              size="small"
+              [label]="'approvals.new.payload.bulk.informSelected' | translate"
+              [disabled]="disabled()"
+              (click)="setSelectedModes('inform')"
+              data-testid="subtype-payload-editor-set-all-inform"
+            />
+          </div>
         }
-      </ul>
+      </div>
     }
+
+    <ul class="url-editor__list" data-testid="subtype-payload-editor-url-list">
+      @for (entry of entries(); track entry.url; let i = $index) {
+        <li
+          class="url-editor__tile"
+          [class.url-editor__tile--selected]="isUrlSelected(entry.url)"
+          data-testid="subtype-payload-editor-url-entry"
+        >
+          @if (isFormOpen(i)) {
+            <ng-container *ngTemplateOutlet="draftForm" />
+          } @else {
+            <div class="url-editor__tile-head">
+              @if (entries().length > 1) {
+                <ignt-checkbox
+                  class="url-editor__tile-check"
+                  size="small"
+                  [checked]="isUrlSelected(entry.url)"
+                  [disabled]="disabled()"
+                  [ariaLabel]="entry.description || entry.url"
+                  [dataTestId]="'subtype-payload-editor-url-select-' + i"
+                  (change)="toggleUrlSelected(entry.url, $event)"
+                />
+              }
+              <div class="url-editor__tile-text">
+                <div class="url-editor__tile-title">
+                  @if (entry.description) {
+                    <span class="url-editor__tile-name">{{ entry.description }}</span>
+                  } @else {
+                    <!-- No display name: the URL stays a plain link instead of a bold title. -->
+                    <a class="url-editor__tile-url url-editor__tile-url--title" [href]="entry.url" target="_blank" rel="noopener" [title]="entry.url">{{ entry.url }}</a>
+                  }
+                  <ignt-tag sentiment="sharp" variant="outline" [attr.data-testid]="'subtype-payload-editor-url-mode-' + i">
+                    {{ 'approvals.new.payload.urls.modeTag.' + entry.mode | translate }}
+                  </ignt-tag>
+                </div>
+                @if (entry.description) {
+                  <a class="url-editor__tile-url" [href]="entry.url" target="_blank" rel="noopener" [title]="entry.url">{{ entry.url }}</a>
+                }
+              </div>
+              @if (!isUrlSelected(entry.url)) {
+              <div class="url-editor__tile-actions">
+                <button
+                  ignt-icon-button
+                  type="button"
+                  size="small"
+                  sentiment="tertiary"
+                  [icon]="['fas', 'pen']"
+                  [disabled]="disabled()"
+                  [attr.aria-label]="'approvals.new.payload.urls.edit' | translate"
+                  (click)="startEdit(i)"
+                  [attr.data-testid]="'subtype-payload-editor-url-edit-' + i"
+                ></button>
+                <button
+                  ignt-icon-button
+                  type="button"
+                  size="small"
+                  sentiment="tertiary"
+                  variant="danger"
+                  [icon]="['fas', 'trash-can']"
+                  [disabled]="disabled()"
+                  [attr.aria-label]="'approvals.new.payload.urls.remove' | translate"
+                  (click)="removeEntry(i)"
+                  [attr.data-testid]="'subtype-payload-editor-url-remove-' + i"
+                ></button>
+              </div>
+              }
+            </div>
+          }
+        </li>
+      }
+      @if (isFormOpen('new')) {
+        <li class="url-editor__tile" data-testid="subtype-payload-editor-url-new">
+          <ng-container *ngTemplateOutlet="draftForm" />
+        </li>
+      }
+    </ul>
+
+    <ng-template #draftForm>
+      <div class="url-editor__form" data-testid="subtype-payload-editor-url-form">
+        <div class="url-editor__fields">
+          <ignt-input-field
+            id="url-editor-url"
+            type="url"
+            [formControl]="draftUrl"
+            [label]="'approvals.new.payload.urls.url.label' | translate"
+            [placeholder]="'approvals.new.payload.urls.placeholder' | translate"
+            (keydown.enter)="saveDraft(); $event.preventDefault()"
+            data-testid="subtype-payload-editor-url-input"
+          />
+          <ignt-input-field
+            id="url-editor-name"
+            [formControl]="draftName"
+            [label]="'approvals.new.payload.urls.name.label' | translate"
+            [placeholder]="'approvals.new.payload.urls.name.placeholder' | translate"
+            (keydown.enter)="saveDraft(); $event.preventDefault()"
+            data-testid="subtype-payload-editor-url-name"
+          />
+          <ignt-typeahead
+            [fieldLabel]="'approvals.new.payload.urls.modeLabel' | translate"
+            [options]="modeOptions"
+            [selectedOption]="modeOption(draftMode())"
+            [editable]="false"
+            (selected)="setDraftMode($event.id)"
+            data-testid="subtype-payload-editor-draft-mode"
+          />
+        </div>
+        @if (urlError(); as errorKey) {
+          <p class="url-editor__error" data-testid="subtype-payload-editor-url-error">
+            {{ 'approvals.new.payload.urls.errors.' + errorKey | translate }}
+          </p>
+        }
+        <div class="url-editor__form-foot">
+          <div class="url-editor__form-actions">
+            @if (entries().length) {
+              <ignt-button
+                variant="secondary"
+                sentiment="neutral"
+                size="small"
+                [label]="'approvals.new.payload.urls.cancel' | translate"
+                (click)="cancelDraft()"
+                data-testid="subtype-payload-editor-url-cancel"
+              />
+            }
+            <ignt-button
+              size="small"
+              [label]="'approvals.new.payload.urls.save' | translate"
+              [disabled]="disabled() || !draftUrl.value.trim()"
+              (click)="saveDraft()"
+              data-testid="subtype-payload-editor-url-save"
+            />
+          </div>
+        </div>
+      </div>
+    </ng-template>
   </section>
 }
 

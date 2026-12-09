@@ -143,7 +143,7 @@ export const mockRoutes: MockRoute[] = [
       ok({
         hub_permissions_enabled: false,
         partner_entries: alertDirectoryPartners.map(email => ({ email_display: email, email_norm: email, slack_user_id: null as string | null })),
-        pm_entries: [{ email_display: 'pm@example.com', email_norm: 'pm@example.com', slack_user_id: 'U0MOCKPM01' }],
+        pm_entries: [{ email_display: 'alex.moreno@example.com', email_norm: 'alex.moreno@example.com', slack_user_id: 'U0MOCKPM01' }],
       }),
   },
   { method: 'POST', test: /\/alert-directory\/resolve-slack-ids\/?/, handler: () => ok({ slack_ids: {} }) },
@@ -214,7 +214,33 @@ export const mockRoutes: MockRoute[] = [
       return ok({ content_type: 'image/png', file_name: asset?.file_name ?? 'image.png', url: `data:image/svg+xml;utf8,${svg}` });
     },
   },
-  { method: 'POST', test: new RegExp(`/3\\.0/partners/(?:\\d+)/(?:projects/[^/]+/)?approvals/?(\\?.*)?$`), handler: req => echo(req, { status: 'SUBMITTED', assets: [], rows: [], timeline: [] }) },
+  {
+    // Creating an approval keeps it in the mock list, so the app can open its detail right after "Submit".
+    method: 'POST',
+    test: new RegExp(`/3\\.0/partners/(?:\\d+)/(?:projects/([^/]+)/)?approvals/?(\\?.*)?$`),
+    handler: (req, m) => {
+      const body = typeof req.body === 'object' && req.body !== null ? (req.body as Record<string, unknown>) : {};
+      const now = new Date().toISOString();
+      const status = String(body['status'] ?? '').toUpperCase() === 'DRAFT' ? 'DRAFT' : 'PENDING';
+      const created: Record<string, unknown> = {
+        assets: [],
+        rows: [],
+        available_actions: [],
+        ...body,
+        id: `mock-${Date.now()}`,
+        partner_id: PARTNER_ID,
+        launch_id: m[1] ?? body['launch_id'] ?? body['project_id'] ?? null,
+        project_id: m[1] ?? body['project_id'] ?? null,
+        status,
+        created_by: 'alex.moreno@example.com',
+        created_at: now,
+        updated_at: now,
+        timeline: [{ id: `tl-${Date.now()}`, status, author_email: 'alex.moreno@example.com', comment: 'Approval created', occurred_at: now }],
+      };
+      approvals.unshift(created);
+      return ok({ ...created, skipped_drive_files: [] });
+    },
+  },
 
   // --- information requests ---
   {

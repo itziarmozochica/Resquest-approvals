@@ -246,7 +246,9 @@ export class ProjectsListComponent {
   }
 
   create(kind: 'information-requests' | 'approvals'): void {
-    this.#router.navigate(['/project-management', kind, 'new']);
+    // When the home is filtered by a launch (?launch=<id>), the new item starts with that launch preselected.
+    const launch = this.#router.parseUrl(this.#router.url).queryParamMap.get('launch');
+    this.#router.navigate(['/project-management', kind, 'new'], { queryParams: { launch: launch || null } });
   }
 
   createNotification(): void {

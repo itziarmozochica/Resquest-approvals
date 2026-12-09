@@ -1,4 +1,5 @@
 <form [formGroup]="form" class="alert-config-form" [class.alert-config-form--page]="pageLayout">
+  @if (recipientsLayout === 'legacy') {
   @if (!pageLayout) {
   <div class="alert-config-form__reminders-switch">
     <span class="alert-config-form__reminders-label">{{ 'alertConfigForm.alertsEnabled.label' | translate }}</span>
@@ -15,57 +16,7 @@
   @if (showSchedule()) {
     <section class="alert-config-form__section alert-config-form__section--reminders">
       <h4 class="alert-config-form__section-title">{{ 'alertConfigForm.schedule.title' | translate }}</h4>
-      <div class="alert-config-form__schedule-grid">
-        <div class="alert-config-form__field">
-          <ignt-typeahead
-            [fieldLabel]="'alertConfigForm.frequency.label' | translate"
-            [options]="frequencySelectOptions"
-            [selectedOption]="optionFor(frequencySelectOptions, form.controls.frequency.value)"
-            [editable]="false"
-            (selected)="pickOption('frequency', $event)"
-            data-testid="alert-config-frequency"
-          />
-        </div>
-
-        <div class="alert-config-form__field">
-          <ignt-typeahead
-            [fieldLabel]="'alertConfigForm.timezone.label' | translate"
-            [options]="timezoneSelectOptions"
-            [selectedOption]="optionFor(timezoneSelectOptions, form.controls.reminderTimezone.value)"
-            (selected)="pickOption('reminderTimezone', $event)"
-            data-testid="alert-config-timezone"
-          />
-        </div>
-
-        <div class="alert-config-form__field">
-          <ignt-typeahead
-            [fieldLabel]="'alertConfigForm.localHour.label' | translate"
-            [options]="hourSelectOptions"
-            [selectedOption]="optionFor(hourSelectOptions, form.controls.reminderLocalHour.value)"
-            [editable]="false"
-            (selected)="pickOption('reminderLocalHour', $event)"
-            data-testid="alert-config-local-hour"
-          />
-        </div>
-      </div>
-
-      @if (showCustomDays()) {
-        <div class="alert-config-form__field">
-          <ignt-input-field
-            id="alert-config-custom-days"
-            type="number"
-            formControlName="customReminderIntervalDays"
-            [label]="'alertConfigForm.customDays.label' | translate"
-          />
-          @if (form.errors?.['customDaysRange']) {
-            <p class="alert-config-form__error">{{ 'alertConfigForm.errors.customDaysRange' | translate }}</p>
-          }
-        </div>
-      }
-
-      @if (form.errors?.['tzAndHourPaired']) {
-        <p class="alert-config-form__error">{{ 'alertConfigForm.errors.tzAndHourPaired' | translate }}</p>
-      }
+      <ng-container *ngTemplateOutlet="scheduleFields" />
     </section>
   }
 
@@ -85,33 +36,7 @@
       }
     </header>
     @if (showValidationMode) {
-      <div class="alert-config-form__subsection" data-testid="alert-config-validation">
-        <div class="alert-config-form__heading">
-          <h5 class="alert-config-form__subsection-title">{{ 'alertConfigForm.validationMode.title' | translate }}</h5>
-          <!-- What used to be in the info tooltip, now always visible: what the chosen rule does. -->
-          <p class="alert-config-form__description" data-testid="alert-config-validation-mode-description">
-            {{ (validationModeValue() === 'everyone' ? 'alertConfigForm.validationMode.help.everyone' : 'alertConfigForm.validationMode.help.onlyOne') | translate }}
-          </p>
-        </div>
-        <ignt-typeahead
-          class="alert-config-form__validation-mode-select"
-          [fieldLabel]="'alertConfigForm.validationMode.fieldLabel' | translate"
-          [options]="validationModeSelectOptions"
-          [selectedOption]="optionFor(validationModeSelectOptions, form.controls.validationMode.value)"
-          [editable]="false"
-          (selected)="pickOption('validationMode', $event)"
-          data-testid="alert-config-validation-mode"
-        />
-        @if (nobodySelected()) {
-          <p class="alert-config-form__hint" data-testid="alert-config-validation-mode-hint">
-            @if (validationModeValue() === 'everyone') {
-              {{ 'alertConfigForm.validationMode.hintEveryoneNeedsSomebody' | translate }}
-            } @else {
-              {{ 'alertConfigForm.validationMode.hintNobodySelected' | translate }}
-            }
-          </p>
-        }
-      </div>
+      <ng-container *ngTemplateOutlet="validationModeBlock" />
       <hr class="alert-config-form__divider" />
     }
     <!-- Language: optionally one default language for every contact. -->
@@ -251,7 +176,403 @@
       />
     }
   </section>
+  } @else {
+    <!-- List layout (New approval): no enable switch, nothing boxed. People first, then the reminders. -->
+    <section class="alert-config-form__plain-section">
+      <ng-container *ngTemplateOutlet="peopleList" />
+    </section>
+    @if (showValidationMode) {
+      <section class="alert-config-form__plain-section" data-testid="alert-config-validation">
+        <app-section-header
+          [title]="'alertConfigForm.validationMode.title' | translate"
+          [description]="(validationModeValue() === 'everyone' ? 'alertConfigForm.validationMode.help.everyone' : 'alertConfigForm.people.validationOnlyOne') | translate"
+        />
+        <ignt-typeahead
+          class="alert-config-form__validation-mode-select"
+          [fieldLabel]="'alertConfigForm.validationMode.fieldLabel' | translate"
+          [options]="validationModeSelectOptions"
+          [selectedOption]="optionFor(validationModeSelectOptions, form.controls.validationMode.value)"
+          [editable]="false"
+          (selected)="pickOption('validationMode', $event)"
+          data-testid="alert-config-validation-mode"
+        />
+      </section>
+    }
+    <section class="alert-config-form__plain-section" data-testid="alert-config-reminders">
+      <app-section-header
+        [title]="'alertConfigForm.people.remindersTitle' | translate"
+        [description]="'alertConfigForm.people.remindersDescription' | translate"
+      />
+      <ng-container *ngTemplateOutlet="scheduleFields" />
+    </section>
+  }
+
+  <!-- Shared by both layouts; declared inside the form so formControlName finds the group. -->
+  <ng-template #scheduleFields>
+  <div class="alert-config-form__schedule-grid">
+    <div class="alert-config-form__field">
+      <ignt-typeahead
+        [fieldLabel]="'alertConfigForm.frequency.label' | translate"
+        [options]="frequencySelectOptions"
+        [selectedOption]="optionFor(frequencySelectOptions, form.controls.frequency.value)"
+        [editable]="false"
+        (selected)="pickOption('frequency', $event)"
+        data-testid="alert-config-frequency"
+      />
+    </div>
+
+    <div class="alert-config-form__field">
+      <ignt-typeahead
+        [fieldLabel]="'alertConfigForm.timezone.label' | translate"
+        [options]="timezoneSelectOptions"
+        [selectedOption]="optionFor(timezoneSelectOptions, form.controls.reminderTimezone.value)"
+        (selected)="pickOption('reminderTimezone', $event)"
+        data-testid="alert-config-timezone"
+      />
+    </div>
+
+    <div class="alert-config-form__field">
+      <ignt-typeahead
+        [fieldLabel]="'alertConfigForm.localHour.label' | translate"
+        [options]="hourSelectOptions"
+        [selectedOption]="optionFor(hourSelectOptions, form.controls.reminderLocalHour.value)"
+        [editable]="false"
+        (selected)="pickOption('reminderLocalHour', $event)"
+        data-testid="alert-config-local-hour"
+      />
+    </div>
+  </div>
+
+  @if (showCustomDays()) {
+    <div class="alert-config-form__field">
+      <ignt-input-field
+        id="alert-config-custom-days"
+        type="number"
+        formControlName="customReminderIntervalDays"
+        [label]="'alertConfigForm.customDays.label' | translate"
+      />
+      @if (form.errors?.['customDaysRange']) {
+        <p class="alert-config-form__error">{{ 'alertConfigForm.errors.customDaysRange' | translate }}</p>
+      }
+    </div>
+  }
+
+  @if (form.errors?.['tzAndHourPaired']) {
+    <p class="alert-config-form__error">{{ 'alertConfigForm.errors.tzAndHourPaired' | translate }}</p>
+  }
+  </ng-template>
+
+  <ng-template #validationModeBlock>
+  <div class="alert-config-form__subsection" data-testid="alert-config-validation">
+    <div class="alert-config-form__heading">
+      <h5 class="alert-config-form__subsection-title">{{ 'alertConfigForm.validationMode.title' | translate }}</h5>
+      <!-- What used to be in the info tooltip, now always visible: what the chosen rule does. -->
+      <p class="alert-config-form__description" data-testid="alert-config-validation-mode-description">
+        {{ (validationModeValue() === 'everyone' ? 'alertConfigForm.validationMode.help.everyone' : 'alertConfigForm.validationMode.help.onlyOne') | translate }}
+      </p>
+    </div>
+    <ignt-typeahead
+      class="alert-config-form__validation-mode-select"
+      [fieldLabel]="'alertConfigForm.validationMode.fieldLabel' | translate"
+      [options]="validationModeSelectOptions"
+      [selectedOption]="optionFor(validationModeSelectOptions, form.controls.validationMode.value)"
+      [editable]="false"
+      (selected)="pickOption('validationMode', $event)"
+      data-testid="alert-config-validation-mode"
+    />
+    @if (nobodySelected()) {
+      <p class="alert-config-form__hint" data-testid="alert-config-validation-mode-hint">
+        @if (validationModeValue() === 'everyone') {
+          {{ 'alertConfigForm.validationMode.hintEveryoneNeedsSomebody' | translate }}
+        } @else {
+          {{ 'alertConfigForm.validationMode.hintNobodySelected' | translate }}
+        }
+      </p>
+    }
+  </div>
+  </ng-template>
 </form>
+
+<!-- List layout: one "People to notify" list. Tiles show who; Edit opens that person's settings in place. -->
+<ng-template #peopleList>
+  <div class="people-list" data-testid="alert-config-people">
+    <app-section-header
+      [title]="'alertConfigForm.people.title' | translate"
+      [description]="'alertConfigForm.people.description' | translate"
+      [count]="people().length || null"
+    >
+      <ignt-button
+        variant="secondary"
+        [label]="'alertConfigForm.people.add' | translate"
+        [disabled]="disabled || editingPerson() !== null || selectedPeopleCount() > 0"
+        (click)="openAddPeople()"
+        data-testid="alert-config-people-add"
+      />
+    </app-section-header>
+
+    @if (isWaitForContactsVisible()) {
+      <p class="alert-config-form__hint" data-testid="alert-config-wait-for-contacts">
+        {{ 'alertConfigForm.directory.waitForContacts' | translate }}
+      </p>
+    }
+    @if (loadingDir()) {
+      <p class="alert-config-form__hint" data-testid="alert-config-people-loading">
+        {{ 'alertConfigForm.directory.loadingContacts' | translate }}
+      </p>
+    } @else if (hasDirectoryLoadFailed()) {
+      <div class="alert-config-form__load-error" data-testid="alert-config-partner-load-error">
+        <p class="alert-config-form__error">{{ 'alertConfigForm.directory.loadError' | translate }}</p>
+        <ignt-button
+          variant="secondary"
+          size="small"
+          [label]="'common.retry' | translate"
+          (click)="retryDirectory()"
+          data-testid="alert-config-partner-retry"
+        />
+      </div>
+    } @else if (people().length === 0) {
+      <p class="alert-config-form__hint" data-testid="alert-config-people-empty">{{ 'alertConfigForm.people.empty' | translate }}</p>
+    } @else {
+      @if (people().length > 1) {
+        <!-- Same selection pattern as the approval detail's Assets: Select all, "N selected", action on the right. -->
+        <div class="people-list__bulk" data-testid="alert-config-people-bulk">
+          <div class="people-list__bulk-select">
+            <ignt-button
+              variant="tertiary"
+              [label]="(allPeopleSelected() ? 'approvals.detail.itemActions.deselectAll' : 'approvals.detail.itemActions.selectAll') | translate"
+              [disabled]="disabled || editingPerson() !== null"
+              (click)="toggleSelectAllPeople(!allPeopleSelected())"
+              data-testid="alert-config-people-select-all"
+            />
+            @if (selectedPeopleCount() > 0) {
+              <ignt-tag class="people-list__bulk-count-tag" sentiment="info" variant="solid" data-testid="alert-config-people-selected-count">
+                {{ 'approvals.detail.itemActions.selected' | translate: { count: selectedPeopleCount() } }}
+              </ignt-tag>
+            }
+          </div>
+          @if (selectedPeopleCount() > 0) {
+            <ignt-typeahead
+              class="people-list__bulk-language"
+              [fieldLabel]="'alertConfigForm.people.languageForSelected' | translate"
+              [options]="localeSelectOptions"
+              [selectedOption]="optionFor(localeSelectOptions, bulkLocale())"
+              [editable]="false"
+              (selected)="applyLocaleToSelected($event.id)"
+              data-testid="alert-config-people-bulk-language"
+            />
+          }
+        </div>
+      }
+      <ul class="people-list__list">
+        @for (person of people(); track trackPerson($index, person)) {
+          <li
+            class="people-list__tile"
+            [class.people-list__tile--selected]="isPersonSelected(person)"
+            [attr.data-testid]="'alert-config-person-' + person.row.emailNorm"
+          >
+            <div class="people-list__tile-head">
+              @if (people().length > 1) {
+                <ignt-checkbox
+                  class="people-list__tile-check"
+                  size="small"
+                  [checked]="isPersonSelected(person)"
+                  [disabled]="disabled"
+                  [ariaLabel]="person.name"
+                  [dataTestId]="'alert-config-person-select-' + person.row.emailNorm"
+                  (change)="togglePersonSelected(person, $event)"
+                />
+              }
+              <div class="people-list__tile-text">
+                <div class="people-list__tile-title">
+                  <span class="people-list__tile-name">{{ person.name }}</span>
+                  <ignt-tag sentiment="sharp" variant="outline">
+                    {{ (person.kind === 'pm' ? 'alertConfigForm.people.tagPm' : 'alertConfigForm.people.tagPartner') | translate }}
+                  </ignt-tag>
+                </div>
+                <span class="people-list__tile-email">{{ personDescription(person) }}</span>
+              </div>
+              @if (!isEditingPerson(person) && !isPersonSelected(person)) {
+                <div class="people-list__tile-actions">
+                  <button
+                    ignt-icon-button
+                    type="button"
+                    size="small"
+                    sentiment="tertiary"
+                    [icon]="['fas', 'pen']"
+                    [disabled]="disabled || editingPerson() !== null"
+                    [attr.aria-label]="'alertConfigForm.people.edit' | translate"
+                    (click)="startEditPerson(person)"
+                    [attr.data-testid]="'alert-config-person-edit-' + person.row.emailNorm"
+                  ></button>
+                  <button
+                    ignt-icon-button
+                    type="button"
+                    size="small"
+                    sentiment="tertiary"
+                    variant="danger"
+                    [icon]="['fas', 'trash-can']"
+                    [disabled]="disabled"
+                    [attr.aria-label]="'alertConfigForm.people.remove' | translate"
+                    (click)="removePerson(person)"
+                    [attr.data-testid]="'alert-config-person-remove-' + person.row.emailNorm"
+                  ></button>
+                </div>
+              }
+            </div>
+            @if (isEditingPerson(person)) {
+              <div class="people-list__form" data-testid="alert-config-person-form">
+                @if (person.kind === 'pm') {
+                  <app-recipient-delivery-table
+                    idPrefix="pm"
+                    layout="cards"
+                    [embedded]="true"
+                    [hideLanguage]="true"
+                    [showFilter]="false"
+                    [rows]="[person.row]"
+                    [delivery]="pmRecipientDelivery()"
+                    [overrides]="slackUserIdOverrides()"
+                    [slackChannels]="slackChannels()"
+                    [defaultLocale]="form.controls.locale.value"
+                    [localeOptions]="localeOptions"
+                    [disabled]="disabled"
+                    [emailDefaultsOn]="false"
+                    (applyLocaleToAll)="applyLocaleToAll($event)"
+                    (rowPatch)="patchPm($event)"
+                    (overridePatch)="patchOverride($event)"
+                    (overrideCommit)="commitOverride($event)"
+                  />
+                } @else {
+                  <app-recipient-delivery-table
+                    idPrefix="partner"
+                    layout="cards"
+                    [embedded]="true"
+                    [hideLanguage]="true"
+                    [showFilter]="false"
+                    [rows]="[person.row]"
+                    [delivery]="recipientDelivery()"
+                    [overrides]="slackUserIdOverrides()"
+                    [slackChannels]="slackChannels()"
+                    [defaultLocale]="form.controls.locale.value"
+                    [localeOptions]="localeOptions"
+                    [disabled]="disabled"
+                    [emailDefaultsOn]="false"
+                    [isPermissionVisible]="true"
+                    (rowPatch)="patchPartner($event)"
+                    (overridePatch)="patchOverride($event)"
+                    (overrideCommit)="commitOverride($event)"
+                    (applyLocaleToAll)="applyLocaleToAll($event)"
+                  />
+                }
+                <!-- Cancel / Save and the language on one line; the language closes the row, flush with the tile edge. -->
+                <div class="people-list__form-actions">
+                  <ignt-button
+                    variant="secondary"
+                    sentiment="neutral"
+                    size="small"
+                    [label]="'common.cancel' | translate"
+                    (click)="cancelEditPerson()"
+                    data-testid="alert-config-person-cancel"
+                  />
+                  <ignt-button
+                    size="small"
+                    [label]="'common.save' | translate"
+                    [disabled]="disabled"
+                    (click)="saveEditPerson()"
+                    data-testid="alert-config-person-save"
+                  />
+                  @if (!useDefaultLanguage()) {
+                    <ignt-typeahead
+                      class="people-list__form-language"
+                      [fieldLabel]="'alertConfigForm.people.communicationLanguage' | translate"
+                      [options]="localeSelectOptions"
+                      [selectedOption]="personLocaleOption(person)"
+                      [editable]="false"
+                      [disabled]="isPersonLanguageDisabled(person)"
+                      (selected)="setPersonLocale(person, $event.id)"
+                      [attr.data-testid]="'alert-config-person-locale-' + person.row.emailNorm"
+                    />
+                  }
+                </div>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    }
+    @if (isPartnerUserErrorVisible()) {
+      <ignt-field-error [showError]="true" role="alert" data-testid="alert-config-people-partner-required">
+        {{ 'alertConfigForm.people.partnerUserRequired' | translate }}
+      </ignt-field-error>
+    }
+  </div>
+</ng-template>
+
+<!-- List layout "Add": partner users from the directory, or a feverup.com account (added as PM). -->
+<ng-template #addPeopleModal>
+  <ignt-dialog-header>{{ 'alertConfigForm.people.modalTitle' | translate }}</ignt-dialog-header>
+  <ignt-dialog-content>
+    <div class="alert-config-form__modal" data-testid="alert-config-people-modal">
+      @if (partnerDirectory().length === 0) {
+        <p class="alert-config-form__hint">{{ 'alertConfigForm.directory.noPartnerContacts' | translate }}</p>
+      } @else {
+        <ignt-input-field
+          id="alert-config-people-modal-search"
+          type="search"
+          [formControl]="modalSearchControl"
+          [label]="'alertConfigForm.partners.searchLabel' | translate"
+          [leadIcon]="searchIcon"
+        />
+        @if (availablePartnerRows().length === 0) {
+          <p class="alert-config-form__hint">{{ 'alertConfigForm.partners.nothingToAdd' | translate }}</p>
+        } @else {
+          <ul class="alert-config-form__modal-list">
+            @for (row of availablePartnerRows(); track row.emailNorm) {
+              <li class="alert-config-form__modal-item">
+                <ignt-checkbox
+                  size="small"
+                  [checked]="modalSelection().has(row.emailNorm)"
+                  [label]="personName(row)"
+                  [description]="row.emailDisplay"
+                  [dataTestId]="'alert-config-people-modal-' + row.emailNorm"
+                  (change)="toggleModalSelection(row.emailNorm, $event)"
+                />
+              </li>
+            }
+          </ul>
+        }
+      }
+      <div class="alert-config-form__or" role="separator">
+        <span>{{ 'alertConfigForm.people.or' | translate }}</span>
+      </div>
+      <div>
+        <ignt-input-field
+          id="alert-config-people-modal-fever"
+          type="email"
+          [formControl]="feverAccountControl"
+          [label]="'alertConfigForm.people.feverAccountLabel' | translate"
+          [placeholder]="'alertConfigForm.people.feverAccountPlaceholder' | translate"
+          (keyup.enter)="confirmAddPeople()"
+          data-testid="alert-config-people-modal-fever"
+        />
+        @if (feverAccountInvalid()) {
+          <p class="alert-config-form__error" data-testid="alert-config-people-modal-fever-error">
+            {{ 'alertConfigForm.people.feverAccountError' | translate }}
+          </p>
+        }
+      </div>
+    </div>
+  </ignt-dialog-content>
+  <ignt-dialog-footer [hideCancelButton]="true">
+    <ignt-button fill variant="secondary" [label]="'common.cancel' | translate" (click)="closeAddPeople()" />
+    <ignt-button
+      fill
+      [label]="'alertConfigForm.people.add' | translate"
+      [disabled]="!canConfirmAddPeople()"
+      (click)="confirmAddPeople()"
+      data-testid="alert-config-people-modal-add"
+    />
+  </ignt-dialog-footer>
+</ng-template>
 
 <!-- "Add new": pick partner contacts to notify; ticked people are added to the table with email on. -->
 <ng-template #addPartnersModal>
@@ -274,7 +595,8 @@
               <ignt-checkbox
                 size="small"
                 [checked]="modalSelection().has(row.emailNorm)"
-                [label]="row.emailDisplay"
+                [label]="personName(row)"
+                [description]="row.emailDisplay"
                 [dataTestId]="'alert-config-partner-modal-' + row.emailNorm"
                 (change)="toggleModalSelection(row.emailNorm, $event)"
               />

@@ -1,15 +1,23 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, signal, viewChild, ViewChild } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 
-import { AlertConfigFormComponent } from '@fz-original/app/modules/ir-approval/shared/components/alert-config-form/alert-config-form.component';
-import { DescriptionPromptDialogComponent } from '@fz-original/app/modules/ir-approval/shared/components/description-prompt-dialog/description-prompt-dialog.component';
+import {
+  AlertConfigFormComponent,
+  PARTNER_USER_REQUIRED_ERROR,
+} from '@fz-original/app/modules/ir-approval/shared/components/alert-config-form/alert-config-form.component';
+import { IgntAlertComponent } from '@ignite/common';
+import { IgntTagComponent } from '@ignite/legacy/components/ignt-tag/ignt-tag.component';
+import { ToastService } from '@fz-original/app/shared/services/toast/toast.service';
+import { AlertSentiment } from '@ignite/legacy/components/ignt-alert/ignt-alert.component';
+import { IgntFieldErrorComponent } from '@ignite/legacy/components/ignt-field-error/ignt-field-error.component';
 import { DriveFolderButtonComponent } from '@fz-original/app/modules/ir-approval/shared/components/drive-folder-button/drive-folder-button.component';
 import { FzUploadComponent } from '@fz-original/app/modules/ir-approval/shared/components/fz-upload/fz-upload.component';
-import { FzWizardStepperComponent } from '@fz-original/app/modules/ir-approval/shared/components/fz-wizard-stepper/fz-wizard-stepper.component';
-import { UnsavedChangesExitDialogComponent } from '@fz-original/app/modules/ir-approval/shared/components/unsaved-changes-exit-dialog/unsaved-changes-exit-dialog.component';
+import { StepActionBarComponent } from '@fz-original/app/modules/ir-approval/shared/components/step-action-bar/step-action-bar.component';
+import { ConfirmActionDialogComponent } from '@fz-original/app/modules/ir-approval/shared/components/confirm-action-dialog/confirm-action-dialog.component';
+import { ConfirmActionDialogData } from '@fz-original/app/modules/ir-approval/shared/components/confirm-action-dialog/confirm-action-dialog.model';
 import { AlertDirectories, FinalizeErrorMessage } from '@fz-original/app/modules/ir-approval/shared/models/alert-config-finalize.model';
 import {
   AlertConfigFormValue,
@@ -20,18 +28,12 @@ import {
   validationModeNeedsRecipient,
 } from '@fz-original/app/modules/ir-approval/shared/models/alert-config.model';
 import {
-  DescriptionPromptDialogData,
-  DescriptionPromptDialogResult,
-} from '@fz-original/app/modules/ir-approval/shared/models/description-prompt-dialog.model';
-import {
   FzDriveCommit,
   FzFileCommit,
   FzPreviewResolver,
   FzUploadItem,
   FzUploadResult,
 } from '@fz-original/app/modules/ir-approval/shared/models/fz-upload.model';
-import { WizardStepView } from '@fz-original/app/modules/ir-approval/shared/models/fz-wizard-stepper.model';
-import { UnsavedChangesExitChoice } from '@fz-original/app/modules/ir-approval/shared/models/unsaved-changes-exit-dialog.model';
 import { AlertConfigPrefetchService } from '@fz-original/app/modules/ir-approval/shared/services/alert-config-prefetch.service';
 import {
   APPROVAL_UPLOAD_ACCEPT,
@@ -53,15 +55,28 @@ import { FeatureFlags } from '@fz-original/app/shared/optimizely/feature-flags';
 import { OptimizelyService } from '@fz-original/app/shared/optimizely/optimizely.service';
 import { PartnerService } from '@fz-original/app/shared/services/partner/partner.service';
 import { UserService } from '@fz-original/app/shared/services/user/user.service';
-import { IgntButtonComponent, IgntDialogService } from '@ignite/common';
+import {
+  IgntBreadcrumbComponent,
+  IgntBreadcrumbItem,
+  IgntButtonComponent,
+  IgntDialogService,
+  IgntOptionTileComponent,
+  IgntProgressStepperComponent,
+  IgntPillButtonComponent,
+  IgntProgressStepperItem,
+  IgntSwitchComponent,
+} from '@ignite/common';
 import { IgntTabsItemComponent } from '@ignite/legacy/components/ignt-tabs/ignt-tabs-item/ignt-tabs-item.component';
 import { IgntTabsComponent } from '@ignite/legacy/components/ignt-tabs/ignt-tabs.component';
-import { IgntWrapperCardComponent } from '@ignite/legacy/components/ignt-wrapper-card/ignt-wrapper-card.component';
-import { TranslateModule } from '@ngx-translate/core';
+import { IgntInputFieldComponent } from '@ignite/legacy/components/ignt-input-field/ignt-input-field.component';
+import { IgntTextareaFieldComponent } from '@ignite/legacy/components/ignt-textarea-field/ignt-textarea-field.component';
+import { IgntTypeaheadModule } from '@fz-original/app/shared/layout/filters/ignt-typeahead/ignt-typeahead.module';
+import type { SelectOption } from '@fz-original/app/shared/layout/filters/select/select.interface';
+import { DesignViewerRoleService } from '@fz-original/app/shared/design-shortcuts/design-viewer-role.service';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Observable, of, Subject } from 'rxjs';
 import { distinctUntilChanged, filter, map, skip, switchMap, take } from 'rxjs/operators';
 
-import { LaunchPickerComponent } from '../../../information-requests/components/launch-picker/launch-picker.component';
 import { ApprovalDriveFileTreeComponent } from '../../components/approval-drive-file-tree/approval-drive-file-tree.component';
 import { ApprovalZiflowFolderPickerComponent } from '../../components/approval-ziflow-folder-picker/approval-ziflow-folder-picker.component';
 import { SubtypePayloadEditorComponent } from '../../components/subtype-payload-editor/subtype-payload-editor.component';
@@ -79,13 +94,33 @@ import { ZiflowFolderSelection } from '../../models/ziflow-folder.model';
 import { ApprovalAssetsService, DriveFileValidation } from '../../services/approval-assets.service';
 import { ApprovalsService } from '../../services/approvals.service';
 import { uploadedAssetRelativePaths } from '../../utils/approval-asset-relative-paths.util';
-import { APPROVAL_TYPE_OPTIONS, ApprovalTypeOption, categorySelectsSubtypeAtType, subtypesForCategory } from './approval-new.catalog';
+import { APPROVAL_CATEGORY_OPTIONS, APPROVAL_SUBTYPE_ICONS, ApprovalCategory, subtypesForCategory } from './approval-new.catalog';
 import { parseDriveUrl } from './approval-new.drive-url';
 import { buildApprovalCreatePayload, isCampaignComplete, isConfigureComplete, parseDraftPayload } from './approval-new.payload';
 
 type SubmitErrorKey = 'submitFailed';
 
-export type WizardStep = 'project' | 'type' | 'campaign' | 'subtype' | 'configure' | 'alerts' | 'review';
+/** Smallest width an option tile keeps its copy readable at, and the grid gap (foundations space-3). */
+const TILE_MIN_WIDTH_PX = 168;
+const TILE_GAP_PX = 12;
+
+interface RecentCampaign {
+  name: string;
+  startDate: string;
+  endDate: string;
+}
+
+interface ApprovalTypeGroup {
+  category: ApprovalCategory;
+  subtype: string;
+}
+
+/** Typeahead id for "not linked to a launch": the typeahead needs a non-empty id. */
+const NO_LAUNCH_OPTION_ID = '__no-launch__';
+
+// B2BOPX-11: launch, type, campaign, subtype, title and due date are merged into one «Context» step;
+// «Content» keeps only what gets reviewed (links, sheet or uploads).
+export type WizardStep = 'context' | 'content' | 'alerts' | 'review';
 
 interface ApprovalForm {
   title: FormControl<string>;
@@ -126,15 +161,24 @@ export { APPROVAL_CATEGORY_OPTIONS } from './approval-new.catalog';
     IgntButtonComponent,
     IgntTabsComponent,
     IgntTabsItemComponent,
-    IgntWrapperCardComponent,
+    IgntBreadcrumbComponent,
+    IgntProgressStepperComponent,
+    IgntInputFieldComponent,
+    IgntTextareaFieldComponent,
+    IgntTagComponent,
+    IgntAlertComponent,
+    IgntSwitchComponent,
+    IgntPillButtonComponent,
     FzUploadComponent,
     DriveFolderButtonComponent,
     AlertConfigFormComponent,
     ApprovalDriveFileTreeComponent,
     ApprovalZiflowFolderPickerComponent,
     SubtypePayloadEditorComponent,
-    FzWizardStepperComponent,
-    LaunchPickerComponent,
+    StepActionBarComponent,
+    IgntOptionTileComponent,
+    IgntTypeaheadModule,
+    IgntFieldErrorComponent,
   ],
   providers: [AlertConfigPrefetchService],
   standalone: true,
@@ -161,7 +205,7 @@ export class ApprovalNewComponent {
     ziflowFolderThumbnail: new FormControl<string | null>(null),
   });
 
-  readonly currentStep = signal<WizardStep>('type');
+  readonly currentStep = signal<WizardStep>('context');
   readonly activeAssetTab = signal<number>(0);
   readonly submitting = signal<boolean>(false);
   readonly error = signal<SubmitErrorKey | null>(null);
@@ -176,8 +220,15 @@ export class ApprovalNewComponent {
   readonly driveFolder = signal<ProjectDriveFolder | null>(null);
   readonly projectDisplayCode = signal<string>('');
   readonly projectName = signal<string>('');
+  /** The launch's assigned PM: listed by default in "People to notify" on the Notifications step. */
+  readonly launchPmEmail = signal<string>('');
   readonly supersedeDraftId = signal<string | null>(null);
   readonly alertError = signal<FinalizeErrorMessage | null>(null);
+  /** Continue is always enabled; a failed attempt turns this on and lists what is still missing until it is fixed. */
+  readonly #showStepErrors = signal(false);
+  /** Set when Continue was refused on Notifications because no partner user is in the list. */
+  readonly #partnerUserMissing = signal(false);
+  readonly stepErrors = computed<string[]>(() => (this.#showStepErrors() ? this.#missingFor(this.currentStep()) : []));
   readonly currentUserEmail: string | null = inject(UserService).getUser()?.email ?? null;
   readonly directoryProjectId = computed<string | null>(() => {
     const id = this.isStandalone() ? this.selectedProjectId() : this.launchId();
@@ -236,21 +287,7 @@ export class ApprovalNewComponent {
   readonly isSheetBasedSubtype = computed(() => isSheetBasedSubtype(this.#subtypeValue()));
 
   readonly steps = computed<WizardStep[]>(() => {
-    const out: WizardStep[] = [];
-    if (this.isStandalone()) {
-      out.push('project');
-    }
-    out.push('type');
-    if (this.isMarketing()) {
-      out.push('campaign');
-    }
-    // Events pick their subtype on the type step (Evento / Evento Fever cards),
-    // so they skip the dedicated subtype screen and go straight to configure.
-    if (!categorySelectsSubtypeAtType(this.#categoryValue())) {
-      out.push('subtype');
-    }
-    out.push('configure', 'alerts', 'review');
-    return out;
+    return ['context', 'content', 'alerts', 'review'];
   });
   readonly isFirstStep = computed(() => this.steps().indexOf(this.currentStep()) <= 0);
   readonly isLastStep = computed(() => {
@@ -258,15 +295,27 @@ export class ApprovalNewComponent {
     return steps.indexOf(this.currentStep()) === steps.length - 1;
   });
   readonly currentStepIndex = computed<number>(() => this.steps().indexOf(this.currentStep()));
-  readonly stepViews = computed<WizardStepView[]>(() => {
-    const steps = this.steps();
-    const currentIdx = steps.indexOf(this.currentStep());
-    return steps.map((step, idx) => ({
+  readonly stepperItems = computed<IgntProgressStepperItem[]>(() =>
+    this.steps().map(step => ({
       id: step,
-      label: `approvals.new.steps.${step}`,
-      state: idx < currentIdx ? 'done' : idx === currentIdx ? 'current' : 'upcoming',
-    }));
+      label: this.#translate.instant(`approvals.new.steps.${step}`),
+      description: this.#translate.instant(`approvals.new.stepDescriptions.${step}`),
+    })),
+  );
+
+  /** Project Management › launch (opens the home filtered by it) › New approval, like the launch items list. */
+  readonly breadcrumbItems = computed<IgntBreadcrumbItem[]>(() => {
+    const launchId = this.directoryProjectId();
+    const launchName = this.projectName();
+    return [
+      { label: this.#translate.instant('projectManagement.records.breadcrumbRoot'), routerLink: ['/project-management/projects'], type: 'router' },
+      ...(launchId && launchName
+        ? [{ label: launchName, routerLink: ['/project-management/projects'], queryParams: { launch: launchId }, type: 'router' } as IgntBreadcrumbItem]
+        : []),
+      { label: this.#translate.instant('approvals.new.breadcrumb'), type: 'label' },
+    ];
   });
+
 
   readonly #campaignValid = computed(() =>
     isCampaignComplete(
@@ -276,6 +325,15 @@ export class ApprovalNewComponent {
       this.#specificCampaignStartDate(),
       this.#specificCampaignEndDate(),
     ),
+  );
+  readonly #contextValid = computed(
+    () =>
+      (!this.isStandalone() || this.selectedProjectId() !== null) &&
+      !!this.#categoryValue() &&
+      !!this.#subtypeValue() &&
+      this.#campaignValid() &&
+      this.#titleValue().trim().length > 0 &&
+      this.#dueDateValue().trim().length > 0,
   );
   readonly #configureValid = computed(
     () =>
@@ -315,10 +373,64 @@ export class ApprovalNewComponent {
     return { enabled: true, frequency: cfg.frequency ?? '', time };
   }
 
-  readonly typeOptions: ReadonlyArray<ApprovalTypeOption> = APPROVAL_TYPE_OPTIONS;
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: the «View as» toggle stands in for the user's real permissions.
+  readonly #viewerRole = inject(DesignViewerRoleService).role;
+  /** Every approval type in one list, grouped by category. Marketing staff only send marketing approvals. */
+  readonly typeOptions = computed<ApprovalTypeGroup[]>(() =>
+    APPROVAL_CATEGORY_OPTIONS.filter(option => this.#viewerRole() !== 'marketing-staff' || option.value === 'marketing').flatMap(option =>
+      option.subtypes.map(subtype => ({ category: option.value, subtype })),
+    ),
+  );
+  /** The approval belongs to a named marketing campaign (name + dates); off means "not linked". */
+  /** Width the type grid has, read from the page; 0 until it renders. */
+  readonly #tileGridWidth = signal(0);
+  private readonly tileGrid = viewChild<ElementRef<HTMLElement>>('tileGrid');
+  /**
+   * As many tiles per row as fit (all of them in one row on a wide screen), but never an uneven last row:
+   * the rows needed at that width share the tiles out evenly (6 → 6, 3+3 or 2+2+2; 5 → 5 or 3+2).
+   */
+  readonly tileColumns = computed(() => {
+    const count = this.typeOptions().length;
+    const width = this.#tileGridWidth();
+    if (!count || !width) {
+      return Math.min(count, 3) || 1;
+    }
+    const fitting = Math.max(1, Math.floor((width + TILE_GAP_PX) / (TILE_MIN_WIDTH_PX + TILE_GAP_PX)));
+    const rows = Math.ceil(count / Math.min(fitting, count));
+    return Math.ceil(count / rows);
+  });
+
+  readonly campaignLinked = computed(() => this.#marketingRequestLink() === 'specific');
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: made-up recent campaigns; the real list would come from the partner's last approvals.
+  readonly recentCampaigns: ReadonlyArray<RecentCampaign> = [
+    { name: 'Summer Launch 2026', startDate: '2026-06-01', endDate: '2026-08-31' },
+    { name: 'Black Friday 2026', startDate: '2026-11-20', endDate: '2026-11-30' },
+    { name: 'Christmas Gift Guide', startDate: '2026-12-01', endDate: '2026-12-24' },
+    { name: "Valentine's Day 2027", startDate: '2027-02-01', endDate: '2027-02-14' },
+  ];
+  readonly typeIcons: Readonly<Record<string, string>> = APPROVAL_SUBTYPE_ICONS;
+  /** Read-only launch field when the approval is created from inside a launch. */
+  readonly fixedLaunchControl = new FormControl<string>('', { nonNullable: true });
+  readonly launchOptions = computed<SelectOption[]>(() => [
+    { id: NO_LAUNCH_OPTION_ID, title: this.#translate.instant('approvals.new.context.noLaunch') },
+    ...this.availableProjects().map(project => ({ id: project.id, title: project.name, description: project.city ?? '' })),
+  ]);
+  readonly selectedLaunchOption = computed<SelectOption | undefined>(() => {
+    const id = this.selectedProjectId();
+    return id === null ? undefined : this.launchOptions().find(option => option.id === (id || NO_LAUNCH_OPTION_ID));
+  });
   readonly marketingLinkOptions: ReadonlyArray<string> = ['general', 'specific', 'none'];
 
   readonly #destroyRef = inject(DestroyRef);
+  readonly #tileGridObserver = effect(onCleanup => {
+    const grid = this.tileGrid()?.nativeElement;
+    if (!grid) {
+      return;
+    }
+    const observer = new ResizeObserver(([entry]) => this.#tileGridWidth.set(entry.contentRect.width));
+    observer.observe(grid);
+    onCleanup(() => observer.disconnect());
+  });
   readonly #partnerService = inject(PartnerService);
   readonly #service = inject(ApprovalsService);
   readonly #driveFolderService = inject(ProjectDriveFolderService);
@@ -328,6 +440,7 @@ export class ApprovalNewComponent {
   readonly ziflowEnabled = this.#optimizelyService.isFeatureEnabled(FeatureFlags.ZIFLOW_APPROVAL_FOLDERS) ?? false;
   protected readonly hasAssetTabs = computed(() => this.isMarketingAsset() && this.ziflowEnabled);
   readonly #dialogService = inject(IgntDialogService);
+  readonly #translate = inject(TranslateService);
   readonly #activatedRoute = inject(ActivatedRoute);
   readonly #router = inject(Router);
   readonly #alertConfigPrefetch = inject(AlertConfigPrefetchService);
@@ -408,39 +521,6 @@ export class ApprovalNewComponent {
     this.#alertConfigPrefetch.prefetch(partnerId, this.directoryProjectId(), organizationId);
   }
 
-  selectType(option: ApprovalTypeOption): void {
-    // Set the category first so its valueChanges subscription clears any stale
-    // subtype, then apply this card's subtype (null for categories that keep a
-    // dedicated subtype step, e.g. marketing).
-    this.form.controls.category.setValue(option.category);
-    this.form.controls.subtype.setValue(option.subtype ?? '');
-    // B21: selecting a card advances straight to the next step.
-    this.next();
-  }
-
-  isTypeSelected(option: ApprovalTypeOption): boolean {
-    if (option.subtype) {
-      return this.#categoryValue() === option.category && this.#subtypeValue() === option.subtype;
-    }
-    return this.#categoryValue() === option.category;
-  }
-
-  typeOptionLabelKey(option: ApprovalTypeOption): string {
-    return option.subtype
-      ? `approvals.new.metadata.subtype.options.${option.subtype}`
-      : `approvals.new.type.options.${option.category}.label`;
-  }
-
-  typeOptionDescKey(option: ApprovalTypeOption): string {
-    return option.subtype ? `approvals.new.subtype.help.${option.subtype}` : `approvals.new.type.options.${option.category}.description`;
-  }
-
-  selectSubtype(subtype: string): void {
-    this.form.controls.subtype.setValue(subtype);
-    // B21: picking a subtype card advances straight to configure.
-    this.next();
-  }
-
   onZiflowFolderChange(selection: ZiflowFolderSelection): void {
     this.form.controls.ziflowFolder.setValue(selection.folder);
     this.form.controls.ziflowFolderThumbnail.setValue(selection.thumbnailUrl);
@@ -488,11 +568,6 @@ export class ApprovalNewComponent {
 
   selectMarketingLink(link: string): void {
     this.form.controls.marketingRequestLink.setValue(link);
-    // B21: advance on card click. The "specific" card needs a campaign name
-    // typed in-place, so it stays on the step until the user continues.
-    if (link !== 'specific') {
-      this.next();
-    }
   }
 
   next(): void {
@@ -503,16 +578,23 @@ export class ApprovalNewComponent {
     }
     const step = this.currentStep();
     if (!this.isStepValid(step)) {
+      this.form.markAllAsTouched();
+      this.#showStepErrors.set(true);
+      this.#revealFieldErrors();
       return;
     }
     if (step === 'alerts' && !this.#gateAlerts()) {
+      this.#showStepErrors.set(this.#partnerUserMissing());
       return;
     }
+    this.#showStepErrors.set(false);
     this.currentStep.set(steps[index + 1]);
   }
 
   previous(): void {
     this.alertError.set(null);
+    this.#partnerUserMissing.set(false);
+    this.#showStepErrors.set(false);
     const steps = this.steps();
     const index = steps.indexOf(this.currentStep());
     if (index > 0) {
@@ -534,29 +616,73 @@ export class ApprovalNewComponent {
     for (let i = currentIndex; i < index; i++) {
       if (!this.isStepValid(steps[i]) || (steps[i] === 'alerts' && !this.#gateAlerts())) {
         this.currentStep.set(steps[i]);
+        this.#showStepErrors.set(true);
+        setTimeout(() => this.#revealFieldErrors());
         return;
       }
     }
     this.currentStep.set(steps[index]);
   }
 
+  /** Whether Continue was refused for this reason; each field shows its own message. */
+  hasStepError(key: string): boolean {
+    return this.stepErrors().includes(`approvals.new.stepErrors.${key}`);
+  }
+
+  /** Messages for `ignt-input-field`'s `customFormErrors`: the field shows them under itself. */
+  requiredError(key: string): { type: string; message: string }[] {
+    return [{ type: 'required', message: this.#translate.instant(`approvals.new.stepErrors.${key}`) }];
+  }
+
+  /**
+   * `ignt-input-field` only shows an error after its control reports INVALID, so re-run the checks
+   * of the empty fields (and flag the campaign fields, which have no validators of their own).
+   */
+  #revealFieldErrors(): void {
+    const controls = this.form.controls;
+    [controls.title, controls.dueDate].forEach(control => {
+      control.markAsTouched();
+      control.updateValueAndValidity();
+    });
+    if (this.isMarketing() && this.campaignLinked() && !this.#campaignValid()) {
+      [controls.specificCampaignName, controls.specificCampaignStartDate, controls.specificCampaignEndDate].forEach(control => {
+        if (!String(control.value ?? '').trim()) {
+          control.markAsTouched();
+          control.setErrors({ required: true });
+        }
+      });
+    }
+  }
+
   isStepValid(step: WizardStep): boolean {
     switch (step) {
-      case 'project':
-        return this.selectedProjectId() !== null;
-      case 'type':
-        return !!this.#categoryValue();
-      case 'campaign':
-        return this.#campaignValid();
-      case 'subtype':
-        return !!this.#subtypeValue();
-      case 'configure':
+      case 'context':
+        return this.#contextValid();
+      case 'content':
         return this.#configureValid();
       case 'alerts':
         return this.#validationRuleHasSomebodyToWaitFor();
       default:
         return true;
     }
+  }
+
+  /** Translation keys of what the step still needs, in the order the fields appear. */
+  #missingFor(step: WizardStep): string[] {
+    const missing: string[] = [];
+    if (step === 'context') {
+      if (!this.#titleValue().trim()) missing.push('title');
+      if (this.isStandalone() && this.selectedProjectId() === null) missing.push('launch');
+      if (!this.#dueDateValue().trim()) missing.push('dueDate');
+      if (!this.#categoryValue() || !this.#subtypeValue()) missing.push('type');
+      if (!this.#campaignValid()) missing.push('campaign');
+    } else if (step === 'content') {
+      if (!this.#configureValid()) missing.push('content');
+    } else if (step === 'alerts') {
+      if (this.#partnerUserMissing()) missing.push('partnerUser');
+      if (!this.#validationRuleHasSomebodyToWaitFor()) missing.push('validation');
+    }
+    return missing.map(key => `approvals.new.stepErrors.${key}`);
   }
 
   #validationRuleHasSomebodyToWaitFor(): boolean {
@@ -586,10 +712,6 @@ export class ApprovalNewComponent {
     (event.target as HTMLInputElement).showPicker?.();
   }
 
-  dueDateHint(): string {
-    return this.currentStep() === 'configure' && this.form.controls.dueDate.invalid ? 'approvals.new.actions.dueDateMissingHint' : '';
-  }
-
   onProjectPicked(projectId: string): void {
     // Assets are created against the selected launch (or the partner for "no launch"), so a genuine change of
     // selection invalidates everything already collected. `null` means nothing was picked yet, so nothing can
@@ -608,14 +730,61 @@ export class ApprovalNewComponent {
       const picked = this.availableProjects().find(project => project.id === projectId);
       this.projectDisplayCode.set(picked?.displayCode ?? '');
       this.projectName.set(picked?.name ?? '');
+      this.launchPmEmail.set(picked?.pmEmail ?? '');
     } else {
       this.driveFolder.set(null);
       this.projectDisplayCode.set('');
       this.projectName.set('');
+      this.launchPmEmail.set('');
     }
     // Standalone flow: the project is chosen on the first step, so this is where the directory prefetch starts.
     this.#prefetchAlertDirectory();
-    this.next();
+  }
+
+  /** Picks the approval type: the category follows from the subtype, so both are set from one choice. */
+  selectApprovalType(category: string, subtype: string): void {
+    this.form.controls.category.setValue(category);
+    this.form.controls.subtype.setValue(subtype);
+    // Marketing approvals start as "not linked to a campaign"; the toggle links one.
+    if (category === 'marketing' && !this.form.controls.marketingRequestLink.value) {
+      this.form.controls.marketingRequestLink.setValue('none');
+    }
+  }
+
+  onCampaignToggle(linked: boolean): void {
+    this.form.controls.marketingRequestLink.setValue(linked ? 'specific' : 'none');
+    if (!linked) {
+      this.form.patchValue({ specificCampaignName: '', specificCampaignStartDate: '', specificCampaignEndDate: '' });
+    }
+  }
+
+  applyRecentCampaign(campaign: RecentCampaign): void {
+    this.form.patchValue({
+      specificCampaignName: campaign.name,
+      specificCampaignStartDate: campaign.startDate,
+      specificCampaignEndDate: campaign.endDate,
+    });
+  }
+
+  isRecentCampaignApplied(campaign: RecentCampaign): boolean {
+    return this.#specificCampaignName() === campaign.name;
+  }
+
+  /** Clicking anywhere on a date field opens the browser's date picker, not only its calendar icon. */
+  openDatePickerIn(event: Event): void {
+    const input = (event.currentTarget as HTMLElement).querySelector<HTMLInputElement>('input[type="date"]');
+    try {
+      input?.showPicker?.();
+    } catch {
+      // showPicker throws when the page has no user activation; the field stays usable by typing.
+    }
+  }
+
+  onLaunchOptionSelected(option: SelectOption | null | undefined): void {
+    if (!option) {
+      return;
+    }
+    this.onProjectPicked(option.id === NO_LAUNCH_OPTION_ID ? '' : option.id);
   }
 
   /** Parses pasted Drive URLs for the shared upload component. Bound in the template. */
@@ -627,6 +796,7 @@ export class ApprovalNewComponent {
   readonly driveFolderMimeType = 'application/vnd.google-apps.folder';
 
   #createdApprovalTarget: unknown[] | null = null;
+  readonly #toastService = inject(ToastService);
 
   /**
    * Uploads a local file via the approval assets service; adapts the response for
@@ -717,20 +887,8 @@ export class ApprovalNewComponent {
   }
 
   submit(): void {
-    // On send, prompt for an optional description (may be left blank), then create.
-    this.#dialogService
-      .openModal<DescriptionPromptDialogResult, DescriptionPromptDialogData>(DescriptionPromptDialogComponent, {
-        size: 'sm',
-        data: { value: this.form.controls.description.value },
-      })
-      .closed$.pipe(take(1), takeUntilDestroyed(this.#destroyRef))
-      .subscribe(description => {
-        if (description === undefined) {
-          return;
-        }
-        this.form.controls.description.setValue(description);
-        this.#dispatchCreate(false);
-      });
+    // Additional comments are typed on the summary step, so sending creates the approval straight away.
+    this.#dispatchCreate(false);
   }
 
   saveDraft(): void {
@@ -744,22 +902,29 @@ export class ApprovalNewComponent {
     return this.form.dirty || (this.#assetIds()?.length ?? 0) > 0 || (this.#driveFiles()?.length ?? 0) > 0 || this.hasZiflowFolder();
   }
 
+  /**
+   * Leaving the creation (Cancel, the breadcrumb or any other link) always asks first, even before anything is
+   * filled in, with the usual cancel confirmation: "Keep editing" on the left, "Cancel creation" (danger) on the right.
+   */
   canDeactivate(): boolean | Observable<boolean> {
-    if (!this.hasUnsavedWork()) {
+    if (this.#exitConfirmed || this.created() || this.submitting()) {
       return true;
     }
-    return this.#dialogService.openModal<UnsavedChangesExitChoice>(UnsavedChangesExitDialogComponent, { size: 'sm' }).closed$.pipe(
-      take(1),
-      switchMap(choice => {
-        if (choice === 'discard') {
-          return of(true);
-        }
-        if (choice === 'save') {
-          return this.#saveDraftAndExit$();
-        }
-        return of(false);
-      }),
-    );
+    return this.#dialogService
+      .openModal<boolean, ConfirmActionDialogData>(ConfirmActionDialogComponent, {
+        size: 'sm',
+        data: {
+          kind: 'cancel',
+          actionLabel: this.#translate.instant('approvals.new.cancelConfirm.action'),
+          dismissLabel: this.#translate.instant('approvals.new.cancelConfirm.keepEditing'),
+          description: this.#translate.instant('approvals.new.cancelConfirm.description'),
+          question: this.#translate.instant('approvals.new.cancelConfirm.question'),
+        },
+      })
+      .closed$.pipe(
+        take(1),
+        map(confirmed => confirmed === true),
+      );
   }
 
   #saveDraftAndExit$(): Observable<boolean> {
@@ -838,7 +1003,17 @@ export class ApprovalNewComponent {
           this.#createdApprovalTarget = target;
           return;
         }
+        if (saveAsDraft) {
+          this.#router.navigate(target);
+          return;
+        }
+        // Submitted: open the new approval, with a confirmation toast.
         this.#router.navigate(target);
+        this.#toastService.add({
+          autoHide: true,
+          message: this.#translate.instant('approvals.new.createdToast'),
+          sentiment: AlertSentiment.positive,
+        });
       },
       error: () => {
         this.submitting.set(false);
@@ -854,7 +1029,7 @@ export class ApprovalNewComponent {
       this.#exitDecision = null;
     }
     if (!saveAsDraft) {
-      this.currentStep.set('configure');
+      this.currentStep.set('content');
     }
   }
 
@@ -924,6 +1099,8 @@ export class ApprovalNewComponent {
           if (response.data) {
             this.projectDisplayCode.set(response.data.displayCode ?? '');
             this.projectName.set(response.data.name ?? '');
+            this.launchPmEmail.set(response.data.pmEmail ?? '');
+            this.fixedLaunchControl.setValue(response.data.name ?? '');
           }
         },
       });
@@ -958,6 +1135,12 @@ export class ApprovalNewComponent {
       return { ok: true, value };
     }
     const result = form.finalize();
+    this.#partnerUserMissing.set(result.ok === false && result.error === PARTNER_USER_REQUIRED_ERROR);
+    if (result.ok === false && result.error === PARTNER_USER_REQUIRED_ERROR) {
+      // The message is shown inline under the people list.
+      form.showValidationErrors();
+      return { ok: false, error: null };
+    }
     if (result.ok === false) {
       return { ok: false, error: describeFinalizeError(result.error) };
     }
@@ -984,6 +1167,12 @@ export class ApprovalNewComponent {
           this.projectsLoading.set(false);
           if (response.data) {
             this.availableProjects.set(response.data);
+            // Coming from the home filtered by a launch (?launch=<id>), that launch is preselected.
+            const launchParam = this.#activatedRoute.snapshot.queryParamMap.get('launch');
+            if (this.selectedProjectId() === null) {
+              // Otherwise it starts as "Not linked to a launch", which the user can change.
+              this.onProjectPicked(launchParam && response.data.some(project => project.id === launchParam) ? launchParam : '');
+            }
           }
         },
         error: () => {

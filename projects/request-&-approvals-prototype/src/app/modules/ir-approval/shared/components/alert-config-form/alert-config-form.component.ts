@@ -1,5 +1,6 @@
 import { IgntTypeaheadModule } from '@fz-original/app/shared/layout/filters/ignt-typeahead/ignt-typeahead.module';
 import type { SelectOption } from '@fz-original/app/shared/layout/filters/select/select.interface';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -28,6 +29,8 @@ import { IgntSwitchComponent, IgntButtonComponent, IgntDialogModule, IgntDialogS
 import { IgntCheckboxComponent } from '@ignite/legacy/components/ignt-checkbox/ignt-checkbox.component';
 import { IgntIconButtonComponent } from '@ignite/legacy/components/ignt-icon-button/ignt-icon-button.component';
 import { IgntInputFieldComponent } from '@ignite/legacy/components/ignt-input-field/ignt-input-field.component';
+import { IgntTagComponent } from '@ignite/legacy/components/ignt-tag/ignt-tag.component';
+import { IgntFieldErrorComponent } from '@ignite/legacy/components/ignt-field-error/ignt-field-error.component';
 import { IgntToggleComponent } from '@ignite/legacy/components/ignt-toggle/ignt-toggle.component';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { TranslateService, TranslateModule } from '@ngx-translate/core';
@@ -57,6 +60,7 @@ import { finalizeAlertConfigForPersist } from '../../utils/alert-config-finalize
 import { buildTimezoneOptions, customDaysRequiredWhenCustom, timezoneAndHourRequired } from '../../utils/alert-config-form-validators.util';
 import { withRecipientPermissions } from '../../utils/alert-config-payload.util';
 import { FeverContactPickerComponent } from './fever-contact-picker/fever-contact-picker.component';
+import { SectionHeaderComponent } from '../section-header/section-header.component';
 import { RecipientDeliveryTableComponent } from './recipient-delivery-table/recipient-delivery-table.component';
 
 interface AlertConfigScalarsForm {
@@ -78,10 +82,27 @@ const FREQUENCY_OPTIONS: ReminderFrequency[] = ['every_day', 'every_2_days', 'ev
 const VALIDATION_MODE_OPTIONS: ApprovalValidationMode[] = ['only_one', 'everyone'];
 const LOCALE_OPTIONS: AlertLocale[] = ['en', 'es', 'fr', 'it', 'de'];
 const HOUR_OPTIONS: number[] = Array.from({ length: 24 }, (_, i) => i);
+/** List layout: finalize() error when nobody notified is a partner user. */
+export const PARTNER_USER_REQUIRED_ERROR = 'partner_user_required';
+const FEVER_ACCOUNT_REGEX = /^[^\s@]+@feverup\.com$/i;
+
+/** One person in the unified "People to notify" list (list layout). */
+export interface NotifyPerson {
+  kind: 'pm' | 'partner';
+  row: AlertDirectoryRow;
+  name: string;
+}
+
+interface RecipientsSnapshot {
+  partner: Record<string, RecipientDelivery>;
+  pm: Record<string, RecipientDelivery>;
+  overrides: Record<string, string>;
+}
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NgTemplateOutlet,
     ReactiveFormsModule,
     TranslateModule,
     NgSelectModule,
@@ -94,8 +115,11 @@ const HOUR_OPTIONS: number[] = Array.from({ length: 24 }, (_, i) => i);
     IgntInputFieldComponent,
     IgntTooltipDirective,
     IgntIconButtonComponent,
+    IgntTagComponent,
+    IgntFieldErrorComponent,
     RecipientDeliveryTableComponent,
     FeverContactPickerComponent,
+    SectionHeaderComponent,
   ],
   providers: [{ provide: NG_VALUE_ACCESSOR, multi: true, useExisting: forwardRef(() => AlertConfigFormComponent) }],
   selector: 'app-alert-config-form',
@@ -110,6 +134,13 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
   @Input() showValidationMode = false;
   /** Notifications page: the page owns the enable switch, and the three boxes sit side by side with the reminder fields stacked. */
   @Input() pageLayout = false;
+  /**
+   * 'legacy': separate Partner contacts and PM contacts sections (edit alerts, information requests).
+   * 'list': one "People to notify" list of tiles, edited one at a time (New approval wizard).
+   */
+  @Input() recipientsLayout: 'legacy' | 'list' = 'legacy';
+  /** List layout: the launch's assigned PM, listed by default. */
+  @Input() defaultPmEmail: string | null = null;
 
   readonly form: FormGroup<AlertConfigScalarsForm>;
   readonly frequencyOptions = FREQUENCY_OPTIONS;
@@ -197,7 +228,11 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
   readonly availablePartnerRows = computed(() => {
     const added = this.addedPartnerEmails();
     const term = this.#modalSearch().trim().toLowerCase();
-    return this.partnerDirectory().filter(row => !added.has(row.emailNorm) && (!term || row.emailDisplay.toLowerCase().includes(term)));
+    return this.partnerDirectory().filter(
+      row =>
+        !added.has(row.emailNorm) &&
+        (!term || row.emailDisplay.toLowerCase().includes(term) || this.personName(row).toLowerCase().includes(term)),
+    );
   });
 
   openAddPartners(): void {
@@ -272,6 +307,307 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
   readonly slackUserIdOverrides = signal<Record<string, string>>({});
   // Drives both the directory search (add new) and the filter over already-added PMs (one shared bar).
   readonly pmFilter = signal('');
+
+  // --- List layout: one "People to notify" list (PMs + partner users), one tile in edit mode at a time. ---
+  readonly addedPmEmails = signal<ReadonlySet<string>>(new Set<string>());
+  readonly editingPerson = signal<string | null>(null);
+  #editSnapshot: RecipientsSnapshot | null = null;
+  #listPmSeeded = false;
+
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: selection only drives the bulk language picker; it is not saved.
+  readonly selectedPeople = signal<ReadonlySet<string>>(new Set<string>());
+  readonly bulkLocale = signal<AlertLocale | null>(null);
+  readonly selectedPeopleCount = computed(() => {
+    const selected = this.selectedPeople();
+    return this.people().filter(person => selected.has(this.#personKey(person))).length;
+  });
+  readonly allPeopleSelected = computed(() => this.people().length > 0 && this.selectedPeopleCount() === this.people().length);
+
+  isPersonSelected(person: NotifyPerson): boolean {
+    return this.selectedPeople().has(this.#personKey(person));
+  }
+
+  togglePersonSelected(person: NotifyPerson, checked: boolean): void {
+    const next = new Set(this.selectedPeople());
+    if (checked) {
+      next.add(this.#personKey(person));
+    } else {
+      next.delete(this.#personKey(person));
+    }
+    this.selectedPeople.set(next);
+  }
+
+  toggleSelectAllPeople(checked: boolean): void {
+    this.selectedPeople.set(checked ? new Set(this.people().map(person => this.#personKey(person))) : new Set<string>());
+  }
+
+  /** Bulk language: patches only the selected people, through the same row patches the edit form uses. */
+  applyLocaleToSelected(locale: AlertLocale): void {
+    this.bulkLocale.set(locale);
+    const selected = this.selectedPeople();
+    let partner = this.recipientDelivery();
+    let pm = this.pmRecipientDelivery();
+    for (const person of this.people()) {
+      if (!selected.has(this.#personKey(person))) {
+        continue;
+      }
+      const event: RowPatch = { emailNorm: person.row.emailNorm, patch: { locale } };
+      if (person.kind === 'pm') {
+        pm = this.#applyPatch(pm, event);
+      } else {
+        partner = this.#applyPatch(partner, event);
+      }
+    }
+    this.recipientDelivery.set(partner);
+    this.pmRecipientDelivery.set(pm);
+    // The change is done: clear the selection so the tiles show their new language in the description.
+    this.selectedPeople.set(new Set<string>());
+    this.bulkLocale.set(null);
+    this.#emit();
+  }
+
+  /** Display name of a directory contact (derived from the email while the directory has no names). */
+  personName(row: AlertDirectoryRow): string {
+    return this.#nameFromEmail(row.emailDisplay);
+  }
+
+  #personEntry(person: NotifyPerson): RecipientDelivery | undefined {
+    return (person.kind === 'pm' ? this.pmRecipientDelivery() : this.recipientDelivery())[person.row.emailNorm];
+  }
+
+  personLocaleOption(person: NotifyPerson): SelectOption | undefined {
+    const locale = this.#personEntry(person)?.locale ?? this.form.controls.locale.value;
+    return this.localeSelectOptions.find(option => option.id === locale);
+  }
+
+  /** Same rule as the card: no language to pick while the person gets neither email nor Slack. */
+  isPersonLanguageDisabled(person: NotifyPerson): boolean {
+    const entry = this.#personEntry(person);
+    return this.disabled || (!entry?.email && !entry?.slack);
+  }
+
+  setPersonLocale(person: NotifyPerson, locale: string): void {
+    const event: RowPatch = { emailNorm: person.row.emailNorm, patch: { locale: locale as AlertLocale } };
+    if (person.kind === 'pm') {
+      this.patchPm(event);
+    } else {
+      this.patchPartner(event);
+    }
+  }
+
+  /** Tile description: email (when the name is not the email), channels and message language. */
+  personDescription(person: NotifyPerson): string {
+    const entry = (person.kind === 'pm' ? this.pmRecipientDelivery() : this.recipientDelivery())[person.row.emailNorm];
+    const channels = [
+      entry?.email ? this.#translate.instant('alertConfigForm.people.channelNameEmail') : null,
+      entry?.slack ? this.#translate.instant('alertConfigForm.people.channelNameSlack') : null,
+    ].filter((name): name is string => !!name);
+    const channelText = channels.length
+      ? this.#translate.instant('alertConfigForm.people.viaChannels', { channels: channels.join(' & ') })
+      : this.#translate.instant('alertConfigForm.people.noChannels');
+    const locale = entry?.locale ?? this.form.controls.locale.value;
+    const language = locale ? (new Intl.DisplayNames(['en'], { type: 'language' }).of(locale) ?? locale.toUpperCase()) : null;
+    return [person.name !== person.row.emailDisplay ? person.row.emailDisplay : null, channelText, language]
+      .filter((part): part is string => !!part)
+      .join(' · ');
+  }
+
+  /** List layout rule: at least one partner user must be notified (PMs / Fever accounts don't count). */
+  readonly hasPartnerUser = computed(() => this.people().some(person => person.kind === 'partner'));
+  readonly #showValidationErrors = signal(false);
+  /** The "add a partner user" error shows after showValidationErrors() and hides once one is added. */
+  readonly isPartnerUserErrorVisible = computed(() => this.#showValidationErrors() && !this.hasPartnerUser());
+
+  /** Reveals the inline validation errors of the list layout (call it when Continue is refused). */
+  showValidationErrors(): void {
+    this.#showValidationErrors.set(true);
+  }
+
+  readonly people = computed<NotifyPerson[]>(() => {
+    const addedPm = this.addedPmEmails();
+    const pms = this.pmDirectory()
+      .filter(row => addedPm.has(row.emailNorm))
+      .map(row => ({ kind: 'pm' as const, row, name: this.#nameFromEmail(row.emailDisplay) }));
+    const partners = this.addedPartnerRows().map(row => ({
+      kind: 'partner' as const,
+      row,
+      name: this.#nameFromEmail(row.emailDisplay),
+    }));
+    return [...pms, ...partners];
+  });
+
+  /** Add modal: optional feverup.com account typed under the partner list. */
+  readonly feverAccountControl = new FormControl<string>('', { nonNullable: true });
+  readonly #feverAccount = toSignal(this.feverAccountControl.valueChanges, { initialValue: '' });
+  readonly feverAccountValid = computed(() => FEVER_ACCOUNT_REGEX.test(this.#feverAccount().trim()));
+  readonly feverAccountInvalid = computed(() => this.#feverAccount().trim().length > 0 && !this.feverAccountValid());
+  readonly canConfirmAddPeople = computed(
+    () => !this.feverAccountInvalid() && (this.modalSelection().size > 0 || this.feverAccountValid()),
+  );
+  private readonly addPeopleTemplate = viewChild<TemplateRef<unknown>>('addPeopleModal');
+  #addPeopleRef: IgntDialogRef<unknown> | null = null;
+
+  openAddPeople(): void {
+    const template = this.addPeopleTemplate();
+    if (!template) {
+      return;
+    }
+    this.modalSelection.set(new Set<string>());
+    this.modalSearchControl.setValue('');
+    this.feverAccountControl.setValue('');
+    this.#addPeopleRef = this.#dialogService.openModal(template, { size: 'sm' });
+  }
+
+  closeAddPeople(): void {
+    this.#addPeopleRef?.close();
+    this.#addPeopleRef = null;
+  }
+
+  /** Adds the ticked partner users and, when valid, the typed feverup.com account as a PM. */
+  confirmAddPeople(): void {
+    if (!this.canConfirmAddPeople()) {
+      return;
+    }
+    const picked = [...this.modalSelection()];
+    if (picked.length > 0) {
+      this.addedPartnerEmails.set(new Set([...this.addedPartnerEmails(), ...picked]));
+      let delivery = this.recipientDelivery();
+      for (const emailNorm of picked) {
+        delivery = this.#applyPatch(delivery, { emailNorm, patch: { email: true } });
+      }
+      this.recipientDelivery.set(delivery);
+    }
+    if (this.feverAccountValid()) {
+      this.#addPmToList(this.feverAccountControl.value.trim());
+    }
+    this.#emit();
+    this.closeAddPeople();
+  }
+
+  startEditPerson(person: NotifyPerson): void {
+    if (this.editingPerson() !== null) {
+      return;
+    }
+    this.#editSnapshot = {
+      partner: this.recipientDelivery(),
+      pm: this.pmRecipientDelivery(),
+      overrides: this.slackUserIdOverrides(),
+    };
+    this.editingPerson.set(this.#personKey(person));
+  }
+
+  isEditingPerson(person: NotifyPerson): boolean {
+    return this.editingPerson() === this.#personKey(person);
+  }
+
+  /** Settings are patched live while editing; Save keeps them. */
+  saveEditPerson(): void {
+    this.#editSnapshot = null;
+    this.editingPerson.set(null);
+  }
+
+  /** Cancel puts back what the person had before Edit. */
+  cancelEditPerson(): void {
+    const snapshot = this.#editSnapshot;
+    if (snapshot) {
+      this.recipientDelivery.set(snapshot.partner);
+      this.pmRecipientDelivery.set(snapshot.pm);
+      this.slackUserIdOverrides.set(snapshot.overrides);
+      this.#emit();
+    }
+    this.#editSnapshot = null;
+    this.editingPerson.set(null);
+  }
+
+  removePerson(person: NotifyPerson): void {
+    const emailNorm = person.row.emailNorm;
+    if (person.kind === 'pm') {
+      const next = new Set(this.addedPmEmails());
+      next.delete(emailNorm);
+      this.addedPmEmails.set(next);
+      this.pmRecipientDelivery.set(
+        this.#applyPatch(this.pmRecipientDelivery(), { emailNorm, patch: { email: false, slack: false, slackDelivery: undefined, slackChannelId: undefined } }),
+      );
+    } else {
+      const next = new Set(this.addedPartnerEmails());
+      next.delete(emailNorm);
+      this.addedPartnerEmails.set(next);
+      this.recipientDelivery.set(
+        this.#applyPatch(this.recipientDelivery(), {
+          emailNorm,
+          patch: { email: false, slack: false, permission: false, slackDelivery: undefined, slackChannelId: undefined },
+        }),
+      );
+    }
+    if (this.selectedPeople().has(this.#personKey(person))) {
+      const selected = new Set(this.selectedPeople());
+      selected.delete(this.#personKey(person));
+      this.selectedPeople.set(selected);
+    }
+    if (this.editingPerson() === this.#personKey(person)) {
+      this.#editSnapshot = null;
+      this.editingPerson.set(null);
+    }
+    this.#emit();
+  }
+
+  trackPerson(_index: number, person: NotifyPerson): string {
+    return person.kind + ':' + person.row.emailNorm;
+  }
+
+  #personKey(person: NotifyPerson): string {
+    return person.kind + ':' + person.row.emailNorm;
+  }
+
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: directory rows carry no name, so "maria.lopez@…" reads "Maria Lopez".
+  // Emails without a first.last shape fall back to the email itself.
+  #nameFromEmail(email: string): string {
+    const local = email.split('@')[0] ?? '';
+    const parts = local.split(/[._-]+/).filter(Boolean);
+    if (parts.length < 2) {
+      return email;
+    }
+    return parts.map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()).join(' ');
+  }
+
+  /** Adds (or re-enables) a PM tile, notified by email until edited. */
+  #addPmToList(email: string): void {
+    const norm = email.trim().toLowerCase();
+    if (!norm.includes('@')) {
+      return;
+    }
+    if (!this.pmDirectory().some(row => row.emailNorm === norm)) {
+      this.pmDirectory.set([...this.pmDirectory(), { emailNorm: norm, emailDisplay: email.trim(), slackUserId: null, hubUserId: null }]);
+    }
+    const existing = this.pmRecipientDelivery()[norm];
+    if (existing?.email !== true && existing?.slack !== true) {
+      this.pmRecipientDelivery.set(this.#applyPatch(this.pmRecipientDelivery(), { emailNorm: norm, patch: { email: true } }));
+    }
+    this.addedPmEmails.set(new Set([...this.addedPmEmails(), norm]));
+  }
+
+  /**
+   * List layout default: the launch's assigned PM. A config that already has PM entries (saved, or the
+   * default was removed earlier) is left as it is.
+   */
+  #seedListDefaultPm(): void {
+    if (this.recipientsLayout !== 'list' || this.#listPmSeeded) {
+      return;
+    }
+    if (Object.keys(this.pmRecipientDelivery()).length > 0) {
+      this.#listPmSeeded = true;
+      return;
+    }
+    // DESIGN SHORTCUT, NOT PART OF THE TASK: with no launch (or a launch without a PM) the first PM-directory
+    // contact stands in for the assigned PM.
+    const email = (this.defaultPmEmail ?? '').trim() || this.pmDirectory()[0]?.emailDisplay || '';
+    if (!email) {
+      return;
+    }
+    this.#listPmSeeded = true;
+    this.#addPmToList(email);
+    this.#emit();
+  }
 
   readonly frequencyValue = signal<ReminderFrequency>(DEFAULT_ALERT_CONFIG.frequency);
   readonly validationModeValue = signal<ApprovalValidationMode>(DEFAULT_ALERT_CONFIG.validationMode);
@@ -350,10 +686,15 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
       this.#loadSlackChannels();
       this.#loadPartnerAlertSettings();
     }
+    if (changes['defaultPmEmail'] && this.isDirectoryLoaded()) {
+      this.#seedListDefaultPm();
+    }
   }
 
   writeValue(value: AlertConfigFormValue | null): void {
-    const next = value ?? createDefaultAlertConfig();
+    const raw = value ?? createDefaultAlertConfig();
+    // List layout has no enable switch: alerts are always on.
+    const next = this.recipientsLayout === 'list' ? { ...raw, alertsEnabled: true } : raw;
     this.#passthrough = { ...next };
     this.form.setValue(
       {
@@ -371,12 +712,18 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
     this.recipientDelivery.set({ ...next.recipientDelivery });
     this.addedPartnerEmails.set(new Set(selectedRecipients(next.recipientDelivery)));
     this.pmRecipientDelivery.set({ ...next.pmRecipientDelivery });
+    this.addedPmEmails.set(new Set(selectedRecipients(next.pmRecipientDelivery)));
     this.slackUserIdOverrides.set({ ...next.slackUserIdOverrides });
     this.frequencyValue.set(next.frequency);
     this.validationModeValue.set(next.validationMode);
     this.alertsEnabledValue.set(next.alertsEnabled);
     this.#freshConfig = Object.keys(next.recipientDelivery ?? {}).length === 0;
     this.#injectSavedRecipients();
+    // List layout: a value written after the directory loaded must still get the default PM.
+    this.#listPmSeeded = false;
+    if (this.isDirectoryLoaded()) {
+      this.#seedListDefaultPm();
+    }
   }
 
   registerOnChange(fn: (value: AlertConfigFormValue) => void): void {
@@ -412,7 +759,18 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
       this.#isWaitForContactsVisible.set(true);
       return { ok: false, error: alertDirectoryLoadingError };
     }
-    return finalizeAlertConfigForPersist(this.#buildValue(), this.loadedDirectories);
+    const value = this.#buildValue();
+    if (this.recipientsLayout === 'list' && !this.hasPartnerUser()) {
+      return { ok: false, error: PARTNER_USER_REQUIRED_ERROR };
+    }
+    const result = finalizeAlertConfigForPersist(value, this.loadedDirectories);
+    // List layout: alerts are always on and an empty "People to notify" just means nobody is told,
+    // so the "no recipients" refusals don't block the step.
+    const refusal = result.ok === false ? result.error : null;
+    if (this.recipientsLayout === 'list' && (refusal === 'no_alert_targets' || refusal === 'recipient_delivery_required')) {
+      return { ok: true, value };
+    }
+    return result;
   }
 
   retryDirectory(): void {
@@ -512,6 +870,7 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
       this.partnerDirectory.set([]);
       this.pmDirectory.set([]);
       this.#isHubPermissionsEnabled.set(false);
+      this.#seedListDefaultPm();
       return;
     }
     const partnerId = this.partnerId;
@@ -677,7 +1036,11 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
       }
       this.recipientDelivery.set(seeded);
     }
-    this.#seedCurrentUserPmDefault(defaultLocale);
+    if (this.recipientsLayout === 'list') {
+      this.#seedListDefaultPm();
+    } else {
+      this.#seedCurrentUserPmDefault(defaultLocale);
+    }
     this.#emit();
   }
 

@@ -1,6 +1,6 @@
 // DESIGN SHORTCUT, NOT PART OF THE TASK
 // Floating toggle to switch the viewer role (partner / partner manager / marketing staff). Do not implement.
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 
 import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-role.service';
 
@@ -9,7 +9,25 @@ import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-ro
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="role-toggle" role="radiogroup" aria-label="View as" data-testid="design-viewer-role-toggle">
+    <div
+      class="role-toggle"
+      role="radiogroup"
+      aria-label="View as"
+      data-testid="design-viewer-role-toggle"
+      [style.left.px]="position()?.x"
+      [style.top.px]="position()?.y"
+      [style.right]="position() ? 'auto' : null"
+      [style.bottom]="position() ? 'auto' : null"
+    >
+      <!-- Drag the handle to move the toggle out of the way; double-click it to send it back to the corner. -->
+      <span
+        class="role-toggle__handle"
+        title="Drag to move · double-click to reset"
+        aria-hidden="true"
+        (pointerdown)="startDrag($event)"
+        (dblclick)="resetPosition()"
+        >⠿</span
+      >
       <span class="role-toggle__label">View as</span>
       @for (option of options; track option.value) {
         <button
@@ -41,6 +59,18 @@ import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-ro
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
       font-size: 13px;
     }
+    .role-toggle__handle {
+      padding: 4px 2px 4px 8px;
+      color: #9a9aa8;
+      font-size: 16px;
+      line-height: 1;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+    }
+    .role-toggle__handle:active {
+      cursor: grabbing;
+    }
     .role-toggle__label {
       padding: 0 8px 0 12px;
       color: #6b6b7b;
@@ -63,4 +93,61 @@ import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-ro
 export class DesignViewerRoleToggleComponent {
   protected readonly service = inject(DesignViewerRoleService);
   protected readonly options = DESIGN_VIEWER_ROLES;
+  /** Top-left corner in the viewport once the toggle has been dragged; null keeps it in the bottom-right corner. */
+  protected readonly position = signal<{ x: number; y: number } | null>(readStoredPosition());
+
+  protected startDrag(event: PointerEvent): void {
+    const toggle = (event.target as HTMLElement).closest<HTMLElement>('.role-toggle');
+    if (!toggle) {
+      return;
+    }
+    event.preventDefault();
+    const rect = toggle.getBoundingClientRect();
+    const offsetX = event.clientX - rect.left;
+    const offsetY = event.clientY - rect.top;
+    const move = (moveEvent: PointerEvent): void => {
+      const x = Math.min(Math.max(0, moveEvent.clientX - offsetX), window.innerWidth - rect.width);
+      const y = Math.min(Math.max(0, moveEvent.clientY - offsetY), window.innerHeight - rect.height);
+      this.position.set({ x, y });
+    };
+    const stop = (): void => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      storePosition(this.position());
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+  }
+
+  protected resetPosition(): void {
+    this.position.set(null);
+    storePosition(null);
+  }
+}
+
+const POSITION_KEY = 'ra-design-viewer-role-position';
+
+function readStoredPosition(): { x: number; y: number } | null {
+  try {
+    const stored = JSON.parse(localStorage.getItem(POSITION_KEY) ?? 'null') as { x: number; y: number } | null;
+    if (!stored) {
+      return null;
+    }
+    // Keep it on screen if the window got smaller since it was placed.
+    return { x: Math.min(stored.x, window.innerWidth - 120), y: Math.min(stored.y, window.innerHeight - 48) };
+  } catch {
+    return null;
+  }
+}
+
+function storePosition(position: { x: number; y: number } | null): void {
+  try {
+    if (position) {
+      localStorage.setItem(POSITION_KEY, JSON.stringify(position));
+    } else {
+      localStorage.removeItem(POSITION_KEY);
+    }
+  } catch {
+    // Storage can be unavailable; the position then lasts only for this page load.
+  }
 }

@@ -13,10 +13,46 @@
       />
     }
     @for (row of visibleRows(); track row.emailNorm) {
-      <article class="recipient-card" [attr.data-testid]="idPrefix + '-row-' + row.emailNorm">
-        <span class="recipient-card__email">{{ row.emailDisplay }}</span>
+      <article class="recipient-card" [class.recipient-card--embedded]="embedded" [attr.data-testid]="idPrefix + '-row-' + row.emailNorm">
+        @if (!embedded) {
+          <span class="recipient-card__email">{{ row.emailDisplay }}</span>
+        }
         <div class="recipient-card__rows">
-          @if (!hideLanguage) {
+          @if (embedded) {
+            <!-- Person tile (list layout): channels as pills, language with its own floating label. -->
+            <div class="recipient-card__channels" role="group" [attr.aria-label]="'alertConfigForm.people.channels' | translate">
+              <ignt-pill-button
+                [label]="'alertConfigForm.people.channelEmail' | translate"
+                value="email"
+                [checked]="emailOn(row)"
+                [disabled]="disabled"
+                [icon]="emailOn(row) ? checkIcon : undefined"
+                (checkedChange)="onEmailToggle(row, $event)"
+                [attr.data-testid]="idPrefix + '-email-' + row.emailNorm"
+              />
+              <ignt-pill-button
+                [label]="'alertConfigForm.people.channelSlack' | translate"
+                value="slack"
+                [checked]="slackOn(row)"
+                [disabled]="disabled"
+                [icon]="slackOn(row) ? checkIcon : undefined"
+                (checkedChange)="onSlackToggle(row, $event)"
+                [attr.data-testid]="idPrefix + '-slack-' + row.emailNorm"
+              />
+              @if (isPermissionVisible()) {
+                <ignt-pill-button
+                  [label]="'alertConfigForm.people.allowAccess' | translate"
+                  value="permission"
+                  [checked]="!!isPermissionOnByEmail()[row.emailNorm]"
+                  [disabled]="disabled"
+                  [icon]="isPermissionOnByEmail()[row.emailNorm] ? checkIcon : undefined"
+                  (checkedChange)="onPermissionToggle(row, $event)"
+                  [attr.data-testid]="idPrefix + '-permission-' + row.emailNorm"
+                />
+              }
+            </div>
+          }
+          @if (!hideLanguage && !embedded) {
             <div class="recipient-card__row">
               <span class="recipient-card__label">{{ 'alertConfigForm.directory.colLanguage' | translate }}</span>
               <ignt-typeahead
@@ -32,6 +68,7 @@
               />
             </div>
           }
+          @if (!embedded) {
           <div class="recipient-card__row">
             <span class="recipient-card__label">{{ 'alertConfigForm.directory.colEmailAlerts' | translate }}</span>
             <ignt-switch
@@ -52,6 +89,7 @@
               [attr.data-testid]="idPrefix + '-slack-' + row.emailNorm"
             />
           </div>
+          }
           @if (slackOn(row)) {
             <div class="recipient-card__row recipient-card__row--top">
               <div class="recipient-card__text">
@@ -78,7 +116,7 @@
               </div>
             }
           }
-          @if (isPermissionVisible()) {
+          @if (isPermissionVisible() && !embedded) {
             <div class="recipient-card__row">
               <span class="recipient-card__label">{{ 'alertConfigForm.directory.permissionCard' | translate }}</span>
               <ignt-switch
@@ -89,6 +127,19 @@
                 [attr.data-testid]="idPrefix + '-permission-' + row.emailNorm"
               />
             </div>
+          }
+          @if (embedded && !hideLanguage) {
+            <ignt-typeahead
+              class="recipient-card__language"
+              container="body"
+              [fieldLabel]="'alertConfigForm.people.communicationLanguage' | translate"
+              [options]="localeSelectOptions"
+              [selectedOption]="localeOption(row)"
+              [editable]="false"
+              [disabled]="languageDisabled(row)"
+              (selected)="onLocaleChange(row, $event.id)"
+              [attr.data-testid]="idPrefix + '-locale-' + row.emailNorm"
+            />
           }
         </div>
       </article>
