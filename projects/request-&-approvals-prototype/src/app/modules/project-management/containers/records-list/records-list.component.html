@@ -33,7 +33,7 @@
             <ignt-menu-item
               [label]="'projectManagement.detail.createModal.notification' | translate"
               value="notification"
-              [disabled]="true"
+              (triggered)="createNotification()"
               data-testid="records-list-create-notification"
             />
             <ignt-menu-item
@@ -62,6 +62,8 @@
         {{ 'approvals.list.skippedByReviewer' | translate }}
       </p>
     }
+
+    <!-- Says in words what the table shows, so a filter that is on never goes unnoticed. -->
 
     <ignt-table
       class="records-list__table"
@@ -99,6 +101,10 @@
               </ignt-tag>
               <ignt-icon class="records-list__kind-icon" name="external-link" variant="light" size="sm" aria-hidden="true" />
             </button>
+          } @else if (row.kind === 'notification') {
+            <span class="records-list__kind">
+              <ignt-tag sentiment="info" variant="outline" data-kind="notification">{{ 'projectManagement.records.kindNotification' | translate }}</ignt-tag>
+            </span>
           } @else {
             <span class="records-list__kind">
               <ignt-tag sentiment="sharp" variant="outline" [attr.data-kind]="row.kind">
@@ -118,7 +124,17 @@
       </ignt-table-column>
 
       <ignt-table-column key="launchName" [header]="'approvals.list.columns.launch' | translate">
-        <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item"><span [attr.title]="row.launchName">{{ row.launchName }}</span></ng-template>
+        <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">
+          <!-- Filters the table to this launch instead of opening another screen. -->
+          <button
+            type="button"
+            class="records-list__launch-link"
+            [attr.title]="'projectManagement.records.filterByLaunch' | translate: { name: row.launchName }"
+            (click)="$event.stopPropagation(); filterByLaunch(row.launchName)"
+            (keydown)="$event.stopPropagation()"
+            data-testid="records-list-launch-filter"
+          >{{ row.launchName }}</button>
+        </ng-template>
       </ignt-table-column>
 
       <ignt-table-column key="launchCity" [header]="'approvals.list.columns.city' | translate">
@@ -137,7 +153,11 @@
 
       <ignt-table-column key="status" columnType="secondary" [header]="'approvals.list.columns.status' | translate">
         <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">
-            @if (row.cancelled) {
+            @if (row.kind === 'notification') {
+              <ignt-tag [sentiment]="row.pending ? 'info' : 'positive'" variant="outline" [attr.data-status]="row.pending ? 'unread' : 'read'">
+                {{ (row.pending ? 'projectManagement.notifications.status.unread' : 'projectManagement.notifications.status.read') | translate }}
+              </ignt-tag>
+            } @else if (row.cancelled) {
               <ignt-tag sentiment="disable" variant="outline" data-status="cancelled">
                 {{ 'approvals.status.cancelled' | translate }}
               </ignt-tag>
@@ -199,12 +219,14 @@
                     data-testid="records-list-create-event"
                   />
                 }
-                <ignt-menu-item
-                  [label]="'projectManagement.records.duplicate' | translate"
-                  value="duplicate"
-                  (triggered)="duplicateRow(row)"
-                  data-testid="records-list-duplicate"
-                />
+                @if (row.kind !== 'notification') {
+                  <ignt-menu-item
+                    [label]="'projectManagement.records.duplicate' | translate"
+                    value="duplicate"
+                    (triggered)="duplicateRow(row)"
+                    data-testid="records-list-duplicate"
+                  />
+                }
                 <ignt-menu-item
                   [label]="'projectManagement.records.remove' | translate"
                   value="remove"
@@ -250,6 +272,13 @@
             (checkedChange)="draftType.set('approval')"
             data-testid="records-list-type-approval"
           />
+          <ignt-pill-button
+            [label]="'projectManagement.records.notifications' | translate"
+            [value]="'notification'"
+            [checked]="draftType() === 'notification'"
+            (checkedChange)="draftType.set('notification')"
+            data-testid="records-list-type-notification"
+          />
         </div>
       </section>
       }
@@ -268,10 +297,14 @@
 
       <section class="records-list__group">
         <h3 class="records-list__group-title">{{ 'projectManagement.records.launchDetailsTitle' | translate }}</h3>
-        <ignt-input-field
-          id="records-list-filter-launch"
-          [label]="'approvals.list.filters.launch' | translate"
-          [formControl]="launchControl"
+        <!-- Typeahead over every launch: partners can have hundreds, so they search instead of scrolling. -->
+        <ignt-typeahead
+          [options]="launchOptions()"
+          [selectedOption]="draftLaunchOption()"
+          [emptyLabel]="'approvals.list.filters.launch' | translate"
+          [minSearchLength]="1"
+          [isInDialog]="true"
+          (selected)="draftLaunch.set($event?.title ?? '')"
           data-testid="records-list-filter-launch"
         />
         <app-date-range
@@ -281,6 +314,7 @@
           [initialDateShown]="false"
           [queryDateRange]="draftCreated()"
           [allowClearDate]="true"
+          [displayMonths]="1"
           (selected)="draftCreated.set($event)"
         />
         <app-date-range
@@ -290,6 +324,7 @@
           [initialDateShown]="false"
           [queryDateRange]="draftDue()"
           [allowClearDate]="true"
+          [displayMonths]="1"
           (selected)="draftDue.set($event)"
         />
       </section>

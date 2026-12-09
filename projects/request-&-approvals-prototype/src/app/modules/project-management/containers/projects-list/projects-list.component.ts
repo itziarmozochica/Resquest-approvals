@@ -30,6 +30,7 @@ import { UserService } from '../../../../shared/services/user/user.service';
 import { Project, ProjectsPendingTotals } from '../../models/project.model';
 import { ProjectsService } from '../../services/projects.service';
 import { closedGatesTime, hasPendingEvaluationRecords, hasPendingRecords, isUpcomingCloseDate } from '../../utils/launch-records.utils';
+import { NotificationsStore } from '../../notifications/notifications.store';
 import { RecordsListComponent, type RecordStatusMode } from '../records-list/records-list.component';
 
 type LaunchesListErrorKey = 'loadFailed' | 'forbidden';
@@ -97,11 +98,8 @@ export class ProjectsListComponent {
     pastWithPending.sort((a, b) => b.closesAt - a.closesAt);
     return [...upcoming.map(({ launch }) => launch), ...pastWithPending.map(({ launch }) => launch), ...undatedWithPending];
   });
-  // DESIGN SHORTCUT, NOT PART OF THE TASK: notifications (inform-only messages) do not exist yet, so this
-  // figure is made up from the launches until the backend sends how many were sent.
-  readonly notifications = computed(() => {
-    return { sent: this.launches().length * 3 + 1 };
-  });
+  // Info notifications sent (mock store until there is an API).
+  readonly notifications = computed(() => ({ sent: this.#notificationsStore.notifications().length }));
   // Launches on sale today, closest to closing first.
   readonly activeLaunches = computed<Project[]>(() => {
     const active = this.sortedLaunches().filter(launch => this.launchStatus(launch)?.labelKey === 'projectManagement.list.status.onSale');
@@ -162,6 +160,7 @@ export class ProjectsListComponent {
   readonly #optimizely = inject(OptimizelyService);
   // DESIGN SHORTCUT, NOT PART OF THE TASK: the viewer role only changes what the prototype shows. In FeverZone it comes from permissions.
   readonly #viewerRole = inject(DesignViewerRoleService).role;
+  readonly #notificationsStore = inject(NotificationsStore);
   protected readonly viewerRole = this.#viewerRole;
   // Marketing does not create or answer information requests today: approvals and info notifications only.
   isMarketing = (): boolean => this.#viewerRole() === 'marketing-staff';
@@ -250,12 +249,14 @@ export class ProjectsListComponent {
     this.#router.navigate(['/project-management', kind, 'new']);
   }
 
+  createNotification(): void {
+    this.#router.navigate(['/project-management/notifications/new']);
+  }
+
+  /** A launch is a filter of the table below, not a screen of its own: no change of screen. */
   onLaunchClick(launch: Project): void {
-    if (this.canEvaluate && !hasPendingRecords(launch) && hasPendingEvaluationRecords(launch)) {
-      this.#router.navigate(['/project-management/projects', launch.id], { queryParams: this.pendingEvaluationQueryParams });
-      return;
-    }
-    this.#router.navigate(['/project-management/projects', launch.id]);
+    this.records()?.filterByLaunch(launch.name);
+    (this.recordsEl()?.nativeElement as HTMLElement | undefined)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   #mapErrorKey(error: { code: string | number }): LaunchesListErrorKey {

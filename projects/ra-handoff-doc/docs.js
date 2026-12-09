@@ -55,7 +55,7 @@ const PAGES = [
     { id: 'gap', label: 'Gap review', href: 'gap.html', title: 'Gap review', sections: [
       ['start', 'Start here'], ['archived', 'Archived']] },
     { id: 'versions', label: 'Versions', href: 'versions.html', sections: [
-      ['r2', 'Release 2'], ['r1', 'Release 1']] },
+      ['r3', 'Release 3'], ['r2', 'Release 2'], ['r1', 'Release 1']] },
   ];
   const curId = document.body.dataset.page || 'home';
   const cur = PAGES.find(p => p.id === curId) || PAGES[0];

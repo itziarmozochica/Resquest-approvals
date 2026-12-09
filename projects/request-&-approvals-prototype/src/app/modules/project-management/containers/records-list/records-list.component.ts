@@ -4,6 +4,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   inject,
   Injector,
   Input,
@@ -12,11 +13,15 @@ import {
   LOCALE_ID,
   signal,
   TemplateRef,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+
+import { InfoNotification, NotificationsStore } from '../../notifications/notifications.store';
+import { HomeRecordsStateService } from './home-records-state.service';
 
 import {
   ApprovalRejectReasonDialogComponent,
@@ -115,12 +120,12 @@ type QuickSetupWizardLauncherModule =
 
 const isRangeSet = (range: FilterDateRange | null): boolean => range !== null && (range.startDate !== null || range.endDate !== null);
 
-export type RecordTypeFilter = 'all' | RecordKind;
+export type RecordTypeFilter = 'all' | RecordKind | 'notification';
 export type RecordKind = 'request' | 'approval';
 export type RecordStatusMode = 'all' | 'pending' | 'completed' | 'cancelled';
 
 interface RecordVm {
-  kind: RecordKind;
+  kind: RecordKind | 'notification';
   id: string;
   title: string;
   recordType: string;
@@ -138,6 +143,7 @@ interface RecordVm {
   requestStatus: RequestStatusVm | null;
   approval?: Approval;
   request?: InformationRequest;
+  notification?: InfoNotification;
 }
 
 @Component({
@@ -205,10 +211,20 @@ export class RecordsListComponent implements OnInit {
 
   readonly showRequests = signal<boolean>(true);
   readonly showApprovals = signal<boolean>(true);
+  // Type filter "Notifications": only inform-only notifications.
+  readonly notificationsOnly = signal<boolean>(false);
   readonly statusMode = signal<RecordStatusMode>('pending');
   readonly titleFilter = signal<string>('');
   readonly launchFilter = signal<string>('');
   readonly launchControl = new FormControl<string>('', { nonNullable: true });
+  // The panel's launch field: a typeahead over every launch (partners can have hundreds).
+  readonly draftLaunch = signal<string>('');
+  readonly launchOptions = computed<SelectOption[]>(() =>
+    [...this.#projectNames().entries()]
+      .map(([id, name]) => ({ id, title: name, description: this.#projectCities().get(id) ?? '' }))
+      .sort((a, b) => a.title.localeCompare(b.title)),
+  );
+  readonly draftLaunchOption = computed<SelectOption | undefined>(() => this.launchOptions().find(option => option.title === this.draftLaunch()));
   // The panel edits a draft; nothing reaches the table until "Apply filters".
   readonly draftType = signal<RecordTypeFilter>('all');
   readonly draftStatus = signal<RecordStatusMode>('pending');
@@ -231,7 +247,9 @@ export class RecordsListComponent implements OnInit {
     const pills: IgntTableAppliedFilter[] = [];
     const type = this.#appliedType();
     if (type !== 'all' && !this.typeLocked) {
-      const value = translate(type === 'request' ? 'projectManagement.records.requests' : 'projectManagement.records.approvals');
+      const value = translate(
+        type === 'request' ? 'projectManagement.records.requests' : type === 'notification' ? 'projectManagement.records.notifications' : 'projectManagement.records.approvals',
+      );
       pills.push({ id: `type:${type}`, label: `${translate('projectManagement.records.typeFilterTitle')}: ${value}` });
     }
     const status = this.statusMode();
@@ -277,6 +295,9 @@ export class RecordsListComponent implements OnInit {
   readonly #translateService = inject(TranslateService);
   readonly #locale = inject(LOCALE_ID);
   readonly #userService = inject(UserService);
+  readonly #route = inject(ActivatedRoute);
+  readonly #homeState = inject(HomeRecordsStateService);
+  readonly #notificationsStore = inject(NotificationsStore);
 
   readonly canCreateApproval = true;
   readonly canCreateInformationRequest = true;
@@ -289,10 +310,22 @@ export class RecordsListComponent implements OnInit {
     const due = this.dueFilter();
     const status = this.statusMode();
     const merged: RecordVm[] = [];
-    if (this.showRequests()) {
+    const type = this.#appliedType();
+    if (type === 'all' || type === 'notification' || this.typeLocked) {
+      const launchId = this.#launchId();
+      merged.push(
+        ...this.#notificationsStore
+          .notifications()
+          .filter(notification => !launchId || notification.launchId === launchId)
+          .map(notification => this.#notificationVm(notification)),
+      );
+    }
+    if (this.notificationsOnly()) {
+      // nothing else
+    } else if (this.showRequests()) {
       merged.push(...this.requests().map(request => this.#requestVm(request)));
     }
-    if (this.showApprovals()) {
+    if (this.showApprovals() && !this.notificationsOnly()) {
       merged.push(...this.approvals().map(approval => this.#approvalVm(approval)));
     }
     return merged
@@ -341,6 +374,9 @@ export class RecordsListComponent implements OnInit {
     this.showRequests.set(this.defaultTypes.includes('request'));
     this.showApprovals.set(this.defaultTypes.includes('approval'));
     this.statusMode.set(this.#initialStatusMode());
+    if (this.embedded) {
+      this.#restoreHomeState();
+    }
     this.syncDrafts();
     this.#partnerService
       .observePartner()
@@ -364,6 +400,50 @@ export class RecordsListComponent implements OnInit {
           this.error.set(true);
         },
       });
+  }
+
+  /** The home keeps its filters while you open an item and come back; ?launch=<id> (from a breadcrumb) filters by that launch. */
+  #restoreHomeState(): void {
+    const saved = this.#homeState.state();
+    if (saved) {
+      this.#setType(saved.type);
+      this.statusMode.set(saved.status);
+      this.launchFilter.set(saved.launch);
+      this.titleFilter.set(saved.title);
+    }
+    const launchId = this.#route.snapshot.queryParamMap.get('launch');
+    if (launchId) {
+      this.#pendingLaunchId = launchId;
+    }
+  }
+
+  #pendingLaunchId: string | null = null;
+
+  readonly #saveHomeState = effect(() => {
+    if (!this.embedded) return;
+    this.#homeState.state.set({
+      type: this.#appliedType(),
+      status: this.statusMode(),
+      launch: this.launchFilter(),
+      title: this.titleFilter(),
+    });
+  });
+
+  // A launch opened from a breadcrumb (?launch=<id>) becomes a filter once the launch names are loaded.
+  readonly #applyPendingLaunch = effect(() => {
+    const names = this.#projectNames();
+    if (!this.#pendingLaunchId || names.size === 0) return;
+    const name = names.get(this.#pendingLaunchId);
+    this.#pendingLaunchId = null;
+    if (name) {
+      untracked(() => this.filterByLaunch(name));
+    }
+  });
+
+  /** Filters the table to one launch, in place: no change of screen. */
+  filterByLaunch(name: string): void {
+    this.launchFilter.set(name);
+    this.syncDrafts();
   }
 
   toggleType(kind: RecordKind): void {
@@ -416,13 +496,13 @@ export class RecordsListComponent implements OnInit {
     this.draftStatus.set(this.statusMode());
     this.draftCreated.set(this.createdFilter());
     this.draftDue.set(this.dueFilter());
-    this.launchControl.setValue(this.launchFilter(), { emitEvent: false });
+    this.draftLaunch.set(this.launchFilter());
   }
 
   applyFilters(): void {
     this.#setType(this.draftType());
     this.setStatusMode(this.draftStatus());
-    this.setLaunchFilter(this.launchControl.value);
+    this.setLaunchFilter(this.draftLaunch());
     this.setCreatedFilter(this.draftCreated());
     this.setDueFilter(this.draftDue());
     this.#dialogService.closeAll();
@@ -469,6 +549,7 @@ export class RecordsListComponent implements OnInit {
   }
 
   #appliedType(): RecordTypeFilter {
+    if (this.notificationsOnly()) return 'notification';
     if (this.showRequests() && this.showApprovals()) return 'all';
     return this.showRequests() ? 'request' : 'approval';
   }
@@ -481,6 +562,12 @@ export class RecordsListComponent implements OnInit {
   #setType(type: RecordTypeFilter): void {
     if (this.typeLocked) {
       type = this.defaultTypes[0];
+    }
+    this.notificationsOnly.set(type === 'notification');
+    if (type === 'notification') {
+      this.showRequests.set(true);
+      this.showApprovals.set(true);
+      return;
     }
     this.showRequests.set(type !== 'approval');
     this.showApprovals.set(type !== 'request');
@@ -519,6 +606,10 @@ export class RecordsListComponent implements OnInit {
   }
 
   removeRow(row: RecordVm): void {
+    if (row.kind === 'notification') {
+      this.#notificationsStore.remove(row.id);
+      return;
+    }
     this.requests.update(list => list.filter(request => request.id !== row.id));
     this.approvals.update(list => list.filter(approval => approval.id !== row.id));
   }
@@ -526,7 +617,7 @@ export class RecordsListComponent implements OnInit {
   clearFilters(): void {
     this.titleFilter.set('');
     this.launchFilter.set('');
-    this.launchControl.setValue('', { emitEvent: false });
+    this.draftLaunch.set('');
     this.createdFilter.set(null);
     this.dueFilter.set(null);
   }
@@ -603,6 +694,10 @@ export class RecordsListComponent implements OnInit {
 
   bulkReject(): void {
     this.#openReject([...this.selectedApprovalIds()]);
+  }
+
+  createNotification(): void {
+    void this.#router.navigate(['/project-management/notifications/new'], { queryParams: { launch: this.#launchId() || null } });
   }
 
   createRecord(type: RecordKind): void {
@@ -761,6 +856,10 @@ export class RecordsListComponent implements OnInit {
   }
 
   #navigateToRecordDetail(row: RecordVm): void {
+    if (row.kind === 'notification') {
+      void this.#router.navigate(['/project-management/notifications', row.id]);
+      return;
+    }
     const segment = row.kind === 'approval' ? 'approvals' : 'information-requests';
     const base = row.launchId ? ['/project-management/projects', row.launchId, segment, row.id] : ['/project-management', segment, row.id];
     void this.#router.navigate(base);
@@ -964,6 +1063,29 @@ export class RecordsListComponent implements OnInit {
       request,
       result: null,
       requestStatus: this.#requestStatusVm(request.status),
+    };
+  }
+
+  /** An inform-only notification as a row: open until the partner reads it, then done. */
+  #notificationVm(notification: InfoNotification): RecordVm {
+    return {
+      kind: 'notification',
+      id: notification.id,
+      title: notification.title,
+      recordType: 'INFO',
+      launchId: notification.launchId,
+      launchName: notification.launchName,
+      launchCity: notification.launchCity,
+      createdAt: notification.createdAt,
+      dueDate: null,
+      pending: !notification.readAt,
+      cancelled: false,
+      draft: false,
+      outOfCirculation: false,
+      reviewable: false,
+      result: null,
+      requestStatus: null,
+      notification,
     };
   }
 
