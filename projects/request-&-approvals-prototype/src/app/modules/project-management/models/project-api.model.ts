@@ -18,6 +18,8 @@ export interface ProjectApiDto {
   lifecycle_status: string;
   pending_information_requests_count?: number;
   pending_approvals_count?: number;
+  information_requests_count?: number;
+  approvals_count?: number;
   pending_evaluation_information_requests_count?: number;
   pending_evaluation_approvals_count?: number;
   created_at: string;

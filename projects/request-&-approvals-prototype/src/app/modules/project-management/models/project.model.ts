@@ -11,6 +11,9 @@ export interface Project {
   lifecycleStatus: ProjectStatus;
   pendingInformationRequestsCount: number;
   pendingApprovalsCount: number;
+  // Every record the launch has had, pending or not.
+  totalInformationRequestsCount: number;
+  totalApprovalsCount: number;
   pendingEvaluationInformationRequestsCount: number;
   pendingEvaluationApprovalsCount: number;
   createdAt: Date;

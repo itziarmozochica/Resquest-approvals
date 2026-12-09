@@ -1,13 +1,25 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
-import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
 
+import {
+  IgntAlertComponent,
+  IgntButtonComponent,
+  IgntMenuComponent,
+  IgntMenuItemComponent,
+  IgntMenuTriggerForDirective,
+  type TagSentiment,
+} from '@ignite/common';
+// Ignite's own table pagination ("1 - 4 of 9" + arrows); documented as reusable standalone but not in the public API yet.
+import { IgntTablePaginationComponent } from '../../../../../../projects/ignite/table/src/lib/pagination/table-pagination.component';
+import { IgntTagComponent } from '@ignite/legacy/components/ignt-tag/ignt-tag.component';
+import { IgntWrapperCardComponent } from '@ignite/legacy/components/ignt-wrapper-card/ignt-wrapper-card.component';
 import { TranslateModule } from '@ngx-translate/core';
-import { Observable, of } from 'rxjs';
+import { Observable } from 'rxjs';
 import { filter, switchMap } from 'rxjs/operators';
 
-import { InfiniteScrollLoaderDirective } from '../../../../shared/directives/infinite-scroll-loader/infinite-scroll-loader.directive';
+import { DesignViewerRoleService } from '../../../../shared/design-shortcuts/design-viewer-role.service';
 import { BaseResponse } from '../../../../shared/models/base-response';
 import { Partner } from '../../../../shared/models/partner/partner.model';
 import { FeatureFlags } from '../../../../shared/optimizely/feature-flags';
@@ -15,22 +27,44 @@ import { OptimizelyService } from '../../../../shared/optimizely/optimizely.serv
 import { PartnerService } from '../../../../shared/services/partner/partner.service';
 import { Permissions } from '../../../../shared/services/user/permissions';
 import { UserService } from '../../../../shared/services/user/user.service';
-import { ProjectMigrationBannerComponent } from '../../components/project-migration-banner/project-migration-banner.component';
 import { Project, ProjectsPendingTotals } from '../../models/project.model';
 import { ProjectsService } from '../../services/projects.service';
 import { closedGatesTime, hasPendingEvaluationRecords, hasPendingRecords, isUpcomingCloseDate } from '../../utils/launch-records.utils';
-import type { RecordStatusMode } from '../records-list/records-list.component';
+import { RecordsListComponent, type RecordStatusMode } from '../records-list/records-list.component';
 
 type LaunchesListErrorKey = 'loadFailed' | 'forbidden';
 
-// B27: lazy-load launches in pages of 15 (≈ 3 rows × 5 cards on a wide screen).
-const LAUNCHES_PAGE_SIZE = 15;
+// DESIGN SHORTCUT, NOT PART OF THE TASK: extra launches on sale, only in the Marketing view, to show how the
+// Active launches card paginates when there are more than 4.
+const demoLaunch = (id: string, name: string, city: string, opens: string, closes: string): Project =>
+  ({ id, name, city, salesLaunchDate: opens, closedGatesDate: closes }) as unknown as Project;
+const DEMO_ACTIVE_LAUNCHES: Project[] = [
+  demoLaunch('demo-1', 'Valencia Candlelight', 'Valencia', '2026-11-02', '2027-01-30'),
+  demoLaunch('demo-2', 'Seville Jazz Nights', 'Seville', '2026-11-15', '2027-02-12'),
+  demoLaunch('demo-3', 'Bilbao Immersive Van Gogh', 'Bilbao', '2026-10-20', '2027-03-01'),
+  demoLaunch('demo-4', 'Porto Wine Experience', 'Porto', '2026-12-01', '2027-03-20'),
+  demoLaunch('demo-5', 'Malaga Sunset Cinema', 'Malaga', '2026-11-28', '2027-04-05'),
+  demoLaunch('demo-6', 'Zaragoza Light Garden', 'Zaragoza', '2026-12-03', '2027-04-18'),
+  demoLaunch('demo-7', 'Granada Flamenco Live', 'Granada', '2026-11-10', '2027-05-02'),
+];
 
 @Component({
   selector: 'app-projects-list',
   templateUrl: './projects-list.component.html',
   styleUrls: ['./projects-list.component.scss'],
-  imports: [CommonModule, RouterLink, TranslateModule, ProjectMigrationBannerComponent, InfiniteScrollLoaderDirective],
+  imports: [
+    CommonModule,
+    TranslateModule,
+    IgntAlertComponent,
+    IgntButtonComponent,
+    IgntMenuComponent,
+    IgntMenuItemComponent,
+    IgntMenuTriggerForDirective,
+    IgntTagComponent,
+    RecordsListComponent,
+    IgntTablePaginationComponent,
+    IgntWrapperCardComponent,
+  ],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -39,7 +73,6 @@ export class ProjectsListComponent {
   readonly launches = signal<Project[]>([]);
   readonly loading = signal<boolean>(true);
   readonly error = signal<LaunchesListErrorKey | null>(null);
-  readonly searchTerm = signal<string>('');
   // B27: upcoming launches (close-gates date today or later) first, soonest-ending first. Past or
   // undated launches stay listed only while they hold pending records, so the grid backs the summary
   // counts: past ones most recently closed first, then undated ones in backend order.
@@ -64,16 +97,35 @@ export class ProjectsListComponent {
     pastWithPending.sort((a, b) => b.closesAt - a.closesAt);
     return [...upcoming.map(({ launch }) => launch), ...pastWithPending.map(({ launch }) => launch), ...undatedWithPending];
   });
-  readonly filteredLaunches = computed<Project[]>(() => {
-    const term = this.searchTerm().trim().toLowerCase();
-    const launches = this.sortedLaunches();
-    if (!term) {
-      return launches;
-    }
-    return launches.filter(launch => [launch.name, launch.city, launch.displayCode].some(field => field?.toLowerCase().includes(term)));
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: notifications (inform-only messages) do not exist yet, so this
+  // figure is made up from the launches until the backend sends how many were sent.
+  readonly notifications = computed(() => {
+    return { sent: this.launches().length * 3 + 1 };
   });
-  readonly visibleCount = signal<number>(LAUNCHES_PAGE_SIZE);
-  readonly visibleLaunches = computed<Project[]>(() => this.filteredLaunches().slice(0, this.visibleCount()));
+  // Launches on sale today, closest to closing first.
+  readonly activeLaunches = computed<Project[]>(() => {
+    const active = this.sortedLaunches().filter(launch => this.launchStatus(launch)?.labelKey === 'projectManagement.list.status.onSale');
+    return this.isMarketing() ? [...active, ...DEMO_ACTIVE_LAUNCHES] : active;
+  });
+  // More than 4 active launches: paginate the card instead of letting it grow.
+  readonly activePageSize = 4;
+  readonly activePageIndex = signal(0);
+  readonly activePage = computed<Project[]>(() => {
+    const start = this.activePageIndex() * this.activePageSize;
+    return this.activeLaunches().slice(start, start + this.activePageSize);
+  });
+
+  private readonly records = viewChild<RecordsListComponent>('records');
+  private readonly recordsEl = viewChild('records', { read: ElementRef });
+
+  onActivePageChange(direction: 'previous' | 'next'): void {
+    this.activePageIndex.update(index => index + (direction === 'next' ? 1 : -1));
+  }
+
+  showPending(type: 'request' | 'approval'): void {
+    this.records()?.showPending(type);
+    (this.recordsEl()?.nativeElement as HTMLElement | undefined)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   readonly #destroyRef = inject(DestroyRef);
   readonly #launchesService = inject(ProjectsService);
@@ -108,25 +160,46 @@ export class ProjectsListComponent {
   readonly #router = inject(Router);
   readonly #userService = inject(UserService);
   readonly #optimizely = inject(OptimizelyService);
-  readonly canViewAdminFields = this.#userService.hasPermission('can_view_create_event');
-  protected readonly canEvaluate = this.#userService.hasPermission(Permissions.CAN_ADMIN_INFORMATION_REQUEST);
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: the viewer role only changes what the prototype shows. In FeverZone it comes from permissions.
+  readonly #viewerRole = inject(DesignViewerRoleService).role;
+  protected readonly viewerRole = this.#viewerRole;
+  // Marketing does not create or answer information requests today: approvals and info notifications only.
+  isMarketing = (): boolean => this.#viewerRole() === 'marketing-staff';
+  showCreate = (): boolean => (this.canCreateApproval || this.canCreateInformationRequest) && this.#viewerRole() !== 'partner';
+  showAddMember = (): boolean => this.#viewerRole() === 'partner-manager';
+  // One summary of the work in the viewer's court (not what they created or were sent): the partner's own pending
+  // items, or what waits on Fever for Fever's side. Below it, everything they have ever had, pending or not.
+  readonly summary = computed(() => {
+    const isPartner = this.#viewerRole() === 'partner';
+    const launches = this.launches();
+    const sum = (pick: (launch: Project) => number): number => launches.reduce((total, launch) => total + pick(launch), 0);
+    const pendingRequests = this.isMarketing() ? 0 : isPartner ? this.totalPendingInformationRequests() : this.totalPendingEvaluationInformationRequests();
+    const pendingApprovals = isPartner ? this.totalPendingApprovals() : this.totalPendingEvaluationApprovals();
+    return {
+      isPartner,
+      pending: pendingRequests + pendingApprovals,
+      pendingRequests,
+      pendingApprovals,
+      requestsTotal: sum(launch => launch.totalInformationRequestsCount),
+      approvalsTotal: sum(launch => launch.totalApprovalsCount),
+    };
+  });
+  // Getters, not fields: permissions can arrive after the component is built, and the template must follow them.
+  get canViewAdminFields(): boolean {
+    return this.#userService.hasPermission('can_view_create_event');
+  }
+  protected get canEvaluate(): boolean {
+    return this.#userService.hasPermission(Permissions.CAN_ADMIN_INFORMATION_REQUEST);
+  }
   protected readonly pendingEvaluationQueryParams: { status: RecordStatusMode } = { status: 'completed' };
-  readonly canCreateApproval =
-    this.#userService.hasPermission(Permissions.CAN_CREATE_APPROVAL) &&
+  get canCreateApproval(): boolean {
+    return this.#userService.hasPermission(Permissions.CAN_CREATE_APPROVAL) &&
     this.#optimizely.isFeatureEnabled(FeatureFlags.PROJECT_MANAGEMENT_FZ) === true;
-  readonly canCreateInformationRequest =
-    this.#userService.hasPermission(Permissions.CAN_CREATE_INFORMATION_REQUEST) &&
+  }
+  get canCreateInformationRequest(): boolean {
+    return this.#userService.hasPermission(Permissions.CAN_CREATE_INFORMATION_REQUEST) &&
     this.#optimizely.isFeatureEnabled(FeatureFlags.PROJECT_MANAGEMENT_FZ) === true;
-
-  // Drives the infinite-scroll directive: emits true once the list is loaded; a
-  // partner switch toggles loading and re-emits, resetting the visible page.
-  readonly active$: Observable<boolean> = toObservable(computed(() => !this.loading() && !this.error()));
-
-  /** Page callback for the infinite-scroll directive; grows the client-side window and reports whether more remain. */
-  readonly loadMoreLaunches = (page: number): Observable<boolean> => {
-    this.visibleCount.set(page * LAUNCHES_PAGE_SIZE);
-    return of(page * LAUNCHES_PAGE_SIZE < this.filteredLaunches().length);
-  };
+  }
 
   constructor() {
     this.#partner$
@@ -154,6 +227,27 @@ export class ProjectsListComponent {
           this.launches.set([]);
         },
       });
+  }
+
+  launchStatus(launch: Project): { labelKey: string; sentiment: TagSentiment } | null {
+    const now = Date.now();
+    const closes = launch.closedGatesDate ? new Date(launch.closedGatesDate).getTime() : null;
+    const opens = launch.salesLaunchDate ? new Date(launch.salesLaunchDate).getTime() : null;
+    if (closes !== null && closes < now) {
+      return { labelKey: 'projectManagement.list.status.closed', sentiment: 'disable' };
+    }
+    if (opens !== null && opens > now) {
+      return { labelKey: 'projectManagement.list.status.upcoming', sentiment: 'info' };
+    }
+    return opens !== null || closes !== null ? { labelKey: 'projectManagement.list.status.onSale', sentiment: 'positive' } : null;
+  }
+
+  goToUsers(): void {
+    this.#router.navigate([this.usersRoute]);
+  }
+
+  create(kind: 'information-requests' | 'approvals'): void {
+    this.#router.navigate(['/project-management', kind, 'new']);
   }
 
   onLaunchClick(launch: Project): void {
