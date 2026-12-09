@@ -149,7 +149,9 @@ export class InformationRequestDetailComponent {
     },
     {
       label: String(this.#translateService.instant('projectManagement.records.listTitle')),
-      routerLink: ['/project-management/projects', this.launchId()],
+      // The launch is a filter of the home table now, not a screen of its own (back keeps the home's filters).
+      routerLink: ['/project-management/projects'],
+      queryParams: { launch: this.launchId() },
       type: 'router',
     },
     { label: String(this.#translateService.instant('informationRequests.detail.title')), type: 'label' },
