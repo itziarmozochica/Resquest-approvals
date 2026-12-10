@@ -19,37 +19,60 @@
         }
         <div class="recipient-card__rows">
           @if (embedded) {
-            <!-- Person tile (list layout): channels as pills, language with its own floating label. -->
-            <div class="recipient-card__channels" role="group" [attr.aria-label]="'alertConfigForm.people.channels' | translate">
-              <ignt-pill-button
-                [label]="'alertConfigForm.people.channelEmail' | translate"
-                value="email"
-                [checked]="emailOn(row)"
-                [disabled]="disabled"
-                [icon]="emailOn(row) ? checkIcon : undefined"
-                (checkedChange)="onEmailToggle(row, $event)"
-                [attr.data-testid]="idPrefix + '-email-' + row.emailNorm"
-              />
-              <ignt-pill-button
-                [label]="'alertConfigForm.people.channelSlack' | translate"
-                value="slack"
-                [checked]="slackOn(row)"
-                [disabled]="disabled"
-                [icon]="slackOn(row) ? checkIcon : undefined"
-                (checkedChange)="onSlackToggle(row, $event)"
-                [attr.data-testid]="idPrefix + '-slack-' + row.emailNorm"
-              />
-              @if (isPermissionVisible()) {
+            <!-- Person tile (list layout): label | pills | field on the right. Cancel / Save close the last row. -->
+            <div class="recipient-card__grid">
+              <span class="recipient-card__grid-label">{{ 'alertConfigForm.people.channelLabel' | translate }}</span>
+              <div class="recipient-card__channels" role="group" [attr.aria-label]="'alertConfigForm.people.channels' | translate">
                 <ignt-pill-button
-                  [label]="'alertConfigForm.people.allowAccess' | translate"
-                  value="permission"
-                  [checked]="!!isPermissionOnByEmail()[row.emailNorm]"
+                  [label]="'alertConfigForm.people.channelEmail' | translate"
+                  value="email"
+                  [checked]="emailOn(row)"
                   [disabled]="disabled"
-                  [icon]="isPermissionOnByEmail()[row.emailNorm] ? checkIcon : undefined"
-                  (checkedChange)="onPermissionToggle(row, $event)"
-                  [attr.data-testid]="idPrefix + '-permission-' + row.emailNorm"
+                  [icon]="emailOn(row) ? checkIcon : undefined"
+                  (checkedChange)="onEmailToggle(row, $event)"
+                  [attr.data-testid]="idPrefix + '-email-' + row.emailNorm"
                 />
+                <ignt-pill-button
+                  [label]="'alertConfigForm.people.channelSlack' | translate"
+                  value="slack"
+                  [checked]="slackOn(row)"
+                  [disabled]="disabled"
+                  [icon]="slackOn(row) ? checkIcon : undefined"
+                  (checkedChange)="onSlackToggle(row, $event)"
+                  [attr.data-testid]="idPrefix + '-slack-' + row.emailNorm"
+                />
+              </div>
+              <div class="recipient-card__grid-aside">
+                @if (slackOn(row)) {
+                  <ignt-typeahead
+                    class="recipient-card__field"
+                    [fieldLabel]="'alertConfigForm.people.slackChannelOptional' | translate"
+                    [options]="slackChannelSelectOptions()"
+                    [selectedOption]="slackChannelOption(row)"
+                    [editable]="false"
+                    [disabled]="disabled"
+                    (selected)="onSlackChannelPick(row, $event.id)"
+                    [attr.data-testid]="idPrefix + '-slack-channel-' + row.emailNorm"
+                  />
+                }
+              </div>
+              @if (isPermissionVisible()) {
+                <span class="recipient-card__grid-label">{{ 'alertConfigForm.people.accessLabel' | translate }}</span>
+                <div class="recipient-card__channels">
+                  <ignt-pill-button
+                    [label]="'alertConfigForm.people.allowAccess' | translate"
+                    value="permission"
+                    [checked]="!!isPermissionOnByEmail()[row.emailNorm]"
+                    [disabled]="disabled"
+                    [icon]="isPermissionOnByEmail()[row.emailNorm] ? checkIcon : undefined"
+                    (checkedChange)="onPermissionToggle(row, $event)"
+                    [attr.data-testid]="idPrefix + '-permission-' + row.emailNorm"
+                  />
+                </div>
               }
+              <div class="recipient-card__grid-actions">
+                <ng-content select="[recipientCardActions]" />
+              </div>
             </div>
           }
           @if (!hideLanguage && !embedded) {
@@ -90,7 +113,7 @@
             />
           </div>
           }
-          @if (slackOn(row)) {
+          @if (slackOn(row) && !embedded) {
             <div class="recipient-card__row recipient-card__row--top">
               <div class="recipient-card__text">
                 <span class="recipient-card__label">{{ 'alertConfigForm.directory.slackChannel' | translate }}</span>

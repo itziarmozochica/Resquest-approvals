@@ -325,6 +325,23 @@ export class RecipientDeliveryTableComponent {
     this.slackChannels().map(channel => ({ id: channel.id, title: this.channelOptionLabel(channel) })),
   );
 
+  /** Person tile: "-" sends Slack to the person directly; a channel posts there instead. */
+  readonly #directSlackOption: SelectOption = { id: '', title: '-' };
+  readonly slackChannelSelectOptions = computed<SelectOption[]>(() => [this.#directSlackOption, ...this.channelSelectOptions()]);
+
+  slackChannelOption(row: AlertDirectoryRow): SelectOption {
+    const id = this.slackMode(row) === 'channel' ? this.channelIdFor(row) : '';
+    return this.slackChannelSelectOptions().find(option => option.id === id) ?? this.#directSlackOption;
+  }
+
+  onSlackChannelPick(row: AlertDirectoryRow, id: string): void {
+    if (!id) {
+      this.onModeIndividual(row);
+      return;
+    }
+    this.rowPatch.emit({ emailNorm: row.emailNorm, patch: { slackDelivery: 'channel', slackChannelId: this.#resolveChannelId(id) } });
+  }
+
   channelOptionById(id: string | null): SelectOption | undefined {
     return id ? this.channelSelectOptions().find(option => option.id === id) : undefined;
   }
