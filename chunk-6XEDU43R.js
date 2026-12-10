@@ -1,0 +1,1 @@
+import{Ka as e,La as o,Ma as r,Na as i,Oa as c}from"./chunk-PJF7SVGM.js";var n=(function(t){return t.accent="accent",t.danger="danger",t.info="info",t.positive="positive",t.warning="warning",t})(n||{}),g={[n.accent]:r,[n.danger]:e,[n.info]:o,[n.positive]:i,[n.warning]:c};export{n as a};
