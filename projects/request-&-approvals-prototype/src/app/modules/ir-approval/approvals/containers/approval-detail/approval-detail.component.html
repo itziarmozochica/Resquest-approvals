@@ -194,12 +194,12 @@
           }
         </ng-template>
 
-        @if (a.assets.length || (canAddItems() && addItemsKind(a))) {
+        @if (a.assets.length || hasUrlItems(a) || (canAddItems() && addItemsKind(a))) {
           <section class="approval-detail__assets approval-detail__assets-section" data-testid="approval-detail-assets">
             <header class="approval-detail__section-header">
               <div class="approval-detail__assets-title-group">
-                <h2 class="approval-detail__assets-title">{{ 'approvals.detail.assets' | translate }}</h2>
-                <span class="approval-detail__count" data-testid="approval-detail-assets-count">{{ a.assets.length }}</span>
+                <h2 class="approval-detail__assets-title">{{ (isUrlSection(a) ? 'approvals.detail.urls' : 'approvals.detail.assets') | translate }}</h2>
+                <span class="approval-detail__count" data-testid="approval-detail-assets-count">{{ isUrlSection(a) ? urlItems(a).length : a.assets.length }}</span>
               </div>
               <div class="approval-detail__assets-actions">
                 @if (a.driveFolderUrl) {
@@ -242,6 +242,187 @@
                   {{ 'approvals.detail.assetFilter.empty.' + assetFilter() | translate }}
                 </p>
               }
+            }
+
+            @if (hasUrlItems(a)) {
+              <!-- One card per URL, same pattern as the asset cards. -->
+              @if (selectableUrlIds(a).length > 1) {
+                <div class="approval-detail__bulk" data-testid="approval-detail-url-bulk">
+                  <div class="approval-detail__bulk-select">
+                    <ignt-button
+                      variant="tertiary"
+                      [label]="(allUrlsSelected(a) ? 'approvals.detail.itemActions.deselectAll' : 'approvals.detail.itemActions.selectAll') | translate"
+                      (click)="toggleSelectAllUrls(a)"
+                      data-testid="approval-detail-urls-select-all"
+                    />
+                    @if (selectedItemCount() > 0) {
+                      <ignt-tag class="approval-detail__bulk-count-tag" sentiment="info" variant="solid" data-testid="approval-detail-url-bulk-count">
+                        {{ 'approvals.detail.itemActions.selected' | translate: { count: selectedItemCount() } }}
+                      </ignt-tag>
+                    }
+                  </div>
+                  @if (selectedItemCount() > 0) {
+                    <div class="approval-detail__bulk-buttons">
+                      <ignt-button
+                        [label]="'approvals.detail.itemActions.approveSelected' | translate"
+                        [disabled]="actionInProgress() !== null"
+                        (click)="bulkReviewItems('APPROVE')"
+                        data-testid="approval-detail-url-bulk-approve"
+                      ></ignt-button>
+                      <ignt-button
+                        variant="secondary"
+                        sentiment="danger"
+                        [label]="'approvals.detail.itemActions.rejectSelected' | translate"
+                        [disabled]="actionInProgress() !== null"
+                        (click)="bulkReviewItems('REJECT')"
+                        data-testid="approval-detail-url-bulk-reject"
+                      ></ignt-button>
+                    </div>
+                  }
+                </div>
+              }
+              <ul class="approval-detail__item-list approval-detail__assets-list" data-testid="approval-detail-urls">
+                @for (item of urlItems(a); track item.id) {
+                  <li
+                    class="approval-detail__asset approval-detail__url-card"
+                    [class.approval-detail__asset--selected]="isItemSelected(item.id)"
+                    data-testid="approval-detail-url-item"
+                  >
+                    @if (selectableUrlIds(a).length > 1 && !item.informOnly && canDecideItem(a, item.id)) {
+                      <ignt-checkbox
+                        class="approval-detail__item-select"
+                        size="small"
+                        [checked]="isItemSelected(item.id)"
+                        [disabled]="actionInProgress() !== null"
+                        [dataTestId]="'approval-detail-item-select-' + item.id"
+                        (change)="toggleItemSelected(item.id, $event)"
+                      />
+                    }
+                    <div class="approval-detail__asset-info approval-detail__url-info">
+                      @if (item.description) {
+                        <span class="approval-detail__url-title">{{ item.description }}</span>
+                      }
+                      <a
+                        class="approval-detail__url-link"
+                        [href]="item.url"
+                        target="_blank"
+                        rel="noopener"
+                        [title]="item.url"
+                        [attr.data-testid]="'approval-detail-url-link-' + item.id"
+                      >{{ item.url }}</a>
+                      <div class="approval-detail__asset-meta">
+                        @if (item.informOnly) {
+                          <ignt-tag sentiment="info" variant="outline" data-status="inform_only" data-testid="approval-detail-url-inform">
+                            {{ 'approvals.detail.informOnly' | translate }}
+                          </ignt-tag>
+                        } @else {
+                          <ignt-tag
+                            class="approval-detail__item-status"
+                            [sentiment]="statusTagSentiment(item.status)"
+                            variant="outline"
+                            [attr.data-status]="statusKey(item.status)"
+                            [attr.data-testid]="'approval-detail-item-status-' + item.id"
+                          >
+                            {{ 'approvals.status.' + statusKey(item.status) | translate }}
+                          </ignt-tag>
+                        }
+                        @if (itemCommentCount(item.id) > 0 && canCommentOnUrl(a)) {
+                          <button
+                            type="button"
+                            class="approval-detail__comment-count"
+                            [attr.aria-label]="commentToggleLabel(item.id)"
+                            (click)="openCommentsModal(item)"
+                            [attr.data-testid]="'approval-detail-url-comment-count-' + item.id"
+                          >
+                            <fa-icon [icon]="['fal', 'comment-lines']" />{{ itemCommentCount(item.id) }}
+                          </button>
+                        } @else if (!item.informOnly && commentFor(item.id)) {
+                          <!-- Review comment without a thread: same icon + count as the assets; the text shows on hover. -->
+                          <span
+                            class="approval-detail__comment-count"
+                            [title]="commentFor(item.id)"
+                            [attr.aria-label]="commentFor(item.id)"
+                            data-testid="approval-detail-url-comment"
+                          >
+                            <fa-icon [icon]="['fal', 'comment-lines']" />1
+                          </span>
+                        }
+                      </div>
+                    </div>
+                    <div class="approval-detail__asset-actions">
+                      @if (!item.informOnly && canDecideItem(a, item.id) && !isDecidedStatus(item.status) && selectedItemCount() === 0) {
+                        <app-approval-item-review
+                          [control]="reviewDecisionControl(item.id)"
+                          [reviewable]="true"
+                          [busy]="reviewsBlocked(item.id)"
+                          (decisionRequested)="reviewItem(item.id, $event)"
+                        />
+                      }
+                      @if (
+                        canCommentOnUrl(a) ||
+                        canRemoveItem(a, item.id) ||
+                        (!item.informOnly && canDecideItem(a, item.id) && isDecidedStatus(item.status))
+                      ) {
+                        <button
+                          type="button"
+                          ignt-icon-button
+                          size="small"
+                          sentiment="tertiary"
+                          class="approval-detail__asset-menu"
+                          [icon]="['fas', 'ellipsis-v']"
+                          [igntMenuTriggerFor]="urlMenu"
+                          [disabled]="selectedItemCount() > 0"
+                          [attr.aria-label]="'approvals.detail.itemActions.more' | translate"
+                          [attr.data-testid]="'approval-detail-url-menu-' + item.id"
+                        ></button>
+                        <ng-template #urlMenu>
+                          <ignt-menu>
+                            @if (canCommentOnUrl(a)) {
+                              <ignt-menu-item
+                                [label]="'approvals.detail.comments.toggleEmpty' | translate"
+                                value="comments"
+                                (triggered)="openCommentsModal(item)"
+                                [attr.data-testid]="'approval-detail-url-comments-' + item.id"
+                              >
+                                <ignt-icon name="comment-lines" variant="light" size="base" />
+                              </ignt-menu-item>
+                            }
+                            @if (!item.informOnly && canDecideItem(a, item.id) && isDecidedStatus(item.status)) {
+                              @if (item.status === 'APPROVED') {
+                                <ignt-menu-item
+                                  [label]="'approvals.detail.itemActions.reject' | translate"
+                                  value="reject"
+                                  [disabled]="actionInProgress() !== null"
+                                  (triggered)="reviewItem(item.id, 'REJECT')"
+                                />
+                              } @else {
+                                <ignt-menu-item
+                                  [label]="'approvals.detail.itemActions.approve' | translate"
+                                  value="approve"
+                                  [disabled]="actionInProgress() !== null"
+                                  (triggered)="reviewItem(item.id, 'APPROVE')"
+                                />
+                              }
+                            }
+                            @if (canRemoveItem(a, item.id)) {
+                              <ignt-menu-item
+                                [label]="'common.remove' | translate"
+                                sentiment="danger"
+                                value="remove"
+                                [disabled]="actionInProgress() !== null"
+                                (triggered)="removeItem(item.id)"
+                                [attr.data-testid]="'approval-detail-url-remove-' + item.id"
+                              >
+                                <ignt-icon name="trash-can" variant="light" size="base" />
+                              </ignt-menu-item>
+                            }
+                          </ignt-menu>
+                        </ng-template>
+                      }
+                    </div>
+                  </li>
+                }
+              </ul>
             }
           </section>
         }
@@ -543,143 +724,6 @@
             </ul>
           }
         </ng-template>
-
-        @if (hasUrlItems(a)) {
-          <div class="approval-detail__box">
-            <section class="approval-detail__urls" data-testid="approval-detail-urls">
-              <h2>{{ 'approvals.new.payload.urls.title' | translate }}</h2>
-              <ng-container *ngTemplateOutlet="bulkActions; context: { a: a }"></ng-container>
-              <div [class.approval-detail__url-table-scroll]="canRemoveAnyUrlItem(a)">
-                <table class="approval-detail__url-table">
-                  <thead>
-                    <tr>
-                      @if (canReviewItems(a)) {
-                        <th class="approval-detail__url-col-select"></th>
-                      }
-                      <th>{{ 'approvals.detail.urlTable.url' | translate }}</th>
-                      <th>{{ 'approvals.detail.urlTable.comments' | translate }}</th>
-                      <th class="approval-detail__url-col-status">{{ 'approvals.detail.urlTable.status' | translate }}</th>
-                      @if (canRemoveAnyUrlItem(a)) {
-                        <th class="approval-detail__url-col-actions"></th>
-                      }
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (item of urlItems(a); track item.id) {
-                      <tr class="approval-detail__url-row" data-testid="approval-detail-url-item">
-                        @if (canReviewItems(a)) {
-                          <td class="approval-detail__url-col-select">
-                            @if (!item.informOnly && canDecideItem(a, item.id)) {
-                              <ignt-checkbox
-                                class="approval-detail__item-select"
-                                size="small"
-                                [checked]="isItemSelected(item.id)"
-                                [disabled]="actionInProgress() !== null"
-                                [dataTestId]="'approval-detail-item-select-' + item.id"
-                                (change)="toggleItemSelected(item.id, $event)"
-                              />
-                            }
-                          </td>
-                        }
-                        <td class="approval-detail__url-cell-url">
-                          <a [href]="item.url" target="_blank" rel="noopener" class="approval-detail__url-link">{{ item.url }}</a>
-                          @if (item.description) {
-                            <span class="approval-detail__url-desc">{{ item.description }}</span>
-                          }
-                        </td>
-                        <td class="approval-detail__url-cell-comment">
-                          <div class="approval-detail__url-comment">
-                            @if (!a.itemComments.enabled && !item.informOnly && commentFor(item.id)) {
-                              <span data-testid="approval-detail-url-comment">{{ commentFor(item.id) }}</span>
-                            }
-                            @if (canCommentOnUrl(a)) {
-                              <ignt-button
-                                class="approval-detail__url-comments-toggle"
-                                [variant]="hasItemComments(item.id) ? 'secondary' : 'tertiary'"
-                                [sentiment]="isCommentThreadOpen(item.id) || hasItemComments(item.id) ? 'brand' : 'neutral'"
-                                size="small"
-                                [leadingIcon]="commentsIcon"
-                                [label]="commentToggleLabel(item.id)"
-                                (click)="toggleCommentThread(item.id)"
-                                [attr.data-testid]="'approval-detail-url-comments-' + item.id"
-                              ></ignt-button>
-                            }
-                          </div>
-                        </td>
-                        <td class="approval-detail__url-col-status">
-                          @if (item.informOnly) {
-                            <ignt-tag sentiment="info" variant="outline" data-status="inform_only" data-testid="approval-detail-url-inform">
-                              {{ 'approvals.detail.informOnly' | translate }}
-                            </ignt-tag>
-                          } @else if (canDecideItem(a, item.id)) {
-                            <app-approval-item-review
-                              [control]="reviewDecisionControl(item.id)"
-                              [reviewable]="true"
-                              [busy]="reviewsBlocked(item.id)"
-                              (decisionRequested)="reviewItem(item.id, $event)"
-                            />
-                          } @else {
-                            <ignt-tag
-                              [sentiment]="statusTagSentiment(item.status)"
-                              variant="outline"
-                              [attr.data-status]="statusKey(item.status)"
-                            >
-                              {{ 'approvals.status.' + statusKey(item.status) | translate }}
-                            </ignt-tag>
-                          }
-                        </td>
-                        @if (canRemoveAnyUrlItem(a)) {
-                          <td class="approval-detail__url-col-actions">
-                            @if (canRemoveItem(a, item.id)) {
-                              <button
-                                type="button"
-                                ignt-icon-button
-                                [icon]="['fal', 'trash-can']"
-                                sentiment="tertiary"
-                                size="small"
-                                class="approval-detail__item-remove"
-                                [attr.aria-label]="'approvals.detail.removeItem.action' | translate"
-                                [disabled]="actionInProgress() !== null"
-                                (click)="removeItem(item.id)"
-                                [attr.data-testid]="'approval-detail-url-remove-' + item.id"
-                              ></button>
-                            }
-                          </td>
-                        }
-                      </tr>
-                      @if (canCommentOnUrl(a) && isCommentThreadMounted(item.id)) {
-                        <tr
-                          class="approval-detail__url-comments-row"
-                          [hidden]="!isCommentThreadOpen(item.id)"
-                          [attr.data-testid]="'approval-detail-url-comments-row-' + item.id"
-                        >
-                          <td [attr.colspan]="urlTableColumnCount(a)">
-                            <app-approval-item-comments
-                              [partnerId]="a.partnerId"
-                              [launchId]="launchId() || null"
-                              [approvalId]="a.id"
-                              [itemId]="item.id"
-                              [canPost]="a.itemComments.canPost"
-                              [mentionable]="a.itemComments.mentionable"
-                              [isHubPermissionsEnabled]="a.isHubPermissionsEnabled"
-                              [isMentionAccessAddBlocked]="savingAlerts()"
-                              (countChange)="onItemCommentCountChange(item.id, $event)"
-                              (accessChanged)="onItemCommentAccessChanged()"
-                              (commentEdited)="onItemCommentEdited()"
-                              (submittingChange)="onItemCommentSubmittingChange(item.id, $event)"
-                              (mentionAccessAddingChange)="onItemCommentMentionAccessAddingChange(item.id, $event)"
-                              (mentionAccessGranted)="onItemCommentMentionAccessGranted()"
-                            />
-                          </td>
-                        </tr>
-                      }
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </div>
-        }
 
         @if (hasSpreadsheetRows(a)) {
           <div class="approval-detail__box">

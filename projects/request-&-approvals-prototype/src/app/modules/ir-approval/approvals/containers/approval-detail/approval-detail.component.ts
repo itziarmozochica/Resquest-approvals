@@ -235,9 +235,19 @@ export class ApprovalDetailComponent {
   readonly assetFilter = signal<AssetFilter>('all');
   protected readonly assetFilters: readonly AssetFilter[] = ['all', 'pending', 'approved', 'rejected'];
   readonly commentsModalAssetId = signal<string | null>(null);
-  protected readonly commentsModalAsset = computed<ApprovalAsset | null>(() => {
+  /** Item whose comments the modal shows: an asset, or a URL (titled by its name, or the URL itself). */
+  protected readonly commentsModalAsset = computed<{ id: string; fileName: string } | null>(() => {
     const id = this.commentsModalAssetId();
-    return id === null ? null : (this.approval()?.assets.find(asset => asset.id === id) ?? null);
+    const approval = this.approval();
+    if (id === null || !approval) {
+      return null;
+    }
+    const asset = approval.assets.find(candidate => candidate.id === id);
+    if (asset) {
+      return asset;
+    }
+    const url = this.urlItems(approval).find(item => item.id === id);
+    return url ? { id: url.id, fileName: url.description || url.url } : null;
   });
   private readonly commentsModalTemplate = viewChild<TemplateRef<unknown>>('commentsModal');
   readonly previewFile = signal<PreviewFile | null>(null);
@@ -1193,7 +1203,7 @@ export class ApprovalDetailComponent {
   }
 
   /** Opens the whole conversation of an asset in a modal, as a thread of messages. */
-  openCommentsModal(asset: ApprovalAsset): void {
+  openCommentsModal(asset: { id: string }): void {
     const template = this.commentsModalTemplate();
     if (!template) {
       return;
@@ -2168,6 +2178,28 @@ export class ApprovalDetailComponent {
     const ids = this.allItemIds(approval);
     const selected = this.selectedItemIds();
     return ids.length > 0 && ids.every(id => selected.has(id));
+  }
+
+  /** URL-only approval: the section reads "URLs" and counts URLs instead of assets. */
+  isUrlSection(approval: Approval): boolean {
+    return approval.assets.length === 0 && (this.hasUrlItems(approval) || this.addItemsKind(approval) === 'url');
+  }
+
+  /** URLs the user can approve or reject right now (inform-only ones never enter the selection). */
+  selectableUrlIds(approval: Approval): string[] {
+    return this.reviewableUrlItems(approval)
+      .filter(item => this.canDecideItem(approval, item.id))
+      .map(item => item.id);
+  }
+
+  allUrlsSelected(approval: Approval): boolean {
+    const ids = this.selectableUrlIds(approval);
+    const selected = this.selectedItemIds();
+    return ids.length > 0 && ids.every(id => selected.has(id));
+  }
+
+  toggleSelectAllUrls(approval: Approval): void {
+    this.selectedItemIds.set(this.allUrlsSelected(approval) ? new Set<string>() : new Set(this.selectableUrlIds(approval)));
   }
 
   selectedItemCount(): number {

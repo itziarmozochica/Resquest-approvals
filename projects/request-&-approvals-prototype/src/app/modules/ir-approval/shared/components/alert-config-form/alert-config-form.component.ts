@@ -153,7 +153,18 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
   readonly validationModeSelectOptions: SelectOption[] = VALIDATION_MODE_OPTIONS.map(id => ({ id, title: this.#translate.instant('alertConfigForm.validationMode.options.' + id) }));
   readonly hourSelectOptions: SelectOption[] = HOUR_OPTIONS.map(id => ({ id, title: String(id) }));
   readonly timezoneSelectOptions: SelectOption[];
-  readonly localeSelectOptions: SelectOption[] = LOCALE_OPTIONS.map(id => ({ id, title: id.toUpperCase() }));
+  // Language names spelled out (English, Spanish…) so the filled selects read like the tile description.
+  readonly localeSelectOptions: SelectOption[] = LOCALE_OPTIONS.map(id => ({
+    id,
+    title: new Intl.DisplayNames(['en'], { type: 'language' }).of(id) ?? id.toUpperCase(),
+  }));
+  /** Bulk "Notify by": which channels the selected people get. */
+  readonly notifyBySelectOptions: SelectOption[] = (['email', 'slack', 'both'] as const).map(id => ({
+    id,
+    title: this.#translate.instant('alertConfigForm.people.notifyByOptions.' + id),
+  }));
+  /** Filled value of a bulk select when the selected people don't share it. */
+  readonly #mixedOption: SelectOption = { id: '__mixed__', title: '-' };
   /** Language subsection: checkbox that reveals one default language for every contact. */
   readonly useDefaultLanguage = signal(false);
 
@@ -341,9 +352,62 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
     this.selectedPeople.set(checked ? new Set(this.people().map(person => this.#personKey(person))) : new Set<string>());
   }
 
+  readonly #selectedEntries = computed(() => {
+    const selected = this.selectedPeople();
+    return this.people()
+      .filter(person => selected.has(this.#personKey(person)))
+      .map(person => this.#personEntry(person));
+  });
+
+  /** Filled with the language every selected person shares, or "-" when they differ. */
+  readonly bulkLocaleOption = computed<SelectOption | undefined>(() => {
+    const locales = new Set(this.#selectedEntries().map(entry => entry?.locale ?? this.form.controls.locale.value));
+    if (locales.size !== 1) {
+      return this.#mixedOption;
+    }
+    const [locale] = locales;
+    return this.localeSelectOptions.find(option => option.id === locale) ?? this.#mixedOption;
+  });
+
+  /** Filled with the channels every selected person shares, or "-" when they differ (or have none). */
+  readonly bulkNotifyByOption = computed<SelectOption | undefined>(() => {
+    const ids = new Set(this.#selectedEntries().map(entry => this.#notifyById(entry)));
+    if (ids.size !== 1) {
+      return this.#mixedOption;
+    }
+    const [id] = ids;
+    return this.notifyBySelectOptions.find(option => option.id === id) ?? this.#mixedOption;
+  });
+
+  #notifyById(entry: RecipientDelivery | undefined): string | null {
+    if (entry?.email && entry?.slack) {
+      return 'both';
+    }
+    if (entry?.email) {
+      return 'email';
+    }
+    return entry?.slack ? 'slack' : null;
+  }
+
   /** Bulk language: patches only the selected people, through the same row patches the edit form uses. */
   applyLocaleToSelected(locale: AlertLocale): void {
-    this.bulkLocale.set(locale);
+    this.#patchSelected(() => ({ locale }));
+  }
+
+  /** Bulk "Notify by": email, Slack or both for every selected person (Slack goes to each one individually). */
+  applyNotifyByToSelected(id: string): void {
+    const email = id === 'email' || id === 'both';
+    const slack = id === 'slack' || id === 'both';
+    this.#patchSelected(entry => ({
+      email,
+      slack,
+      slackDelivery: slack ? (entry?.slack ? entry.slackDelivery : 'individual') : undefined,
+      slackChannelId: slack && entry?.slack ? entry.slackChannelId : undefined,
+    }));
+  }
+
+  // The selection stays after a change, so the filled bulk selects show the value just applied.
+  #patchSelected(patchFor: (entry: RecipientDelivery | undefined) => Partial<RecipientDelivery>): void {
     const selected = this.selectedPeople();
     let partner = this.recipientDelivery();
     let pm = this.pmRecipientDelivery();
@@ -351,7 +415,7 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
       if (!selected.has(this.#personKey(person))) {
         continue;
       }
-      const event: RowPatch = { emailNorm: person.row.emailNorm, patch: { locale } };
+      const event: RowPatch = { emailNorm: person.row.emailNorm, patch: patchFor(this.#personEntry(person)) };
       if (person.kind === 'pm') {
         pm = this.#applyPatch(pm, event);
       } else {
@@ -360,9 +424,6 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
     }
     this.recipientDelivery.set(partner);
     this.pmRecipientDelivery.set(pm);
-    // The change is done: clear the selection so the tiles show their new language in the description.
-    this.selectedPeople.set(new Set<string>());
-    this.bulkLocale.set(null);
     this.#emit();
   }
 

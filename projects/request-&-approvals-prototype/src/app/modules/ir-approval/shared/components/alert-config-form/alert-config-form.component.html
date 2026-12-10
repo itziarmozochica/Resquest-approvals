@@ -351,15 +351,27 @@
             }
           </div>
           @if (selectedPeopleCount() > 0) {
-            <ignt-typeahead
-              class="people-list__bulk-language"
-              [fieldLabel]="'alertConfigForm.people.languageForSelected' | translate"
-              [options]="localeSelectOptions"
-              [selectedOption]="optionFor(localeSelectOptions, bulkLocale())"
-              [editable]="false"
-              (selected)="applyLocaleToSelected($event.id)"
-              data-testid="alert-config-people-bulk-language"
-            />
+            <!-- Filled with what the selected people share; "-" when they differ. -->
+            <div class="people-list__bulk-fields">
+              <ignt-typeahead
+                class="people-list__bulk-field"
+                [fieldLabel]="'alertConfigForm.people.notifyBy' | translate"
+                [options]="notifyBySelectOptions"
+                [selectedOption]="bulkNotifyByOption()"
+                [editable]="false"
+                (selected)="applyNotifyByToSelected($event.id)"
+                data-testid="alert-config-people-bulk-notify-by"
+              />
+              <ignt-typeahead
+                class="people-list__bulk-field"
+                [fieldLabel]="'alertConfigForm.people.communicationLanguage' | translate"
+                [options]="localeSelectOptions"
+                [selectedOption]="bulkLocaleOption()"
+                [editable]="false"
+                (selected)="applyLocaleToSelected($event.id)"
+                data-testid="alert-config-people-bulk-language"
+              />
+            </div>
           }
         </div>
       }
@@ -389,8 +401,20 @@
                     {{ (person.kind === 'pm' ? 'alertConfigForm.people.tagPm' : 'alertConfigForm.people.tagPartner') | translate }}
                   </ignt-tag>
                 </div>
-                <span class="people-list__tile-email">{{ personDescription(person) }}</span>
+                <span class="people-list__tile-email">{{ isEditingPerson(person) ? person.row.emailDisplay : personDescription(person) }}</span>
               </div>
+              @if (isEditingPerson(person) && !useDefaultLanguage()) {
+                <ignt-typeahead
+                  class="people-list__tile-language"
+                  [fieldLabel]="'alertConfigForm.people.communicationLanguage' | translate"
+                  [options]="localeSelectOptions"
+                  [selectedOption]="personLocaleOption(person)"
+                  [editable]="false"
+                  [disabled]="isPersonLanguageDisabled(person)"
+                  (selected)="setPersonLocale(person, $event.id)"
+                  [attr.data-testid]="'alert-config-person-locale-' + person.row.emailNorm"
+                />
+              }
               @if (!isEditingPerson(person) && !isPersonSelected(person)) {
                 <div class="people-list__tile-actions">
                   <button
@@ -440,7 +464,25 @@
                     (rowPatch)="patchPm($event)"
                     (overridePatch)="patchOverride($event)"
                     (overrideCommit)="commitOverride($event)"
-                  />
+                  >
+                  <div recipientCardActions class="people-list__form-actions">
+                    <ignt-button
+                      variant="secondary"
+                      sentiment="neutral"
+                      size="small"
+                      [label]="'common.cancel' | translate"
+                      (click)="cancelEditPerson()"
+                      data-testid="alert-config-person-cancel"
+                    />
+                    <ignt-button
+                      size="small"
+                      [label]="'common.save' | translate"
+                      [disabled]="disabled"
+                      (click)="saveEditPerson()"
+                      data-testid="alert-config-person-save"
+                    />
+                  </div>
+                </app-recipient-delivery-table>
                 } @else {
                   <app-recipient-delivery-table
                     idPrefix="partner"
@@ -461,38 +503,26 @@
                     (overridePatch)="patchOverride($event)"
                     (overrideCommit)="commitOverride($event)"
                     (applyLocaleToAll)="applyLocaleToAll($event)"
-                  />
-                }
-                <!-- Cancel / Save and the language on one line; the language closes the row, flush with the tile edge. -->
-                <div class="people-list__form-actions">
-                  <ignt-button
-                    variant="secondary"
-                    sentiment="neutral"
-                    size="small"
-                    [label]="'common.cancel' | translate"
-                    (click)="cancelEditPerson()"
-                    data-testid="alert-config-person-cancel"
-                  />
-                  <ignt-button
-                    size="small"
-                    [label]="'common.save' | translate"
-                    [disabled]="disabled"
-                    (click)="saveEditPerson()"
-                    data-testid="alert-config-person-save"
-                  />
-                  @if (!useDefaultLanguage()) {
-                    <ignt-typeahead
-                      class="people-list__form-language"
-                      [fieldLabel]="'alertConfigForm.people.communicationLanguage' | translate"
-                      [options]="localeSelectOptions"
-                      [selectedOption]="personLocaleOption(person)"
-                      [editable]="false"
-                      [disabled]="isPersonLanguageDisabled(person)"
-                      (selected)="setPersonLocale(person, $event.id)"
-                      [attr.data-testid]="'alert-config-person-locale-' + person.row.emailNorm"
+                  >
+                  <div recipientCardActions class="people-list__form-actions">
+                    <ignt-button
+                      variant="secondary"
+                      sentiment="neutral"
+                      size="small"
+                      [label]="'common.cancel' | translate"
+                      (click)="cancelEditPerson()"
+                      data-testid="alert-config-person-cancel"
                     />
-                  }
-                </div>
+                    <ignt-button
+                      size="small"
+                      [label]="'common.save' | translate"
+                      [disabled]="disabled"
+                      (click)="saveEditPerson()"
+                      data-testid="alert-config-person-save"
+                    />
+                  </div>
+                </app-recipient-delivery-table>
+                }
               </div>
             }
           </li>
