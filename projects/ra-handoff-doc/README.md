@@ -41,3 +41,13 @@ Off localhost the button goes to the prototype's folder on GitHub. When the docs
 ## Deploy
 
 Deployed together with the prototype at `/handoff/` (see the prototype's `docs/06-iterating-and-deploying.md`). On its own, any static host works.
+
+## Release feedback
+
+Feedback is left **in the prototype**: the "View as" dock has a **Feedback** button. Click it, click any part of any screen, write the comment and save. Each comment is tagged with the current release (`DESIGN_FEEDBACK_RELEASE` in the prototype's `src/app/shared/design-shortcuts/design-feedback.service.ts`, bump it with each release) and the screen it was left on.
+
+Every release on `versions.html` ends with a **Feedback** list of its comments: the checkbox marks one as done, and "on …" opens the prototype on that screen and points at the element.
+
+- Comments are stored in a Google Sheet through `feedback/apps-script.gs`, an Apps Script web app: one tab per release ("Release 4"…), with Date, Person, Where (links to the screen), Image (a capture of what was pointed at, saved in the Drive folder "R&A prototype feedback"), Comment and a Done checkbox that stays in sync with the handoff. Setup steps are at the top of that file; its URL (ends in `/exec`) goes in `feedback-config.js` here and in `DESIGN_FEEDBACK_ENDPOINT` in the prototype.
+- With no URL, comments stay in the browser that wrote them (localStorage). On GitHub Pages the prototype and the handoff share the site, so the same browser sees them in the Versions page.
+- Anyone with the link can add and tick comments: there is no login. The web app URL is public in this repo.

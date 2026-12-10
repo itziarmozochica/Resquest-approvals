@@ -2,6 +2,7 @@
 // Floating toggle to switch the viewer role (partner / partner manager / marketing staff). Do not implement.
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 
+import { DesignFeedbackService } from './design-feedback.service';
 import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-role.service';
 
 @Component({
@@ -18,6 +19,7 @@ import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-ro
       [style.top.px]="position()?.y"
       [style.right]="position() ? 'auto' : null"
       [style.bottom]="position() ? 'auto' : null"
+      data-design-feedback-ui
     >
       <!-- Drag the handle to move the toggle out of the way; double-click it to send it back to the corner. -->
       <span
@@ -41,6 +43,18 @@ import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-ro
           {{ option.label }}
         </button>
       }
+      <span class="role-toggle__divider" aria-hidden="true"></span>
+      <!-- Feedback: point at any part of the screen and leave a comment (listed on the handoff's Versions page). -->
+      <button
+        type="button"
+        class="role-toggle__option role-toggle__feedback"
+        [class.role-toggle__option--active]="feedbackActive()"
+        [attr.aria-pressed]="feedbackActive()"
+        (click)="toggleFeedback()"
+        data-testid="design-feedback-toggle"
+      >
+        Feedback
+      </button>
     </div>
   `,
   styles: `
@@ -84,6 +98,12 @@ import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-ro
       font: inherit;
       cursor: pointer;
     }
+    .role-toggle__divider {
+      width: 1px;
+      height: 20px;
+      margin: 0 4px;
+      background: #d9d9e0;
+    }
     .role-toggle__option--active {
       background: #1f1f2b;
       color: #fff;
@@ -93,6 +113,24 @@ import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-ro
 export class DesignViewerRoleToggleComponent {
   protected readonly service = inject(DesignViewerRoleService);
   protected readonly options = DESIGN_VIEWER_ROLES;
+  readonly #feedback = inject(DesignFeedbackService);
+  protected readonly feedbackActive = signal(false);
+
+  protected toggleFeedback(): void {
+    this.#feedback.toggle();
+    this.feedbackActive.set(this.#feedback.picking);
+    if (this.#feedback.picking) {
+      // Picking ends on its own (a click on the page, Esc): follow it so the button doesn't stay pressed.
+      const sync = (): void => {
+        if (this.#feedback.picking) {
+          requestAnimationFrame(sync);
+        } else {
+          this.feedbackActive.set(false);
+        }
+      };
+      requestAnimationFrame(sync);
+    }
+  }
   /** Top-left corner in the viewport once the toggle has been dragged; null keeps it in the bottom-right corner. */
   protected readonly position = signal<{ x: number; y: number } | null>(readStoredPosition());
 
