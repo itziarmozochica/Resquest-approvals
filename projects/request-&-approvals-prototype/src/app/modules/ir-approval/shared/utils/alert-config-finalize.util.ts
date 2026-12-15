@@ -252,3 +252,32 @@ export function finalizeAlertConfigForPersist(value: AlertConfigFormValue, direc
     },
   };
 }
+
+export interface AlertRecipientSummaryRow {
+  name: string;
+  email: string;
+  role: 'pm' | 'partner';
+  byEmail: boolean;
+  bySlack: boolean;
+}
+
+/** Review step: one row per notified person (PMs first), with name, email and how they are notified. */
+export function resolveAlertRecipientRows(value: AlertConfigFormValue, directories: AlertDirectories): AlertRecipientSummaryRow[] {
+  const rows = (delivery: Record<string, RecipientDelivery> | undefined, directory: AlertDirectoryRow[], role: 'pm' | 'partner') =>
+    directory
+      .map(row => ({ row, d: delivery?.[row.emailNorm] }))
+      .filter(({ d }) => Boolean(d && (d.email === true || d.slack === true)))
+      .map(({ row, d }) => ({
+        name: nameFromEmail(row.emailDisplay),
+        email: row.emailDisplay,
+        role,
+        byEmail: d?.email === true,
+        bySlack: d?.slack === true,
+      }));
+  return [...rows(value.pmRecipientDelivery, directories.pmDirectory, 'pm'), ...rows(value.recipientDelivery, directories.partnerDirectory, 'partner')];
+}
+
+function nameFromEmail(email: string): string {
+  const parts = (email.split('@')[0] ?? '').split(/[._-]+/).filter(Boolean);
+  return parts.length < 2 ? email : parts.map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()).join(' ');
+}

@@ -22,6 +22,9 @@ import { AlertDirectoryRow } from '@fz-original/app/shared/services/alert-direct
 import { AlertDirectoryService } from '@fz-original/app/shared/services/alert-directory/alert-directory.service';
 import { PartnerAlertSettingsService } from '@fz-original/app/shared/services/partner-alert-settings/partner-alert-settings.service';
 import { PartnerService } from '@fz-original/app/shared/services/partner/partner.service';
+import { faSlack } from '@fortawesome/free-brands-svg-icons';
+import { type IconProp } from '@fortawesome/fontawesome-svg-core';
+import { faEnvelope } from '@fortawesome/pro-regular-svg-icons';
 import { SlackChannel } from '@fz-original/app/shared/services/slack-channels/slack-channels.model';
 import { SlackChannelsService } from '@fz-original/app/shared/services/slack-channels/slack-channels.service';
 import { SlackUserIdOverrideService } from '@fz-original/app/shared/services/slack-user-id-override/slack-user-id-override.service';
@@ -62,6 +65,7 @@ import { withRecipientPermissions } from '../../utils/alert-config-payload.util'
 import { FeverContactPickerComponent } from './fever-contact-picker/fever-contact-picker.component';
 import { SectionHeaderComponent } from '../section-header/section-header.component';
 import { RecipientDeliveryTableComponent } from './recipient-delivery-table/recipient-delivery-table.component';
+import { ReminderTimePickerComponent } from '../reminder-time-picker/reminder-time-picker.component';
 
 interface AlertConfigScalarsForm {
   alertsEnabled: FormControl<boolean>;
@@ -109,6 +113,7 @@ interface RecipientsSnapshot {
     IgntToggleComponent,
     IgntButtonComponent,
     IgntCheckboxComponent,
+    ReminderTimePickerComponent,
     IgntDialogModule,
     IgntTypeaheadModule,
     IgntSwitchComponent,
@@ -457,15 +462,24 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
   }
 
   /** Tile description: email (when the name is not the email), channels and message language. */
+  /** How this person is notified, as tags with the email / Slack icon. */
+  readonly channelIcons = { email: faEnvelope, slack: faSlack } as unknown as Record<'email' | 'slack', IconProp>;
+  personChannels(person: NotifyPerson): { key: 'email' | 'slack'; labelKey: string }[] {
+    const entry = (person.kind === 'pm' ? this.pmRecipientDelivery() : this.recipientDelivery())[person.row.emailNorm];
+    const channels: { key: 'email' | 'slack'; labelKey: string }[] = [];
+    if (entry?.email) channels.push({ key: 'email', labelKey: 'alertConfigForm.people.channelNameEmail' });
+    if (entry?.slack) channels.push({ key: 'slack', labelKey: 'alertConfigForm.people.channelNameSlack' });
+    return channels;
+  }
+
   personDescription(person: NotifyPerson): string {
     const entry = (person.kind === 'pm' ? this.pmRecipientDelivery() : this.recipientDelivery())[person.row.emailNorm];
     const channels = [
       entry?.email ? this.#translate.instant('alertConfigForm.people.channelNameEmail') : null,
       entry?.slack ? this.#translate.instant('alertConfigForm.people.channelNameSlack') : null,
     ].filter((name): name is string => !!name);
-    const channelText = channels.length
-      ? this.#translate.instant('alertConfigForm.people.viaChannels', { channels: channels.join(' & ') })
-      : this.#translate.instant('alertConfigForm.people.noChannels');
+    // The channel now shows as tags with icons (personChannels); only "no channel" stays in the text.
+    const channelText = channels.length ? null : this.#translate.instant('alertConfigForm.people.noChannels');
     const locale = entry?.locale ?? this.form.controls.locale.value;
     const language = locale ? (new Intl.DisplayNames(['en'], { type: 'language' }).of(locale) ?? locale.toUpperCase()) : null;
     return [person.name !== person.row.emailDisplay ? person.row.emailDisplay : null, channelText, language]
@@ -496,6 +510,20 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
     }));
     return [...pms, ...partners];
   });
+
+  /** Reminders use each person's own timezone; ticking "Change timezone" shows the field to set one for everybody. */
+  readonly changeTimezone = signal(false);
+
+  /** People to notify, one group per role (PMs first, then partner users); empty groups are left out. */
+  readonly peopleGroups = computed(() =>
+    (['pm', 'partner'] as const)
+      .map(kind => ({
+        kind,
+        labelKey: kind === 'pm' ? 'alertConfigForm.people.groupPm' : 'alertConfigForm.people.groupPartner',
+        people: this.people().filter(person => person.kind === kind),
+      }))
+      .filter(group => group.people.length > 0),
+  );
 
   /** Add modal: optional feverup.com account typed under the partner list. */
   readonly feverAccountControl = new FormControl<string>('', { nonNullable: true });

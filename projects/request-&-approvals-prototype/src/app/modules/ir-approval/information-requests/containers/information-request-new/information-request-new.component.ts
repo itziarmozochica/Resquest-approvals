@@ -1,38 +1,54 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal, ViewChild } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, signal, viewChild, ViewChild } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 
-import { AlertConfigFormComponent } from '@fz-original/app/modules/ir-approval/shared/components/alert-config-form/alert-config-form.component';
-import { DescriptionPromptDialogComponent } from '@fz-original/app/modules/ir-approval/shared/components/description-prompt-dialog/description-prompt-dialog.component';
-import { FzWizardStepperComponent } from '@fz-original/app/modules/ir-approval/shared/components/fz-wizard-stepper/fz-wizard-stepper.component';
+import {
+  AlertConfigFormComponent,
+  PARTNER_USER_REQUIRED_ERROR,
+} from '@fz-original/app/modules/ir-approval/shared/components/alert-config-form/alert-config-form.component';
+import { ConfirmActionDialogComponent } from '@fz-original/app/modules/ir-approval/shared/components/confirm-action-dialog/confirm-action-dialog.component';
+import { ConfirmActionDialogData } from '@fz-original/app/modules/ir-approval/shared/components/confirm-action-dialog/confirm-action-dialog.model';
+import { StepActionBarComponent } from '@fz-original/app/modules/ir-approval/shared/components/step-action-bar/step-action-bar.component';
 import { AlertDirectories, FinalizeErrorMessage } from '@fz-original/app/modules/ir-approval/shared/models/alert-config-finalize.model';
 import { AlertConfigFormValue, createDefaultAlertConfig } from '@fz-original/app/modules/ir-approval/shared/models/alert-config.model';
-import {
-  DescriptionPromptDialogData,
-  DescriptionPromptDialogResult,
-} from '@fz-original/app/modules/ir-approval/shared/models/description-prompt-dialog.model';
-import { WizardStepView } from '@fz-original/app/modules/ir-approval/shared/models/fz-wizard-stepper.model';
 import { AlertConfigPrefetchService } from '@fz-original/app/modules/ir-approval/shared/services/alert-config-prefetch.service';
 import {
   describeFinalizeError,
-  resolveAlertRecipientDisplays,
+  resolveAlertRecipientDisplays, resolveAlertRecipientRows, type AlertRecipientSummaryRow,
 } from '@fz-original/app/modules/ir-approval/shared/utils/alert-config-finalize.util';
+import { RecipientsSummaryTableComponent } from '../../../shared/components/recipients-summary-table/recipients-summary-table.component';
 import { toAlertConfigPayload } from '@fz-original/app/modules/ir-approval/shared/utils/alert-config-payload.util';
 import { Project } from '@fz-original/app/modules/project-management/models/project.model';
 import { PROJECT_MANAGEMENT_QUICK_SETUP_FROM_IR_FLAG } from '@fz-original/app/modules/project-management/project-management.optimizely-features';
 import { ProjectsService } from '@fz-original/app/modules/project-management/services/projects.service';
+import { DesignViewerRoleService } from '@fz-original/app/shared/design-shortcuts/design-viewer-role.service';
+import { IgntTypeaheadModule } from '@fz-original/app/shared/layout/filters/ignt-typeahead/ignt-typeahead.module';
+import type { SelectOption } from '@fz-original/app/shared/layout/filters/select/select.interface';
 import { Partner } from '@fz-original/app/shared/models/partner/partner.model';
 import { OptimizelyService } from '@fz-original/app/shared/optimizely/optimizely.service';
 import { PartnerService } from '@fz-original/app/shared/services/partner/partner.service';
+import { ToastService } from '@fz-original/app/shared/services/toast/toast.service';
 import { UserService } from '@fz-original/app/shared/services/user/user.service';
-import { IgntButtonComponent, IgntDialogService } from '@ignite/common';
+import {
+  IgntBreadcrumbComponent,
+  IgntBreadcrumbItem,
+  IgntDialogService,
+  IgntOptionTileComponent,
+  IgntProgressStepperComponent,
+  IgntProgressStepperItem,
+} from '@ignite/common';
+import { AlertSentiment } from '@ignite/legacy/components/ignt-alert/ignt-alert.component';
+import { IgntFieldErrorComponent } from '@ignite/legacy/components/ignt-field-error/ignt-field-error.component';
+import { IgntInputFieldComponent } from '@ignite/legacy/components/ignt-input-field/ignt-input-field.component';
+import { IgntTagComponent } from '@ignite/legacy/components/ignt-tag/ignt-tag.component';
+import { IgntTextareaFieldComponent } from '@ignite/legacy/components/ignt-textarea-field/ignt-textarea-field.component';
 import { IgntWrapperCardComponent } from '@ignite/legacy/components/ignt-wrapper-card/ignt-wrapper-card.component';
-import { TranslateModule } from '@ngx-translate/core';
-import { filter, take } from 'rxjs/operators';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { Observable } from 'rxjs';
+import { filter, map, take } from 'rxjs/operators';
 
-import { LaunchPickerComponent } from '../../components/launch-picker/launch-picker.component';
 import { QuestionCustomizeCardComponent } from '../../components/question-customize-card/question-customize-card.component';
 import { InformationRequestQuestion } from '../../models/information-request-question.model';
 import { InformationRequestTemplateSummary } from '../../models/information-request-template.model';
@@ -51,8 +67,7 @@ export interface TemplateGroup {
 
 const TEMPLATE_GROUP_ORDER: readonly string[] = ['listing', 'marketing', 'information'];
 const OTHER_TEMPLATE_GROUP_KEY = 'other';
-const EVENT_WAITLIST_TEMPLATE_KEY = 'event_waitlist';
-const HIDDEN_TEMPLATE_KEYS = new Set<string>(['event_seating_map', 'legal', 'partner_info']);
+const HIDDEN_TEMPLATE_KEYS = new Set<string>(['event_seating_map', 'legal', 'partner_info', 'event_waitlist']);
 
 export function groupTemplates(templates: InformationRequestTemplateSummary[]): TemplateGroup[] {
   const byGroup = new Map<string, InformationRequestTemplateSummary[]>();
@@ -71,7 +86,39 @@ export function groupTemplates(templates: InformationRequestTemplateSummary[]): 
   return orderedKeys.map(key => ({ key, templates: byGroup.get(key)! }));
 }
 
-type WizardStep = 'template' | 'details' | 'alerts' | 'review';
+/** What kind of request a template is: shown inside its tile (B2BOPX-12). */
+export type RequestTemplateType = 'event' | 'marketing' | 'other';
+
+export function templateTypeOf(template: InformationRequestTemplateSummary): RequestTemplateType {
+  if (template.group === 'listing') {
+    return 'event';
+  }
+  return template.group === 'marketing' ? 'marketing' : 'other';
+}
+
+interface RequestTemplateOption {
+  key: string;
+  type: RequestTemplateType;
+  /** The label without its "Event · " / "Marketing · " prefix: the type is already shown in the tile. */
+  title: string;
+}
+
+const TEMPLATE_TYPE_ICONS: Readonly<Record<RequestTemplateType, string>> = {
+  event: 'calendar-day',
+  marketing: 'envelope',
+  other: 'file-lines',
+};
+
+/** Smallest width an option tile keeps its copy readable at, and the grid gap (foundations space-3). Same as New approval. */
+const TILE_MIN_WIDTH_PX = 168;
+const TILE_GAP_PX = 12;
+
+/** Typeahead id for "not linked to a launch": the typeahead needs a non-empty id. */
+const NO_LAUNCH_OPTION_ID = '__no-launch__';
+
+// B2BOPX-12: same process as New approval (B2BOPX-11). Template → Context (title, launch, due date and template),
+// Details stays as it is (pending the quick setup), Alerts → Notifications, Review → Summary.
+type WizardStep = 'context' | 'details' | 'alerts' | 'review';
 type WizardErrorKey = 'submitFailed' | 'templatesLoadFailed';
 
 interface WizardForm {
@@ -122,29 +169,38 @@ export function dueDateRangeValidator(control: AbstractControl): ValidationError
 @Component({
   selector: 'app-information-request-new',
   templateUrl: './information-request-new.component.html',
-  styleUrls: ['./information-request-new.component.scss'],
+  // The process layout is New approval's (header, stepper, content, sticky action bar), so both share its styles.
+  styleUrls: ['../../../approvals/containers/approval-new/approval-new.component.scss', './information-request-new.component.scss'],
   imports: [
+    RecipientsSummaryTableComponent,
     CommonModule,
     ReactiveFormsModule,
     TranslateModule,
-    IgntButtonComponent,
+    IgntBreadcrumbComponent,
+    IgntProgressStepperComponent,
+    IgntInputFieldComponent,
+    IgntTextareaFieldComponent,
+    IgntOptionTileComponent,
+    IgntTagComponent,
+    IgntFieldErrorComponent,
+    IgntTypeaheadModule,
     IgntWrapperCardComponent,
     AlertConfigFormComponent,
     QuestionCustomizeCardComponent,
-    FzWizardStepperComponent,
-    LaunchPickerComponent,
+    StepActionBarComponent,
   ],
   providers: [AlertConfigPrefetchService],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InformationRequestNewComponent {
-  readonly currentStep = signal<WizardStep>('template');
+  readonly steps: WizardStep[] = ['context', 'details', 'alerts', 'review'];
+  readonly currentStep = signal<WizardStep>('context');
   readonly submitting = signal<boolean>(false);
+  readonly created = signal<boolean>(false);
   readonly templatesLoading = signal<boolean>(true);
   readonly templates = signal<InformationRequestTemplateSummary[]>([]);
   readonly error = signal<WizardErrorKey | null>(null);
-  readonly steps: WizardStep[] = ['template', 'details', 'alerts', 'review'];
   readonly partnerId = signal<number | null>(null);
   readonly launchId = signal<string>('');
   readonly isStandalone = signal<boolean>(false);
@@ -153,36 +209,37 @@ export class InformationRequestNewComponent {
   readonly selectedProjectId = signal<string | null>(null);
   readonly projectDisplayCode = signal<string>('');
   readonly projectName = signal<string>('');
+  /** The launch's assigned PM: listed by default in "People to notify" on the Notifications step. */
+  readonly launchPmEmail = signal<string>('');
   readonly templateOverrides = signal<Record<string, QuestionOverridePayload>>({});
   readonly alertError = signal<FinalizeErrorMessage | null>(null);
+  /** Continue is always enabled; a failed attempt turns this on and each field shows what it still needs. */
+  readonly #showStepErrors = signal(false);
+  /** Set when Continue was refused on Notifications because no partner user is in the list. */
+  readonly #partnerUserMissing = signal(false);
   readonly currentUserEmail: string | null = inject(UserService).getUser()?.email ?? null;
   /**
-   * OPX-2912: with the flag on, the waitlist template is hidden (one main-plan template on the picker) and the
-   * "Event · Main event" template drops the question-customization card, so no template_overrides reach the payload.
-   * Every other template renders and behaves exactly as with the flag off.
+   * OPX-2912: with the flag on, the "Event · Main event" template drops the question-customization card,
+   * so no template_overrides reach the payload.
    */
   readonly #quickSetupFromIr: boolean = inject(OptimizelyService).isFeatureEnabled(PROJECT_MANAGEMENT_QUICK_SETUP_FROM_IR_FLAG) === true;
   readonly directoryProjectId = computed<string | null>(() => {
     const id = this.isStandalone() ? this.selectedProjectId() : this.launchId();
     return id || null;
   });
-  // Launch-scoped routes always carry one; standalone has three states — null (unanswered), '' ("no launch")
-  // and a real id. Only the last counts as selected, and both falsy states are excluded by design.
-  readonly #hasLaunchSelected = computed<boolean>(() => !this.isStandalone() || Boolean(this.selectedProjectId()));
   readonly currentStepIndex = computed<number>(() => this.steps.indexOf(this.currentStep()));
-  readonly stepViews = computed<WizardStepView[]>(() => {
-    const currentIdx = this.steps.indexOf(this.currentStep());
-    return this.steps.map((step, idx) => ({
-      id: step,
-      label: `informationRequests.new.steps.${step}`,
-      state: idx < currentIdx ? 'done' : idx === currentIdx ? 'current' : 'upcoming',
-    }));
+  readonly isFirstStep = computed(() => this.currentStepIndex() <= 0);
+  readonly isLastStep = computed(() => this.currentStepIndex() === this.steps.length - 1);
+
+  readonly #fb = inject(FormBuilder).nonNullable;
+  readonly form: FormGroup<WizardForm> = this.#fb.group<WizardForm>({
+    templateKey: this.#fb.control('', { validators: [Validators.required] }),
+    title: this.#fb.control('', { validators: [Validators.required] }),
+    description: this.#fb.control(''),
+    dueDate: this.#fb.control('', { validators: [Validators.required, dueDateRangeValidator] }),
+    alertConfig: new FormControl<AlertConfigFormValue | null>(createDefaultAlertConfig()),
   });
-
-  readonly form: FormGroup<WizardForm>;
-
-  readonly minDueDate: string;
-  readonly maxDueDate: string;
+  readonly #templateKeyValue = toSignal(this.form.controls.templateKey.valueChanges, { initialValue: '' });
 
   readonly #destroyRef = inject(DestroyRef);
   readonly #partnerService = inject(PartnerService);
@@ -191,28 +248,88 @@ export class InformationRequestNewComponent {
   readonly #activatedRoute = inject(ActivatedRoute);
   readonly #router = inject(Router);
   readonly #dialogService = inject(IgntDialogService);
+  readonly #translate = inject(TranslateService);
+  readonly #toastService = inject(ToastService);
   readonly #alertConfigPrefetch = inject(AlertConfigPrefetchService);
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: the «View as» toggle stands in for the user's real permissions.
+  readonly #viewerRole = inject(DesignViewerRoleService).role;
+
+  readonly stepperItems = computed<IgntProgressStepperItem[]>(() =>
+    this.steps.map(step => ({
+      id: step,
+      label: this.#translate.instant(`informationRequests.new.steps.${step}`),
+      description: this.#translate.instant(`informationRequests.new.stepDescriptions.${step}`),
+    })),
+  );
+
+  /** Project management › launch (opens the home filtered by it) › Create request, like New approval. */
+  readonly breadcrumbItems = computed<IgntBreadcrumbItem[]>(() => {
+    const launchId = this.directoryProjectId();
+    const launchName = this.projectName();
+    return [
+      { label: this.#translate.instant('projectManagement.records.breadcrumbRoot'), routerLink: ['/project-management/projects'], type: 'router' },
+      ...(launchId && launchName
+        ? [{ label: launchName, routerLink: ['/project-management/projects'], queryParams: { launch: launchId }, type: 'router' } as IgntBreadcrumbItem]
+        : []),
+      { label: this.#translate.instant('informationRequests.new.breadcrumb'), type: 'label' },
+    ];
+  });
+
+  /** Every template in one grid, ordered Event › Marketing › Other. Marketing staff only send marketing requests. */
+  readonly templateOptions = computed<RequestTemplateOption[]>(() =>
+    groupTemplates(this.templates().filter(template => !HIDDEN_TEMPLATE_KEYS.has(template.key)))
+      .flatMap(group => group.templates)
+      .filter(template => this.#viewerRole() !== 'marketing-staff' || templateTypeOf(template) === 'marketing')
+      .map(template => ({ key: template.key, type: templateTypeOf(template), title: stripTypePrefix(template.label) })),
+  );
+  readonly templateTypeIcons = TEMPLATE_TYPE_ICONS;
+
+  /** Width the template grid has, read from the page; 0 until it renders. */
+  readonly #tileGridWidth = signal(0);
+  private readonly tileGrid = viewChild<ElementRef<HTMLElement>>('tileGrid');
+  /** Same balanced rows as New approval: as many tiles per row as fit, never an uneven last row. */
+  readonly tileColumns = computed(() => {
+    const count = this.templateOptions().length;
+    const width = this.#tileGridWidth();
+    if (!count || !width) {
+      return Math.min(count, 3) || 1;
+    }
+    const fitting = Math.max(1, Math.floor((width + TILE_GAP_PX) / (TILE_MIN_WIDTH_PX + TILE_GAP_PX)));
+    const rows = Math.ceil(count / Math.min(fitting, count));
+    return Math.ceil(count / rows);
+  });
+  readonly #tileGridObserver = effect(onCleanup => {
+    const grid = this.tileGrid()?.nativeElement;
+    if (!grid) {
+      return;
+    }
+    const observer = new ResizeObserver(([entry]) => this.#tileGridWidth.set(entry.contentRect.width));
+    observer.observe(grid);
+    onCleanup(() => observer.disconnect());
+  });
+
+  /** Read-only launch field when the request is created from inside a launch. */
+  readonly fixedLaunchControl = new FormControl<string>('', { nonNullable: true });
+  readonly launchOptions = computed<SelectOption[]>(() => [
+    { id: NO_LAUNCH_OPTION_ID, title: this.#translate.instant('approvals.new.context.noLaunch') },
+    // "L498593984 | Name": the code identifies the launch and can be searched too.
+    ...this.availableProjects().map(project => ({
+      id: project.id,
+      title: project.displayCode ? `${project.displayCode} | ${project.name}` : project.name,
+      description: project.city ?? '',
+    })),
+  ]);
+  readonly selectedLaunchOption = computed<SelectOption | undefined>(() => {
+    const id = this.selectedProjectId();
+    return id === null ? undefined : this.launchOptions().find(option => option.id === (id || NO_LAUNCH_OPTION_ID));
+  });
 
   @ViewChild(AlertConfigFormComponent) private readonly alertConfigForm?: AlertConfigFormComponent;
   #finalizedAlertConfig: AlertConfigFormValue | null = null;
   #finalizedDirectories: AlertDirectories | null = null;
+  #exitConfirmed = false;
 
   constructor() {
-    const today = new Date();
-    this.minDueDate = toLocalIsoDate(today);
-    const maxDate = new Date(today);
-    maxDate.setFullYear(maxDate.getFullYear() + 1);
-    this.maxDueDate = toLocalIsoDate(maxDate);
-
-    const fb = inject(FormBuilder).nonNullable;
-    this.form = fb.group<WizardForm>({
-      templateKey: fb.control('', { validators: [Validators.required] }),
-      title: fb.control('', { validators: [Validators.required, Validators.minLength(3)] }),
-      description: fb.control(''),
-      dueDate: fb.control('', { validators: [Validators.required, dueDateRangeValidator] }),
-      alertConfig: new FormControl<AlertConfigFormValue | null>(createDefaultAlertConfig()),
-    });
-
     const routeProjectId = this.#activatedRoute.parent?.snapshot.paramMap.get('projectId') ?? '';
     this.launchId.set(routeProjectId);
     this.isStandalone.set(routeProjectId === '');
@@ -226,21 +343,16 @@ export class InformationRequestNewComponent {
       )
       .subscribe(partner => {
         this.partnerId.set(partner.id);
+        this.#loadTemplates(partner.id);
         if (this.isStandalone()) {
           this.#loadProjects(partner.id);
-          // Standalone: the project is chosen on the first step, so the prefetch waits for onProjectPicked().
         } else {
           this.#loadProjectDisplayCode(partner.id, this.launchId());
-          this.#loadTemplates(partner.id);
-          // Launch-scoped: the project is fixed by the route, so warm the alert-config reads now (step 1).
           this.#prefetchAlertDirectory();
         }
       });
   }
 
-  // Warms the alert-config directory/Slack reads so the (later) alerts step renders instantly. Called with the
-  // committed directory project (which may be null for a standalone "no launch"), matching the id the
-  // AlertConfigFormComponent later reads — so the on-mount request is served from cache instead of firing anew.
   #prefetchAlertDirectory(): void {
     const partnerId = this.partnerId();
     if (partnerId === null) {
@@ -250,48 +362,31 @@ export class InformationRequestNewComponent {
     this.#alertConfigPrefetch.prefetch(partnerId, this.directoryProjectId(), organizationId);
   }
 
-  onProjectPicked(projectId: string): void {
-    this.selectedProjectId.set(projectId);
-    // OPX-3072: switching launches can hide the already-selected template (main event after moving to
-    // "no launch"), so drop the stale selection instead of letting it survive invisibly to submit.
-    const selectedKey = this.form.controls.templateKey.value;
-    if (selectedKey && this.#isHiddenTemplate(selectedKey)) {
-      this.form.controls.templateKey.setValue('');
-      this.templateOverrides.set({});
-    }
-    const picked = this.availableProjects().find(project => project.id === projectId);
-    this.projectDisplayCode.set(picked?.displayCode ?? '');
-    this.projectName.set(picked?.name ?? '');
-    const partnerId = this.partnerId();
-    if (partnerId === null) {
+  onLaunchOptionSelected(option: SelectOption | null | undefined): void {
+    if (!option) {
       return;
     }
-    if (projectId) {
-      this.#loadTemplates(partnerId);
-    } else {
-      this.#loadFlatTemplates(partnerId);
-    }
-    // Standalone flow: the project is chosen on the first step, so this is where the directory prefetch starts.
+    this.onProjectPicked(option.id === NO_LAUNCH_OPTION_ID ? '' : option.id);
+  }
+
+  onProjectPicked(projectId: string): void {
+    this.selectedProjectId.set(projectId);
+    const picked = projectId ? this.availableProjects().find(project => project.id === projectId) : undefined;
+    this.projectDisplayCode.set(picked?.displayCode ?? '');
+    this.projectName.set(picked?.name ?? '');
+    this.launchPmEmail.set(picked?.pmEmail ?? '');
     this.#prefetchAlertDirectory();
   }
 
+  /** Picks the template; no automatic jump to the next step, like New approval. */
   selectTemplate(key: string): void {
-    this.form.controls.templateKey.setValue(key);
-    this.templateOverrides.set({});
-    // B21: selecting a template card advances to the next step immediately.
-    this.next();
+    if (this.form.controls.templateKey.value !== key) {
+      this.form.controls.templateKey.setValue(key);
+      this.templateOverrides.set({});
+    }
   }
 
-  groupedTemplates(): TemplateGroup[] {
-    return groupTemplates(this.templates().filter(template => !this.#isHiddenTemplate(template.key)));
-  }
-
-  templateGroupLabelKey(groupKey: string): string {
-    return `informationRequests.new.template.groups.${groupKey}`;
-  }
-
-  // A quick-setup "Event · Main event" IR must reach the hub without template_overrides, so that template
-  // drops the customization card; every other template keeps it.
+  // A quick-setup "Event · Main event" request must reach the hub without template_overrides.
   showQuestionCustomization(): boolean {
     return !(this.#quickSetupFromIr && this.form.controls.templateKey.value === MAIN_EVENT_REQUEST_TEMPLATE_KEY);
   }
@@ -299,6 +394,16 @@ export class InformationRequestNewComponent {
   selectedTemplate(): InformationRequestTemplateSummary | null {
     const key = this.form.controls.templateKey.value;
     return this.templates().find(t => t.key === key) ?? null;
+  }
+
+  selectedTemplateType(): RequestTemplateType | null {
+    const template = this.selectedTemplate();
+    return template ? templateTypeOf(template) : null;
+  }
+
+  selectedTemplateTitle(): string {
+    const template = this.selectedTemplate();
+    return template ? stripTypePrefix(template.label) : '';
   }
 
   templateQuestions(): InformationRequestQuestion[] {
@@ -335,25 +440,51 @@ export class InformationRequestNewComponent {
     this.updateOverride(questionId, { hidden });
   }
 
-  isStepValid(step: WizardStep): boolean {
-    if (step === 'template') {
-      const launchChosen = !this.isStandalone() || this.selectedProjectId() !== null;
-      return launchChosen && this.form.controls.templateKey.valid;
+  /** Whether Continue was refused for this reason; each field shows its own message. */
+  hasStepError(key: 'launch' | 'type'): boolean {
+    if (!this.#showStepErrors() || this.currentStep() !== 'context') {
+      return false;
     }
-    if (step === 'details') {
-      return this.form.controls.title.valid && this.form.controls.dueDate.valid;
+    return key === 'launch' ? this.isStandalone() && this.selectedProjectId() === null : !this.#templateKeyValue();
+  }
+
+  /** Messages for `ignt-input-field`'s `customFormErrors`: the field shows them under itself. */
+  titleErrors(): { type: string; message: string }[] {
+    return [{ type: 'required', message: this.#translate.instant('approvals.new.stepErrors.required') }];
+  }
+
+  dueDateErrors(): { type: string; message: string }[] {
+    return [
+      { type: 'required', message: this.#translate.instant('approvals.new.stepErrors.required') },
+      { type: 'dueDatePast', message: this.#translate.instant('informationRequests.new.errors.dueDatePast') },
+      { type: 'dueDateTooFar', message: this.#translate.instant('informationRequests.new.errors.dueDateTooFar') },
+      { type: 'dueDateFormat', message: this.#translate.instant('informationRequests.new.errors.dueDateFormat') },
+    ];
+  }
+
+  isStepValid(step: WizardStep): boolean {
+    if (step === 'context') {
+      const launchChosen = !this.isStandalone() || this.selectedProjectId() !== null;
+      return launchChosen && !!this.#templateKeyValue() && this.form.controls.title.valid && this.form.controls.dueDate.valid;
     }
     return true;
   }
 
-  openDatePicker(event: Event): void {
-    (event.target as HTMLInputElement).showPicker?.();
+  /** Clicking anywhere on a date field opens the browser's date picker, not only its calendar icon. */
+  openDatePickerIn(event: Event): void {
+    const input = (event.currentTarget as HTMLElement).querySelector<HTMLInputElement>('input[type="date"]');
+    try {
+      input?.showPicker?.();
+    } catch {
+      // showPicker throws when the page has no user activation; the field stays usable by typing.
+    }
   }
 
-  dueDateHint(): string {
-    return this.currentStep() === 'details' && this.form.controls.dueDate.invalid
-      ? 'informationRequests.new.actions.dueDateMissingHint'
-      : '';
+  /** Review step: notified people as table rows (name, email, role, channels). */
+  reviewRecipientRows(): AlertRecipientSummaryRow[] {
+    const config = this.#finalizedAlertConfig;
+    const directories = this.#finalizedDirectories;
+    return config?.alertsEnabled && directories ? resolveAlertRecipientRows(config, directories) : [];
   }
 
   reviewRecipients(): { partners: string[]; fever: string[] } {
@@ -377,79 +508,96 @@ export class InformationRequestNewComponent {
   }
 
   next(): void {
-    const index = this.steps.indexOf(this.currentStep());
+    const index = this.currentStepIndex();
     if (index >= this.steps.length - 1) {
       return;
     }
     const step = this.currentStep();
     if (!this.isStepValid(step)) {
+      this.form.markAllAsTouched();
+      this.#showStepErrors.set(true);
+      this.#revealFieldErrors();
       return;
     }
     if (step === 'alerts' && !this.#gateAlerts()) {
       return;
     }
+    this.#showStepErrors.set(false);
     this.currentStep.set(this.steps[index + 1]);
   }
 
   previous(): void {
     this.alertError.set(null);
-    const index = this.steps.indexOf(this.currentStep());
+    this.#partnerUserMissing.set(false);
+    this.#showStepErrors.set(false);
+    const index = this.currentStepIndex();
     if (index > 0) {
       this.currentStep.set(this.steps[index - 1]);
     }
   }
 
   onStepSelect(index: number): void {
-    const steps = this.steps;
-    const currentIndex = steps.indexOf(this.currentStep());
-    if (index < 0 || index >= steps.length || index === currentIndex) {
+    const currentIndex = this.currentStepIndex();
+    if (index < 0 || index >= this.steps.length || index === currentIndex) {
       return;
     }
     this.alertError.set(null);
     if (index < currentIndex) {
-      this.currentStep.set(steps[index]);
+      this.currentStep.set(this.steps[index]);
       return;
     }
     for (let i = currentIndex; i < index; i++) {
-      if (!this.isStepValid(steps[i]) || (steps[i] === 'alerts' && !this.#gateAlerts())) {
-        this.currentStep.set(steps[i]);
+      const step = this.steps[i];
+      if (!this.isStepValid(step) || (step === 'alerts' && !this.#gateAlerts())) {
+        this.currentStep.set(step);
+        this.#showStepErrors.set(true);
+        setTimeout(() => this.#revealFieldErrors());
         return;
       }
     }
-    this.currentStep.set(steps[index]);
+    this.currentStep.set(this.steps[index]);
+  }
+
+  /** `ignt-input-field` only shows an error after its control reports INVALID, so re-run the checks of the empty fields. */
+  #revealFieldErrors(): void {
+    [this.form.controls.title, this.form.controls.dueDate].forEach(control => {
+      control.markAsTouched();
+      control.updateValueAndValidity();
+    });
   }
 
   cancel(): void {
-    const projectId = this.#effectiveProjectId();
-    if (projectId) {
-      this.#router.navigate(['/project-management/projects', projectId, 'information-requests']);
-    } else {
-      this.#router.navigate(['/project-management/information-requests']);
-    }
+    // Same as New approval: back to Project management (the exit guard asks first).
+    this.#router.navigate(['/project-management/projects']);
   }
 
-  submit(): void {
-    const partnerId = this.partnerId();
-    if (!this.form.valid || this.submitting() || partnerId === null || this.selectedTemplate() === null) {
-      return;
+  /**
+   * Leaving the creation (Cancel, the breadcrumb or any other link) always asks first, with the usual cancel
+   * confirmation: "Keep editing" on the left, "Cancel creation" (danger) on the right.
+   */
+  canDeactivate(): boolean | Observable<boolean> {
+    if (this.#exitConfirmed || this.created() || this.submitting()) {
+      return true;
     }
-    // On send, prompt for an optional description (may be left blank), then create.
-    this.#dialogService
-      .openModal<DescriptionPromptDialogResult, DescriptionPromptDialogData>(DescriptionPromptDialogComponent, {
+    return this.#dialogService
+      .openModal<boolean, ConfirmActionDialogData>(ConfirmActionDialogComponent, {
         size: 'sm',
-        data: { value: this.form.controls.description.value },
+        data: {
+          kind: 'cancel',
+          actionLabel: this.#translate.instant('approvals.new.cancelConfirm.action'),
+          dismissLabel: this.#translate.instant('approvals.new.cancelConfirm.keepEditing'),
+          description: this.#translate.instant('approvals.new.cancelConfirm.description'),
+          question: this.#translate.instant('approvals.new.cancelConfirm.question'),
+        },
       })
-      .closed$.pipe(take(1), takeUntilDestroyed(this.#destroyRef))
-      .subscribe(description => {
-        if (description === undefined) {
-          return;
-        }
-        this.form.controls.description.setValue(description);
-        this.#dispatchCreate();
-      });
+      .closed$.pipe(
+        take(1),
+        map(confirmed => confirmed === true),
+      );
   }
 
-  #dispatchCreate(): void {
+  /** Additional comments are typed on the Summary step, so sending creates the request straight away. */
+  submit(): void {
     const partnerId = this.partnerId();
     const template = this.selectedTemplate();
     if (!this.form.valid || this.submitting() || partnerId === null || template === null) {
@@ -483,14 +631,20 @@ export class InformationRequestNewComponent {
           this.error.set('submitFailed');
           return;
         }
-        // A new request is created PENDING, so it joins the server-derived pending counters straight
-        // away and the cached projects list would otherwise report one too few.
         this.#projectsService.invalidate(partnerId);
-        if (projectId) {
-          this.#router.navigate(['/project-management/projects', projectId, 'information-requests', response.data.id]);
-        } else {
-          this.#router.navigate(['/project-management/information-requests', response.data.id]);
-        }
+        this.#exitConfirmed = true;
+        this.created.set(true);
+        // Submitted: open the new request, with a confirmation toast (same as New approval).
+        this.#router.navigate(
+          projectId
+            ? ['/project-management/projects', projectId, 'information-requests', response.data.id]
+            : ['/project-management/information-requests', response.data.id],
+        );
+        this.#toastService.add({
+          autoHide: true,
+          message: this.#translate.instant('informationRequests.new.createdToast'),
+          sentiment: AlertSentiment.positive,
+        });
       },
       error: () => {
         this.submitting.set(false);
@@ -511,6 +665,12 @@ export class InformationRequestNewComponent {
       return true;
     }
     const result = form.finalize();
+    this.#partnerUserMissing.set(result.ok === false && result.error === PARTNER_USER_REQUIRED_ERROR);
+    if (result.ok === false && result.error === PARTNER_USER_REQUIRED_ERROR) {
+      // The message is shown inline under the people list.
+      form.showValidationErrors();
+      return false;
+    }
     if (result.ok === false) {
       this.alertError.set(describeFinalizeError(result.error));
       return false;
@@ -541,27 +701,6 @@ export class InformationRequestNewComponent {
       });
   }
 
-  #loadFlatTemplates(partnerId: number): void {
-    this.templatesLoading.set(true);
-    this.#service
-      .listTemplatesForPartner(partnerId)
-      .pipe(takeUntilDestroyed(this.#destroyRef))
-      .subscribe({
-        next: response => {
-          this.templatesLoading.set(false);
-          if (response.error || !response.data) {
-            this.error.set('templatesLoadFailed');
-            return;
-          }
-          this.templates.set(response.data);
-        },
-        error: () => {
-          this.templatesLoading.set(false);
-          this.error.set('templatesLoadFailed');
-        },
-      });
-  }
-
   #loadProjectDisplayCode(partnerId: number, projectId: string): void {
     this.#projectsService
       .get(partnerId, projectId)
@@ -571,6 +710,8 @@ export class InformationRequestNewComponent {
           if (response.data) {
             this.projectDisplayCode.set(response.data.displayCode ?? '');
             this.projectName.set(response.data.name ?? '');
+            this.launchPmEmail.set(response.data.pmEmail ?? '');
+            this.fixedLaunchControl.setValue(response.data.displayCode ? `${response.data.displayCode} | ${response.data.name}` : (response.data.name ?? ''));
           }
         },
       });
@@ -586,6 +727,12 @@ export class InformationRequestNewComponent {
           this.projectsLoading.set(false);
           if (response.data) {
             this.availableProjects.set(response.data);
+            // Coming from the home filtered by a launch (?launch=<id>), that launch is preselected;
+            // otherwise it starts as "Not linked to a launch", which the user can change.
+            const launchParam = this.#activatedRoute.snapshot.queryParamMap.get('launch');
+            if (this.selectedProjectId() === null) {
+              this.onProjectPicked(launchParam && response.data.some(project => project.id === launchParam) ? launchParam : '');
+            }
           }
         },
         error: () => {
@@ -593,17 +740,10 @@ export class InformationRequestNewComponent {
         },
       });
   }
+}
 
-  #isHiddenTemplate(key: string): boolean {
-    if (HIDDEN_TEMPLATE_KEYS.has(key)) {
-      return true;
-    }
-    // OPX-3084: the main-event template exists only to drive a launch quick setup, so it is off the picker
-    // entirely while the flag is off. OPX-3072: with the flag on it is on offer once a launch is actually
-    // selected — neither the unanswered launch question nor an explicit "no launch" qualifies.
-    if (!this.#quickSetupFromIr) {
-      return key === MAIN_EVENT_REQUEST_TEMPLATE_KEY;
-    }
-    return key === EVENT_WAITLIST_TEMPLATE_KEY || (key === MAIN_EVENT_REQUEST_TEMPLATE_KEY && !this.#hasLaunchSelected());
-  }
+/** "Event · Main event" → "Main event": the tile already says which type it is. */
+function stripTypePrefix(label: string): string {
+  const parts = label.split(' · ');
+  return parts.length > 1 && /^(event|marketing)$/i.test(parts[0].trim()) ? parts.slice(1).join(' · ') : label;
 }

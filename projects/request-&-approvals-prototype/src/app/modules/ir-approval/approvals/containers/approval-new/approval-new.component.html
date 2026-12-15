@@ -42,7 +42,7 @@
                     [selectedOption]="selectedLaunchOption()"
                     [fieldLabel]="'approvals.new.context.launch.title' | translate"
                     [minSearchLength]="0"
-                    container="body"
+                    [detachedPopup]="true"
                     (selected)="onLaunchOptionSelected($event)"
                     [error]="hasStepError('launch')"
                     [errorMessage]="hasStepError('launch') ? ('approvals.new.stepErrors.launch' | translate) : null"
@@ -73,6 +73,11 @@
 
             <fieldset class="approval-new__context-block">
               <legend class="approval-new__context-title">{{ 'approvals.new.context.type.title' | translate }}</legend>
+              @if (typesLimitedByLaunch()) {
+                <p class="approval-new__context-hint" data-testid="approval-new-types-by-launch">
+                  {{ (directoryProjectId() ? 'approvals.new.context.type.limitedByLaunch' : 'approvals.new.context.type.limitedNoLaunch') | translate }}
+                </p>
+              }
               <div #tileGrid class="approval-new__tile-grid" [style.--tile-columns]="tileColumns()">
                 @for (option of typeOptions(); track option.subtype) {
                   <ignt-option-tile
@@ -398,17 +403,12 @@
                 <div class="approval-new__summary-item approval-new__summary-item--wide">
                   <dt>{{ 'approvals.new.summary.notifyTitle' | translate }}</dt>
                   <dd data-testid="approval-new-summary-recipients">
-                    @if (recipients.partners.length || recipients.fever.length) {
-                      <span class="approval-new__summary-tags">
-                        @for (email of recipients.fever; track email) {
-                          <ignt-tag sentiment="sharp" variant="outline">{{ email }} · {{ 'approvals.new.summary.rolePm' | translate }}</ignt-tag>
-                        }
-                        @for (email of recipients.partners; track email) {
-                          <ignt-tag sentiment="sharp" variant="outline">{{ email }} · {{ 'approvals.new.summary.rolePartner' | translate }}</ignt-tag>
-                        }
-                      </span>
-                    } @else {
-                      {{ 'approvals.new.summary.notifyNone' | translate }}
+                    @if (reviewRecipientRows(); as rows) {
+                      @if (rows.length) {
+                        <app-recipients-summary-table [rows]="rows" />
+                      } @else {
+                        {{ 'approvals.new.summary.notifyNone' | translate }}
+                      }
                     }
                   </dd>
                 </div>

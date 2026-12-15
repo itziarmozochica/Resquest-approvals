@@ -209,7 +209,18 @@
 
   <!-- Shared by both layouts; declared inside the form so formControlName finds the group. -->
   <ng-template #scheduleFields>
+  <!-- Time to remind first, then how often. The timezone is each person's own unless "Change timezone" is ticked. -->
   <div class="alert-config-form__schedule-grid">
+    <div class="alert-config-form__field">
+      <app-reminder-time-picker
+        [label]="'alertConfigForm.localHour.timeLabel' | translate"
+        [hour]="form.controls.reminderLocalHour.value"
+        [disabled]="disabled"
+        (hourChange)="pickOption('reminderLocalHour', { id: $event })"
+        data-testid="alert-config-local-hour"
+      />
+    </div>
+
     <div class="alert-config-form__field">
       <ignt-typeahead
         [fieldLabel]="'alertConfigForm.frequency.label' | translate"
@@ -220,8 +231,19 @@
         data-testid="alert-config-frequency"
       />
     </div>
+  </div>
 
-    <div class="alert-config-form__field">
+  <ignt-checkbox
+    size="small"
+    [checked]="changeTimezone()"
+    [disabled]="disabled"
+    [label]="'alertConfigForm.timezone.change' | translate"
+    [dataTestId]="'alert-config-timezone-change'"
+    (change)="changeTimezone.set($event)"
+  />
+
+  @if (changeTimezone()) {
+    <div class="alert-config-form__field alert-config-form__timezone">
       <ignt-typeahead
         [fieldLabel]="'alertConfigForm.timezone.label' | translate"
         [options]="timezoneSelectOptions"
@@ -230,18 +252,7 @@
         data-testid="alert-config-timezone"
       />
     </div>
-
-    <div class="alert-config-form__field">
-      <ignt-typeahead
-        [fieldLabel]="'alertConfigForm.localHour.label' | translate"
-        [options]="hourSelectOptions"
-        [selectedOption]="optionFor(hourSelectOptions, form.controls.reminderLocalHour.value)"
-        [editable]="false"
-        (selected)="pickOption('reminderLocalHour', $event)"
-        data-testid="alert-config-local-hour"
-      />
-    </div>
-  </div>
+  }
 
   @if (showCustomDays()) {
     <div class="alert-config-form__field">
@@ -375,159 +386,169 @@
           }
         </div>
       }
-      <ul class="people-list__list">
-        @for (person of people(); track trackPerson($index, person)) {
-          <li
-            class="people-list__tile"
-            [class.people-list__tile--selected]="isPersonSelected(person)"
-            [attr.data-testid]="'alert-config-person-' + person.row.emailNorm"
-          >
-            <div class="people-list__tile-head">
-              @if (people().length > 1) {
-                <ignt-checkbox
-                  class="people-list__tile-check"
-                  size="small"
-                  [checked]="isPersonSelected(person)"
-                  [disabled]="disabled"
-                  [ariaLabel]="person.name"
-                  [dataTestId]="'alert-config-person-select-' + person.row.emailNorm"
-                  (change)="togglePersonSelected(person, $event)"
-                />
-              }
-              <div class="people-list__tile-text">
-                <div class="people-list__tile-title">
-                  <span class="people-list__tile-name">{{ person.name }}</span>
-                  <ignt-tag sentiment="sharp" variant="outline">
-                    {{ (person.kind === 'pm' ? 'alertConfigForm.people.tagPm' : 'alertConfigForm.people.tagPartner') | translate }}
-                  </ignt-tag>
-                </div>
-                <span class="people-list__tile-email">{{ isEditingPerson(person) ? person.row.emailDisplay : personDescription(person) }}</span>
-              </div>
-              @if (isEditingPerson(person) && !useDefaultLanguage()) {
-                <ignt-typeahead
-                  class="people-list__tile-language"
-                  [fieldLabel]="'alertConfigForm.people.communicationLanguage' | translate"
-                  [options]="localeSelectOptions"
-                  [selectedOption]="personLocaleOption(person)"
-                  [editable]="false"
-                  [disabled]="isPersonLanguageDisabled(person)"
-                  (selected)="setPersonLocale(person, $event.id)"
-                  [attr.data-testid]="'alert-config-person-locale-' + person.row.emailNorm"
-                />
-              }
-              @if (!isEditingPerson(person) && !isPersonSelected(person)) {
-                <div class="people-list__tile-actions">
-                  <button
-                    ignt-icon-button
-                    type="button"
-                    size="small"
-                    sentiment="tertiary"
-                    [icon]="['fas', 'pen']"
-                    [disabled]="disabled || editingPerson() !== null"
-                    [attr.aria-label]="'alertConfigForm.people.edit' | translate"
-                    (click)="startEditPerson(person)"
-                    [attr.data-testid]="'alert-config-person-edit-' + person.row.emailNorm"
-                  ></button>
-                  <button
-                    ignt-icon-button
-                    type="button"
-                    size="small"
-                    sentiment="tertiary"
-                    variant="danger"
-                    [icon]="['fas', 'trash-can']"
-                    [disabled]="disabled"
-                    [attr.aria-label]="'alertConfigForm.people.remove' | translate"
-                    (click)="removePerson(person)"
-                    [attr.data-testid]="'alert-config-person-remove-' + person.row.emailNorm"
-                  ></button>
-                </div>
-              }
-            </div>
-            @if (isEditingPerson(person)) {
-              <div class="people-list__form" data-testid="alert-config-person-form">
-                @if (person.kind === 'pm') {
-                  <app-recipient-delivery-table
-                    idPrefix="pm"
-                    layout="cards"
-                    [embedded]="true"
-                    [hideLanguage]="true"
-                    [showFilter]="false"
-                    [rows]="[person.row]"
-                    [delivery]="pmRecipientDelivery()"
-                    [overrides]="slackUserIdOverrides()"
-                    [slackChannels]="slackChannels()"
-                    [defaultLocale]="form.controls.locale.value"
-                    [localeOptions]="localeOptions"
-                    [disabled]="disabled"
-                    [emailDefaultsOn]="false"
-                    (applyLocaleToAll)="applyLocaleToAll($event)"
-                    (rowPatch)="patchPm($event)"
-                    (overridePatch)="patchOverride($event)"
-                    (overrideCommit)="commitOverride($event)"
-                  >
-                  <div recipientCardActions class="people-list__form-actions">
-                    <ignt-button
-                      variant="secondary"
-                      sentiment="neutral"
+      <!-- Grouped by role with a small label (same style as "Pending" on the home), instead of a tag per person. -->
+      @for (group of peopleGroups(); track group.kind) {
+        <div class="people-list__group" [attr.data-testid]="'alert-config-people-group-' + group.kind">
+          <span class="people-list__group-label">{{ group.labelKey | translate }}</span>
+          <ul class="people-list__list">
+            @for (person of group.people; track trackPerson($index, person)) {
+              <li
+                class="people-list__tile"
+                [class.people-list__tile--selected]="isPersonSelected(person)"
+                [attr.data-testid]="'alert-config-person-' + person.row.emailNorm"
+              >
+                <div class="people-list__tile-head">
+                  @if (people().length > 1) {
+                    <ignt-checkbox
+                      class="people-list__tile-check"
                       size="small"
-                      [label]="'common.cancel' | translate"
-                      (click)="cancelEditPerson()"
-                      data-testid="alert-config-person-cancel"
-                    />
-                    <ignt-button
-                      size="small"
-                      [label]="'common.save' | translate"
+                      [checked]="isPersonSelected(person)"
                       [disabled]="disabled"
-                      (click)="saveEditPerson()"
-                      data-testid="alert-config-person-save"
+                      [ariaLabel]="person.name"
+                      [dataTestId]="'alert-config-person-select-' + person.row.emailNorm"
+                      (change)="togglePersonSelected(person, $event)"
                     />
-                  </div>
-                </app-recipient-delivery-table>
-                } @else {
-                  <app-recipient-delivery-table
-                    idPrefix="partner"
-                    layout="cards"
-                    [embedded]="true"
-                    [hideLanguage]="true"
-                    [showFilter]="false"
-                    [rows]="[person.row]"
-                    [delivery]="recipientDelivery()"
-                    [overrides]="slackUserIdOverrides()"
-                    [slackChannels]="slackChannels()"
-                    [defaultLocale]="form.controls.locale.value"
-                    [localeOptions]="localeOptions"
-                    [disabled]="disabled"
-                    [emailDefaultsOn]="false"
-                    [isPermissionVisible]="true"
-                    (rowPatch)="patchPartner($event)"
-                    (overridePatch)="patchOverride($event)"
-                    (overrideCommit)="commitOverride($event)"
-                    (applyLocaleToAll)="applyLocaleToAll($event)"
-                  >
-                  <div recipientCardActions class="people-list__form-actions">
-                    <ignt-button
-                      variant="secondary"
-                      sentiment="neutral"
-                      size="small"
-                      [label]="'common.cancel' | translate"
-                      (click)="cancelEditPerson()"
-                      data-testid="alert-config-person-cancel"
-                    />
-                    <ignt-button
-                      size="small"
-                      [label]="'common.save' | translate"
-                      [disabled]="disabled"
-                      (click)="saveEditPerson()"
-                      data-testid="alert-config-person-save"
-                    />
-                  </div>
-                </app-recipient-delivery-table>
+                  }
+                  <div class="people-list__tile-text">
+                    <div class="people-list__tile-title">
+                      <span class="people-list__tile-name">{{ person.name }}</span>
+                    </div>
+                    <span class="people-list__tile-email">{{ isEditingPerson(person) ? person.row.emailDisplay : personDescription(person) }}</span>
+                @if (!isEditingPerson(person) && personChannels(person).length) {
+                  <span class="people-list__tile-channels" [attr.data-testid]="'alert-config-person-channels-' + person.row.emailNorm">
+                    @for (channel of personChannels(person); track channel.key) {
+                      <ignt-tag sentiment="info" variant="outline" [startIcon]="channelIcons[channel.key]">{{ channel.labelKey | translate }}</ignt-tag>
+                    }
+                  </span>
                 }
-              </div>
+                  </div>
+                  @if (isEditingPerson(person) && !useDefaultLanguage()) {
+                    <ignt-typeahead
+                      class="people-list__tile-language"
+                      [fieldLabel]="'alertConfigForm.people.communicationLanguage' | translate"
+                      [options]="localeSelectOptions"
+                      [selectedOption]="personLocaleOption(person)"
+                      [editable]="false"
+                      [disabled]="isPersonLanguageDisabled(person)"
+                      (selected)="setPersonLocale(person, $event.id)"
+                      [attr.data-testid]="'alert-config-person-locale-' + person.row.emailNorm"
+                    />
+                  }
+                  @if (!isEditingPerson(person) && !isPersonSelected(person)) {
+                    <div class="people-list__tile-actions">
+                      <button
+                        ignt-icon-button
+                        type="button"
+                        size="small"
+                        sentiment="tertiary"
+                        [icon]="['fas', 'pen']"
+                        [disabled]="disabled || editingPerson() !== null"
+                        [attr.aria-label]="'alertConfigForm.people.edit' | translate"
+                        (click)="startEditPerson(person)"
+                        [attr.data-testid]="'alert-config-person-edit-' + person.row.emailNorm"
+                      ></button>
+                      <button
+                        ignt-icon-button
+                        type="button"
+                        size="small"
+                        sentiment="tertiary"
+                        variant="danger"
+                        [icon]="['fas', 'trash-can']"
+                        [disabled]="disabled"
+                        [attr.aria-label]="'alertConfigForm.people.remove' | translate"
+                        (click)="removePerson(person)"
+                        [attr.data-testid]="'alert-config-person-remove-' + person.row.emailNorm"
+                      ></button>
+                    </div>
+                  }
+                </div>
+                @if (isEditingPerson(person)) {
+                  <div class="people-list__form" data-testid="alert-config-person-form">
+                    @if (person.kind === 'pm') {
+                      <app-recipient-delivery-table
+                        idPrefix="pm"
+                        layout="cards"
+                        [embedded]="true"
+                        [hideLanguage]="true"
+                        [showFilter]="false"
+                        [rows]="[person.row]"
+                        [delivery]="pmRecipientDelivery()"
+                        [overrides]="slackUserIdOverrides()"
+                        [slackChannels]="slackChannels()"
+                        [defaultLocale]="form.controls.locale.value"
+                        [localeOptions]="localeOptions"
+                        [disabled]="disabled"
+                        [emailDefaultsOn]="false"
+                        (applyLocaleToAll)="applyLocaleToAll($event)"
+                        (rowPatch)="patchPm($event)"
+                        (overridePatch)="patchOverride($event)"
+                        (overrideCommit)="commitOverride($event)"
+                      >
+                      <div recipientCardActions class="people-list__form-actions">
+                        <ignt-button
+                          variant="secondary"
+                          sentiment="neutral"
+                          size="small"
+                          [label]="'common.cancel' | translate"
+                          (click)="cancelEditPerson()"
+                          data-testid="alert-config-person-cancel"
+                        />
+                        <ignt-button
+                          size="small"
+                          [label]="'common.save' | translate"
+                          [disabled]="disabled"
+                          (click)="saveEditPerson()"
+                          data-testid="alert-config-person-save"
+                        />
+                      </div>
+                    </app-recipient-delivery-table>
+                    } @else {
+                      <app-recipient-delivery-table
+                        idPrefix="partner"
+                        layout="cards"
+                        [embedded]="true"
+                        [hideLanguage]="true"
+                        [showFilter]="false"
+                        [rows]="[person.row]"
+                        [delivery]="recipientDelivery()"
+                        [overrides]="slackUserIdOverrides()"
+                        [slackChannels]="slackChannels()"
+                        [defaultLocale]="form.controls.locale.value"
+                        [localeOptions]="localeOptions"
+                        [disabled]="disabled"
+                        [emailDefaultsOn]="false"
+                        [isPermissionVisible]="true"
+                        (rowPatch)="patchPartner($event)"
+                        (overridePatch)="patchOverride($event)"
+                        (overrideCommit)="commitOverride($event)"
+                        (applyLocaleToAll)="applyLocaleToAll($event)"
+                      >
+                      <div recipientCardActions class="people-list__form-actions">
+                        <ignt-button
+                          variant="secondary"
+                          sentiment="neutral"
+                          size="small"
+                          [label]="'common.cancel' | translate"
+                          (click)="cancelEditPerson()"
+                          data-testid="alert-config-person-cancel"
+                        />
+                        <ignt-button
+                          size="small"
+                          [label]="'common.save' | translate"
+                          [disabled]="disabled"
+                          (click)="saveEditPerson()"
+                          data-testid="alert-config-person-save"
+                        />
+                      </div>
+                    </app-recipient-delivery-table>
+                    }
+                  </div>
+                }
+              </li>
             }
-          </li>
-        }
-      </ul>
+          </ul>
+        </div>
+      }
     }
     @if (isPartnerUserErrorVisible()) {
       <ignt-field-error [showError]="true" role="alert" data-testid="alert-config-people-partner-required">

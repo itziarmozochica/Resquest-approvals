@@ -20,6 +20,7 @@ const informationRequestChildren: Routes = [
   {
     path: 'new',
     canActivate: [PermissionBasedGuard],
+    canDeactivate: [unsavedChangesGuard],
     data: { permission: Permissions.CAN_CREATE_INFORMATION_REQUEST, featureFlag: FeatureFlags.PROJECT_MANAGEMENT_FZ },
     component: InformationRequestNewComponent,
   },

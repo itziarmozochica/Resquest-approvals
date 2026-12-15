@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, signal, viewChild, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewChild, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -42,8 +42,9 @@ import {
 } from '@fz-original/app/modules/ir-approval/shared/upload/approval-upload-formats';
 import {
   describeFinalizeError,
-  resolveAlertRecipientDisplays,
+  resolveAlertRecipientDisplays, resolveAlertRecipientRows, type AlertRecipientSummaryRow,
 } from '@fz-original/app/modules/ir-approval/shared/utils/alert-config-finalize.util';
+import { RecipientsSummaryTableComponent } from '../../../shared/components/recipients-summary-table/recipients-summary-table.component';
 import { toAlertConfigPayload } from '@fz-original/app/modules/ir-approval/shared/utils/alert-config-payload.util';
 import { ProjectDriveFolder } from '@fz-original/app/modules/project-management/models/project-drive-folder.model';
 import { Project } from '@fz-original/app/modules/project-management/models/project.model';
@@ -155,6 +156,7 @@ export { APPROVAL_CATEGORY_OPTIONS } from './approval-new.catalog';
   templateUrl: './approval-new.component.html',
   styleUrls: ['./approval-new.component.scss'],
   imports: [
+    RecipientsSummaryTableComponent,
     NgTemplateOutlet,
     ReactiveFormsModule,
     TranslateModule,
@@ -353,6 +355,13 @@ export class ApprovalNewComponent {
     return urls.map((url, i) => ({ url, mode: modes[i] ?? 'approve', description: descriptions[i] ?? '' }));
   });
 
+  /** Review step: notified people as table rows (name, email, role, channels). */
+  reviewRecipientRows(): AlertRecipientSummaryRow[] {
+    const config = this.#finalizedAlertConfig;
+    const directories = this.#finalizedDirectories;
+    return config?.alertsEnabled && directories ? resolveAlertRecipientRows(config, directories) : [];
+  }
+
   reviewRecipients(): { partners: string[]; fever: string[] } {
     const config = this.#finalizedAlertConfig;
     const directories = this.#finalizedDirectories;
@@ -376,11 +385,14 @@ export class ApprovalNewComponent {
   // DESIGN SHORTCUT, NOT PART OF THE TASK: the «View as» toggle stands in for the user's real permissions.
   readonly #viewerRole = inject(DesignViewerRoleService).role;
   /** Every approval type in one list, grouped by category. Marketing staff only send marketing approvals. */
-  readonly typeOptions = computed<ApprovalTypeGroup[]>(() =>
-    APPROVAL_CATEGORY_OPTIONS.filter(option => this.#viewerRole() !== 'marketing-staff' || option.value === 'marketing').flatMap(option =>
-      option.subtypes.map(subtype => ({ category: option.value, subtype })),
-    ),
-  );
+  readonly typeOptions = computed<ApprovalTypeGroup[]>(() => {
+    const allowed = approvalTypesForLaunch(this.directoryProjectId());
+    return APPROVAL_CATEGORY_OPTIONS.filter(option => this.#viewerRole() !== 'marketing-staff' || option.value === 'marketing').flatMap(option =>
+      option.subtypes.filter(subtype => !allowed || allowed.includes(subtype)).map(subtype => ({ category: option.value, subtype })),
+    );
+  });
+  /** True when the launch (or "Not linked") hides some approval types, to explain why fewer show. */
+  readonly typesLimitedByLaunch = computed(() => approvalTypesForLaunch(this.directoryProjectId()) !== null);
   /** The approval belongs to a named marketing campaign (name + dates); off means "not linked". */
   /** Width the type grid has, read from the page; 0 until it renders. */
   readonly #tileGridWidth = signal(0);
@@ -413,7 +425,12 @@ export class ApprovalNewComponent {
   readonly fixedLaunchControl = new FormControl<string>('', { nonNullable: true });
   readonly launchOptions = computed<SelectOption[]>(() => [
     { id: NO_LAUNCH_OPTION_ID, title: this.#translate.instant('approvals.new.context.noLaunch') },
-    ...this.availableProjects().map(project => ({ id: project.id, title: project.name, description: project.city ?? '' })),
+    // "L498593984 | Name": the code identifies the launch and can be searched too.
+    ...this.availableProjects().map(project => ({
+      id: project.id,
+      title: project.displayCode ? `${project.displayCode} | ${project.name}` : project.name,
+      description: project.city ?? '',
+    })),
   ]);
   readonly selectedLaunchOption = computed<SelectOption | undefined>(() => {
     const id = this.selectedProjectId();
@@ -450,6 +467,15 @@ export class ApprovalNewComponent {
   #exitConfirmed = false;
 
   constructor() {
+    // A type the newly picked launch doesn't offer is unselected.
+    effect(() => {
+      const offered = this.typeOptions().map(option => option.subtype);
+      const current = untracked(() => this.form.controls.subtype.value);
+      if (current && !offered.includes(current)) {
+        untracked(() => this.form.controls.subtype.setValue(''));
+      }
+    });
+
     this.form.addValidators(() => this.#approvalReadinessErrors());
 
     const routeProjectId = this.#activatedRoute.parent?.snapshot.paramMap.get('projectId') ?? '';
@@ -1100,7 +1126,7 @@ export class ApprovalNewComponent {
             this.projectDisplayCode.set(response.data.displayCode ?? '');
             this.projectName.set(response.data.name ?? '');
             this.launchPmEmail.set(response.data.pmEmail ?? '');
-            this.fixedLaunchControl.setValue(response.data.name ?? '');
+            this.fixedLaunchControl.setValue(response.data.displayCode ? `${response.data.displayCode} | ${response.data.name}` : (response.data.name ?? ''));
           }
         },
       });
@@ -1235,4 +1261,22 @@ function driveValidationAcceptedFileCount(validation?: DriveFileValidation): num
     return validation.acceptedFiles.length;
   }
   return validation.acceptedCount ?? 1;
+}
+
+/**
+ * DESIGN SHORTCUT, NOT PART OF THE TASK: made-up approval types each mock launch still needs, so the type list
+ * shrinks with the launch picked. `null` = every type. Without a launch there is no event to create or campaign to send.
+ */
+const LAUNCH_APPROVAL_TYPES: Readonly<Record<string, ReadonlyArray<string> | null>> = {
+  // Madrid Spring Festival: everything still to approve.
+  '11111111-1111-1111-1111-111111111111': null,
+  // Barcelona Light Show: no marketing assets to add.
+  '22222222-2222-2222-2222-222222222222': ['event', 'marketing_landings', 'crm_campaign', 'marketing_copy', 'marketing_secret_media'],
+  // Lisbon Rooftop Sessions: the event plan and its landing only.
+  '33333333-3333-3333-3333-333333333333': ['event', 'marketing_landings'],
+};
+const NOT_LINKED_APPROVAL_TYPES: ReadonlyArray<string> = ['marketing_landings', 'marketing_copy', 'marketing_asset', 'marketing_secret_media'];
+
+function approvalTypesForLaunch(launchId: string | null): ReadonlyArray<string> | null {
+  return launchId ? (LAUNCH_APPROVAL_TYPES[launchId] ?? null) : NOT_LINKED_APPROVAL_TYPES;
 }
