@@ -8,7 +8,8 @@ Four pages, most still empty: **Home**, **Gap review**, **Impact**, **Versions**
 | Home | `index.html` | Title, link to the prototype and What's new (read from `versions.html`). The screen map is a placeholder until the prototype is captured |
 | Gap review | `gap.html` | Empty: no features to review yet |
 | Impact | `impact.html` | Empty skeleton (question, numbers, next reads). No login, no data |
-| Versions | `versions.html` | Releases 1 and 2 |
+| First iteration | `first-iteration.html` | What can go to production in a first iteration, marked in the prototype (see below) |
+| Versions | `versions.html` | Releases 1 to 5 |
 
 ## Run it
 
@@ -51,3 +52,10 @@ Every release on `versions.html` ends with a **Feedback** list of its comments: 
 - Comments are stored in a Google Sheet through `feedback/apps-script.gs`, an Apps Script web app: one tab per release ("Release 4"…), with Date, Person, Where (links to the screen), Image (a capture of what was pointed at, saved in the Drive folder "R&A prototype feedback"), Comment and a Done checkbox that stays in sync with the handoff. Setup steps are at the top of that file; its URL (ends in `/exec`) goes in `feedback-config.js` here and in `DESIGN_FEEDBACK_ENDPOINT` in the prototype.
 - With no URL, comments stay in the browser that wrote them (localStorage). On GitHub Pages the prototype and the handoff share the site, so the same browser sees them in the Versions page.
 - Anyone with the link can add and tick comments: there is no login. The web app URL is public in this repo.
+
+## First iteration
+
+Same tool as the feedback, second button of the "View as" dock: **First iteration**. Click a part of any screen, choose **Ships in first iteration** or **Can wait**, say why and save. Picks use the release value `first-iteration` (`DESIGN_SCOPE_RELEASE` in the prototype) and are listed on `first-iteration.html`, grouped by screen, with a checkbox to mark them as agreed.
+
+- In the spreadsheet they get their own tab, **First iteration**, with a visible **Ships in** column, and their captures go to the Drive folder **R&A first iteration**.
+- This needs the current `feedback/apps-script.gs` deployed (Deploy → Manage deployments → edit → Version: New version). With an older deployment the picks are saved in a "Release first-iteration" tab and not listed.

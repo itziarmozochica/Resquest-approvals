@@ -7,6 +7,10 @@
  *   Comment · Done (checkbox; tick it here or on the handoff) · then technical columns the handoff needs.
  * Captures are saved in a Drive folder "R&A prototype feedback" and placed over the Image cell.
  *
+ * First iteration picks ("First iteration" in the dock, release 'first-iteration') go to their own tab,
+ * "First iteration", with one more column, "Ships in" (First iteration / Later), and their captures to the Drive
+ * folder "R&A first iteration". The handoff lists them on its First iteration page.
+ *
  * Setup, once:
  *  1. Open the spreadsheet → Extensions → Apps Script. Paste this file as Code.gs and save.
  *  2. Deploy → New deployment → type "Web app". Execute as: Me. Who has access: Anyone. Authorise when asked.
@@ -16,6 +20,12 @@
  */
 const SPREADSHEET_ID = '1WW4jP3-bi_ADltdxz8KAKhdHA9YPmR3KFfXF2wn0bLE';
 const FOLDER_NAME = 'R&A prototype feedback';
+const SCOPE_RELEASE = 'first-iteration';
+const SCOPE_TAB = 'First iteration';
+const SCOPE_FOLDER_NAME = 'R&A first iteration';
+/** First iteration tab only: visible column after the hidden technical ones. */
+const COL_DECISION = 12;
+const DECISIONS = { first: 'First iteration', later: 'Later' };
 const HEADERS = ['Date', 'Person', 'Where', 'Image', 'Comment', 'Done', 'id', 'release', 'page', 'selector', 'element'];
 const COL = { date: 1, person: 2, where: 3, image: 4, comment: 5, done: 6, id: 7, release: 8, page: 9, selector: 10, element: 11 };
 const IMAGE_ROW_HEIGHT = 120;
@@ -25,8 +35,9 @@ function book_() {
   return SpreadsheetApp.openById(SPREADSHEET_ID);
 }
 
-/** "r4" → "Release 4". */
+/** "r4" → "Release 4"; 'first-iteration' → "First iteration". */
 function tabName_(release) {
+  if (release === SCOPE_RELEASE) return SCOPE_TAB;
   const n = String(release || '').replace(/^r/i, '');
   return n ? 'Release ' + n : 'No release';
 }
@@ -46,17 +57,21 @@ function sheetFor_(release) {
     sh.setColumnWidth(COL.comment, 360);
     sh.setColumnWidth(COL.done, 60);
     sh.hideColumns(COL.id, HEADERS.length - COL.id + 1);
+    if (name === SCOPE_TAB) {
+      sh.getRange(1, COL_DECISION).setValue('Ships in').setFontWeight('bold').setBackground('#EEF0F1');
+      sh.setColumnWidth(COL_DECISION, 130);
+    }
   }
   return sh;
 }
 
 function releaseSheets_() {
-  return book_().getSheets().filter(sh => /^Release \d+$/.test(sh.getName()));
+  return book_().getSheets().filter(sh => /^Release \d+$/.test(sh.getName()) || sh.getName() === SCOPE_TAB);
 }
 
-function folder_() {
-  const found = DriveApp.getFoldersByName(FOLDER_NAME);
-  return found.hasNext() ? found.next() : DriveApp.createFolder(FOLDER_NAME);
+function folder_(name) {
+  const found = DriveApp.getFoldersByName(name);
+  return found.hasNext() ? found.next() : DriveApp.createFolder(name);
 }
 
 function json_(data) {
@@ -66,7 +81,7 @@ function json_(data) {
 function rowsOf_(sh) {
   const last = sh.getLastRow();
   if (last < 2) return [];
-  const values = sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
+  const values = sh.getRange(2, 1, last - 1, COL_DECISION).getValues();
   return values
     .filter(r => r[COL.id - 1])
     .map(r => ({
@@ -79,19 +94,22 @@ function rowsOf_(sh) {
       page: String(r[COL.page - 1]),
       selector: String(r[COL.selector - 1]),
       label: String(r[COL.element - 1]),
+      decision: r[COL_DECISION - 1] === DECISIONS.later ? 'later' : r[COL_DECISION - 1] ? 'first' : '',
     }));
 }
 
-/** GET → { items: [...] } from every release tab. */
+/** GET → { items: [...], scopeFolderUrl } from every release tab and the First iteration tab. */
 function doGet() {
   const items = [];
   releaseSheets_().forEach(sh => items.push.apply(items, rowsOf_(sh)));
-  return json_({ items: items });
+  const scope = DriveApp.getFoldersByName(SCOPE_FOLDER_NAME);
+  return json_({ items: items, scopeFolderUrl: scope.hasNext() ? scope.next().getUrl() : '' });
 }
 
 /**
  * POST (text/plain JSON):
- *   { action: 'add', release, page, pageUrl, selector, label, author, comment, image? (data:image/png;base64,…) }
+ *   { action: 'add', release, page, pageUrl, selector, label, author, comment, image? (data:image/png;base64,…),
+ *     decision? ('first' | 'later', First iteration picks only) }
  *   { action: 'toggle', id, done }
  */
 function doPost(e) {
@@ -125,6 +143,10 @@ function add_(body) {
   sh.getRange(row, COL.date).setNumberFormat('d mmm yyyy, hh:mm');
   sh.getRange(row, COL.done).insertCheckboxes();
   sh.getRange(row, 1, 1, COL.done).setVerticalAlignment('top').setWrap(true);
+  const scope = body.release === SCOPE_RELEASE;
+  if (scope) {
+    sh.getRange(row, COL_DECISION).setValue(DECISIONS[body.decision] || DECISIONS.first).setVerticalAlignment('top');
+  }
   if (/^https?:\/\//.test(pageUrl)) {
     sh.getRange(row, COL.where).setRichTextValue(
       SpreadsheetApp.newRichTextValue().setText(where).setLinkUrl(pageUrl).build());
@@ -133,7 +155,7 @@ function add_(body) {
   const match = /^data:image\/(png|jpeg);base64,(.+)$/.exec(String(body.image || ''));
   if (match) {
     const blob = Utilities.newBlob(Utilities.base64Decode(match[2]), 'image/' + match[1], id + '.' + match[1]);
-    const file = folder_().createFile(blob);
+    const file = folder_(scope ? SCOPE_FOLDER_NAME : FOLDER_NAME).createFile(blob);
     sh.setRowHeight(row, IMAGE_ROW_HEIGHT);
     const image = sh.insertImage(file.getBlob(), COL.image, row, 4, 4);
     const ratio = image.getWidth() / image.getHeight();
