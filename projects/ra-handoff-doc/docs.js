@@ -20,7 +20,7 @@
      build and ship, covering one or more sections. "refs" points a section to the task, on another page, that builds it. */
   // The pages menu: two groups (the calendar's parts, then the project's pages) and one 16px line glyph a page, drawn in
 // currentColor with a 1.3px stroke. Split is the prototype's own glyph (arrows-left-right-to-line), as a line.
-const MENU_GROUPS = [['Screens', ['list', 'filters', 'header']], ['Project', ['home', 'interviews', 'impact', 'gap', 'versions']]];
+const MENU_GROUPS = [['Screens', ['list', 'filters', 'header']], ['Project', ['home', 'interviews', 'first-iteration', 'impact', 'gap', 'versions']]];
 const MENU_ICONS = {
   headbar: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6.2h12"/>',
   toolbar: '<path d="M2 4h6M12 4h2M2 8h1.5M7.5 8H14M2 12h7M13 12h1"/><circle cx="10" cy="4" r="1.6"/><circle cx="5.5" cy="8" r="1.6"/><circle cx="11" cy="12" r="1.6"/>',
@@ -42,6 +42,7 @@ const MENU_ICONS = {
   home: '<path d="M2.4 7.6 8 2.8l5.6 4.8M4 6.6V13.2h8V6.6"/>',
   impact: '<path d="M2.5 2.5v11h11M5 10.2l2.4-3 2 2L13 4.6"/>',
   gap: '<rect x="2.3" y="3" width="4.6" height="10" rx="1"/><path d="M9.1 3h3.6a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H9.1" stroke-dasharray="1.8 1.6"/>',
+  'first-iteration': '<path d="M3.5 14V2.5M3.5 3h8.2l-1.6 2.6 1.6 2.6H3.5"/>',
   versions: '<circle cx="8" cy="8" r="5.7"/><path d="M8 4.8V8l2.2 1.5"/>'
 };
 const PAGES = [
@@ -50,12 +51,14 @@ const PAGES = [
     { id: 'header', label: 'Header', href: 'header.html', title: 'Header', sections: [['top-bar', 'Top bar']] },
     { id: 'home', label: 'Home', title: 'Requests & Approval handoff', href: 'index.html', sections: [] },
     { id: 'interviews', label: 'Entrevistas', href: 'interviews.html', title: 'Entrevistas · Interviews', sections: [['who','Situation'],['top','Top pains'],['main','Main page'],['list','List'],['new','New request'],['schedule','Schedule'],['products','Products / Tickets'],['faqs','FAQs & venue'],['detail','Detail & approvals'],['partner','Partner-initiated & bulk'],['perm','Permissions'],['handoff','Event creation'],['next','Next steps']] },
+    { id: 'first-iteration', label: 'First iteration', href: 'first-iteration.html', title: 'First iteration', sections: [
+      ['ships', 'Ships in first iteration'], ['later', 'Can wait'], ['how', 'How to add']] },
     { id: 'impact', label: 'Impact', href: 'impact.html', title: 'Impact of Requests & Approval', sections: [
       ['question', 'The question'], ['numbers', 'In numbers'], ['next', 'Next reads']] },
     { id: 'gap', label: 'Gap review', href: 'gap.html', title: 'Gap review', sections: [
       ['start', 'Start here'], ['archived', 'Archived']] },
     { id: 'versions', label: 'Versions', href: 'versions.html', sections: [
-      ['r4', 'Release 4'], ['r3', 'Release 3'], ['r2', 'Release 2'], ['r1', 'Release 1']] },
+      ['r5', 'Release 5'], ['r4', 'Release 4'], ['r3', 'Release 3'], ['r2', 'Release 2'], ['r1', 'Release 1']] },
   ];
   const curId = document.body.dataset.page || 'home';
   const cur = PAGES.find(p => p.id === curId) || PAGES[0];

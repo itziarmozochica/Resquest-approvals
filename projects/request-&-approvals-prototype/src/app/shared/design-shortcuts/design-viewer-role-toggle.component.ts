@@ -1,8 +1,8 @@
 // DESIGN SHORTCUT, NOT PART OF THE TASK
 // Floating toggle to switch the viewer role (partner / partner manager / marketing staff). Do not implement.
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 
-import { DesignFeedbackService } from './design-feedback.service';
+import { DesignFeedbackKind, DesignFeedbackService } from './design-feedback.service';
 import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-role.service';
 
 @Component({
@@ -50,10 +50,21 @@ import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-ro
         class="role-toggle__option role-toggle__feedback"
         [class.role-toggle__option--active]="feedbackActive()"
         [attr.aria-pressed]="feedbackActive()"
-        (click)="toggleFeedback()"
+        (click)="togglePick('feedback')"
         data-testid="design-feedback-toggle"
       >
         Feedback
+      </button>
+      <!-- First iteration: point at a part of a screen and say if it ships in the first production iteration. -->
+      <button
+        type="button"
+        class="role-toggle__option"
+        [class.role-toggle__option--active]="scopeActive()"
+        [attr.aria-pressed]="scopeActive()"
+        (click)="togglePick('scope')"
+        data-testid="design-scope-toggle"
+      >
+        First iteration
       </button>
     </div>
   `,
@@ -114,18 +125,21 @@ export class DesignViewerRoleToggleComponent {
   protected readonly service = inject(DesignViewerRoleService);
   protected readonly options = DESIGN_VIEWER_ROLES;
   readonly #feedback = inject(DesignFeedbackService);
-  protected readonly feedbackActive = signal(false);
+  readonly #active = signal<DesignFeedbackKind | null>(null);
+  protected readonly feedbackActive = computed(() => this.#active() === 'feedback');
+  protected readonly scopeActive = computed(() => this.#active() === 'scope');
 
-  protected toggleFeedback(): void {
-    this.#feedback.toggle();
-    this.feedbackActive.set(this.#feedback.picking);
+  protected togglePick(kind: DesignFeedbackKind): void {
+    this.#feedback.toggle(kind);
+    this.#active.set(this.#feedback.picking ? this.#feedback.kind : null);
     if (this.#feedback.picking) {
       // Picking ends on its own (a click on the page, Esc): follow it so the button doesn't stay pressed.
       const sync = (): void => {
         if (this.#feedback.picking) {
+          this.#active.set(this.#feedback.kind);
           requestAnimationFrame(sync);
         } else {
-          this.feedbackActive.set(false);
+          this.#active.set(null);
         }
       };
       requestAnimationFrame(sync);

@@ -2,13 +2,23 @@
 // Prototype feedback: point at any part of any screen, leave a comment. Comments are grouped by release and listed,
 // with a done checkbox, on the handoff's Versions page. Stored in a Google Sheet through the handoff's
 // feedback/apps-script.gs; with no endpoint they stay in this browser (localStorage, read by the handoff on the same site).
+// Same tool, "First iteration" mode: point at a part of a screen and say whether it ships in the first production
+// iteration (or later) and why. Saved apart (sheet tab "First iteration", Drive folder "R&A first iteration") and
+// listed on the handoff's First iteration page.
 import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
 
 /** Release the current build belongs to: bump it with each new release of the handoff (versions.html #rN). */
-export const DESIGN_FEEDBACK_RELEASE = 'r4';
+export const DESIGN_FEEDBACK_RELEASE = 'r5';
 /** Web app URL of the handoff's feedback/apps-script.gs (ends in /exec). Same value as the handoff's feedback-config.js. */
 export const DESIGN_FEEDBACK_ENDPOINT = 'https://script.google.com/macros/s/AKfycbx0z2fgwM6LLFSyPnpvX_rNACO-s_tpN4dnRx60AYeHFn8r2IOOeJA3XLpJriprGquw/exec';
+
+/** Release value of the First iteration picks: they get their own tab and Drive folder, and their own handoff page. */
+export const DESIGN_SCOPE_RELEASE = 'first-iteration';
+
+/** feedback: a comment for the current release. scope: what can go to production in the first iteration. */
+export type DesignFeedbackKind = 'feedback' | 'scope';
+export type DesignScopeDecision = 'first' | 'later';
 
 const LOCAL_KEY = 'ra-handoff-feedback';
 const AUTHOR_KEY = 'ra-handoff-feedback-author';
@@ -30,6 +40,10 @@ const CSS = `
 .dfb-pop button { height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid #ccd2d8; background: #fff; font: 600 13px/1 inherit; font-family: inherit; color: #031419; cursor: pointer; }
 .dfb-pop button.dfb-primary { border-color: #0079ca; background: #0079ca; color: #fff; }
 .dfb-pop button:disabled { opacity: 0.5; cursor: default; }
+.dfb-pop .dfb-title { margin: 0; font-weight: 700; font-size: 14px; }
+.dfb-pop .dfb-choice { display: flex; flex-wrap: wrap; gap: 6px; }
+.dfb-pop .dfb-choice button { height: 30px; padding: 0 12px; font-weight: 500; }
+.dfb-pop .dfb-choice button[aria-checked='true'] { border-color: #031419; background: #031419; color: #fff; }
 .dfb-pop .dfb-err { margin: 0; font-size: 12.5px; color: #b6003c; }
 .dfb-toast { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 1001; padding: 10px 16px; border-radius: 999px;
   background: #0b7a3e; color: #fff; font: 500 13px/1.3 Montserrat, system-ui, sans-serif; }
@@ -47,6 +61,8 @@ interface FeedbackItem {
   comment: string;
   /** PNG data URL of what was pointed at (only sent to the sheet, too big for localStorage). */
   image?: string;
+  /** First iteration picks only: ships in the first production iteration, or later. */
+  decision?: DesignScopeDecision;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -57,6 +73,7 @@ export class DesignFeedbackService {
   #hint: HTMLElement | null = null;
   #pop: HTMLElement | null = null;
   #popTarget: HTMLElement | null = null;
+  #kind: DesignFeedbackKind = 'feedback';
 
   constructor() {
     const style = document.createElement('style');
@@ -75,22 +92,31 @@ export class DesignFeedbackService {
     return this.#picking;
   }
 
-  toggle(): void {
-    if (this.#picking) {
-      this.stop();
-    } else {
-      this.start();
+  /** Mode of the current (or last) pick. */
+  get kind(): DesignFeedbackKind {
+    return this.#kind;
+  }
+
+  toggle(kind: DesignFeedbackKind = 'feedback'): void {
+    const sameMode = this.#picking && this.#kind === kind;
+    this.stop();
+    if (!sameMode) {
+      this.start(kind);
     }
   }
 
-  start(): void {
+  start(kind: DesignFeedbackKind = 'feedback'): void {
     this.#closePop();
+    this.#kind = kind;
     this.#picking = true;
     document.body.classList.add('dfb-picking');
     this.#hint = document.createElement('div');
     this.#hint.className = 'dfb-hint';
     this.#hint.setAttribute('data-design-feedback-ui', '');
-    this.#hint.textContent = 'Click the part of the screen you want to comment on · Esc to cancel';
+    this.#hint.textContent =
+      kind === 'scope'
+        ? 'Click the part of the screen to mark for the first iteration · Esc to cancel'
+        : 'Click the part of the screen you want to comment on · Esc to cancel';
     document.body.appendChild(this.#hint);
     document.addEventListener('mouseover', this.#onOver, true);
     document.addEventListener('click', this.#onPick, true);
@@ -137,14 +163,24 @@ export class DesignFeedbackService {
     el.classList.add('dfb-hover');
     this.#popTarget = el;
     const label = labelOf(el);
+    const scope = this.#kind === 'scope';
     const pop = document.createElement('div');
     pop.className = 'dfb-pop';
     pop.setAttribute('role', 'dialog');
-    pop.setAttribute('aria-label', 'Leave feedback');
+    pop.setAttribute('aria-label', scope ? 'Mark for the first iteration' : 'Leave feedback');
     pop.setAttribute('data-design-feedback-ui', '');
     pop.innerHTML = `
+      ${scope ? '<p class="dfb-title">First iteration</p>' : ''}
       <div class="dfb-on"></div>
-      <textarea placeholder="What should change?" aria-label="Comment"></textarea>
+      ${
+        scope
+          ? `<div class="dfb-choice" role="radiogroup" aria-label="When does it ship?">
+        <button type="button" role="radio" aria-checked="true" data-decision="first">Ships in first iteration</button>
+        <button type="button" role="radio" aria-checked="false" data-decision="later">Can wait</button>
+      </div>`
+          : ''
+      }
+      <textarea placeholder="${scope ? 'Why, and what is the minimum that has to ship?' : 'What should change?'}" aria-label="Comment"></textarea>
       <input type="text" placeholder="Your name" aria-label="Your name">
       <p class="dfb-err" hidden></p>
       <div class="dfb-row"><button type="button" data-cancel>Cancel</button><button type="button" class="dfb-primary" data-save disabled>Save</button></div>`;
@@ -163,6 +199,13 @@ export class DesignFeedbackService {
     const save = pop.querySelector('[data-save]') as HTMLButtonElement;
     const err = pop.querySelector('.dfb-err') as HTMLElement;
     name.value = localStorage.getItem(AUTHOR_KEY) ?? '';
+    let decision: DesignScopeDecision = 'first';
+    pop.querySelectorAll<HTMLButtonElement>('[data-decision]').forEach(button =>
+      button.addEventListener('click', () => {
+        decision = button.dataset['decision'] as DesignScopeDecision;
+        pop.querySelectorAll('[data-decision]').forEach(b => b.setAttribute('aria-checked', String(b === button)));
+      }),
+    );
     text.focus();
     text.addEventListener('input', () => (save.disabled = !text.value.trim()));
     (pop.querySelector('[data-cancel]') as HTMLElement).addEventListener('click', () => this.#closePop());
@@ -180,7 +223,8 @@ export class DesignFeedbackService {
         pop.style.visibility = '';
         await this.#save({
           action: 'add',
-          release: DESIGN_FEEDBACK_RELEASE,
+          release: scope ? DESIGN_SCOPE_RELEASE : DESIGN_FEEDBACK_RELEASE,
+          decision: scope ? decision : undefined,
           page,
           pageUrl: screenUrl(page, selector),
           image,
@@ -190,7 +234,7 @@ export class DesignFeedbackService {
           comment: text.value.trim(),
         });
         this.#closePop();
-        this.#toast('Feedback saved');
+        this.#toast(scope ? 'Saved to First iteration' : 'Feedback saved');
       } catch {
         err.textContent = 'Not saved. Check your connection and try again.';
         err.hidden = false;
