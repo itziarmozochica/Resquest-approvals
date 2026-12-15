@@ -13,7 +13,7 @@ export const launches = [
     id: '11111111-1111-1111-1111-111111111111',
     partner_id: PARTNER_ID,
     salesforce_launch_id: 'a0X000000000001',
-    launch_id_c: '12345',
+    launch_id_c: 'L498593984',
     name: 'Madrid Spring Festival',
     event_date: iso(40),
     venue: 'Plaza Mayor',
@@ -32,7 +32,7 @@ export const launches = [
     id: '22222222-2222-2222-2222-222222222222',
     partner_id: PARTNER_ID,
     salesforce_launch_id: 'a0X000000000002',
-    launch_id_c: '54321',
+    launch_id_c: 'L512047731',
     name: 'Barcelona Light Show',
     event_date: iso(75),
     venue: 'Parc del Fòrum',
@@ -51,7 +51,7 @@ export const launches = [
     id: '33333333-3333-3333-3333-333333333333',
     partner_id: PARTNER_ID,
     salesforce_launch_id: 'a0X000000000003',
-    launch_id_c: '98765',
+    launch_id_c: 'L530918265',
     name: 'Lisbon Rooftop Sessions',
     event_date: iso(120),
     venue: 'Terraço do Carmo',
@@ -468,5 +468,62 @@ export const approvalItemComments = [
     author_name: 'Jon Garnica',
     created_at: iso(-1),
     mentioned_emails: [],
+  },
+];
+
+// Templates of the "New request" picker (B2BOPX-12). group: listing = Event, marketing = Marketing, anything else = Other.
+// Made-up names only: the repository is public.
+const question = (id: string, type: string, label: string, required = true, section: string | null = null) => ({ id, type, label, required, section });
+export const requestTemplates = [
+  {
+    key: 'event_main_event',
+    label: 'Event · Main event',
+    group: 'listing',
+    questions: [
+      question('q-event-name', 'TEXT', 'Event name', true, 'Event'),
+      question('q-event-dates', 'DATE', 'First session date', true, 'Event'),
+      question('q-event-venue', 'TEXT', 'Venue name and address', true, 'Venue'),
+      question('q-event-description', 'TEXTAREA', 'Event description', false, 'Event'),
+    ],
+  },
+  {
+    key: 'event_main_plan',
+    label: 'Event · Main plan information request',
+    group: 'listing',
+    questions: [
+      question('q-plan-name', 'TEXT', 'Plan name', true, 'Plan'),
+      question('q-plan-schedule', 'TEXTAREA', 'Sessions and schedule', true, 'Plan'),
+      question('q-plan-tickets', 'TEXTAREA', 'Ticket types and prices', true, 'Tickets'),
+      question('q-plan-capacity', 'NUMBER', 'Capacity per session', false, 'Tickets'),
+    ],
+  },
+  {
+    key: 'marketing_general',
+    label: 'Marketing · General',
+    group: 'marketing',
+    questions: [
+      question('q-mkt-copy', 'TEXTAREA', 'Short description for marketing', true, 'Copy'),
+      question('q-mkt-highlights', 'TEXTAREA', 'Highlights of the experience', false, 'Copy'),
+      question('q-mkt-website', 'WEBSITE', 'Official website', false, 'Links'),
+    ],
+  },
+  {
+    key: 'marketing_specific_campaign',
+    label: 'Marketing · Specific campaign',
+    group: 'marketing',
+    questions: [
+      question('q-cmp-goal', 'TEXTAREA', 'Campaign goal', true, 'Campaign'),
+      question('q-cmp-dates', 'DATE', 'Campaign start date', true, 'Campaign'),
+      question('q-cmp-offer', 'TEXT', 'Offer or promo code', false, 'Campaign'),
+    ],
+  },
+  {
+    key: 'venue_information',
+    label: 'Venue information',
+    group: 'other',
+    questions: [
+      question('q-venue-access', 'TEXTAREA', 'Access and accessibility', true, 'Venue'),
+      question('q-venue-contact', 'EMAIL', 'On-site contact email', true, 'Venue'),
+    ],
   },
 ];

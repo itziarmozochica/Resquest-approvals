@@ -6,9 +6,11 @@ export const URL_BASED_SUBTYPES: ReadonlySet<string> = new Set([
   'marketing_landings',
   'crm_campaign',
   'marketing_secret_media',
+  // Copy now uses the same list as URLs (one card per spreadsheet link, added one by one or in bulk).
+  'marketing_copy',
 ]);
 
-export const SHEET_BASED_SUBTYPES: ReadonlySet<string> = new Set(['marketing_copy']);
+export const SHEET_BASED_SUBTYPES: ReadonlySet<string> = new Set<string>();
 
 const DRIVE_FOLDER_SUBTYPES: ReadonlySet<string> = new Set(['marketing_asset']);
 
