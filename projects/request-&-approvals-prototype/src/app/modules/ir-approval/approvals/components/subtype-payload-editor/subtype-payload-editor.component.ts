@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, Input, signal }
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 
-import { IgntButtonComponent, IgntPillButtonComponent } from '@ignite/common';
+import { IgntButtonComponent, IgntDialogService, IgntPillButtonComponent } from '@ignite/common';
 import { IgntIconButtonComponent } from '@ignite/legacy/components/ignt-icon-button/ignt-icon-button.component';
 import { IgntInputFieldComponent } from '@ignite/legacy/components/ignt-input-field/ignt-input-field.component';
 import { IgntCheckboxComponent } from '@ignite/legacy/components/ignt-checkbox/ignt-checkbox.component';
@@ -12,8 +12,10 @@ import { IgntTagComponent } from '@ignite/legacy/components/ignt-tag/ignt-tag.co
 import { IgntTypeaheadModule } from '@fz-original/app/shared/layout/filters/ignt-typeahead/ignt-typeahead.module';
 import type { SelectOption } from '@fz-original/app/shared/layout/filters/select/select.interface';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { take } from 'rxjs/operators';
 
 import { ApprovalsService } from '../../services/approvals.service';
+import { UrlBulkAddDialogComponent, UrlBulkAddDialogData } from '../url-bulk-add-dialog/url-bulk-add-dialog.component';
 import {
   isSheetBasedSubtype,
   isUrlBasedSubtype,
@@ -79,6 +81,7 @@ export class SubtypePayloadEditorComponent {
 
   readonly #destroyRef = inject(DestroyRef);
   readonly #approvalsService = inject(ApprovalsService);
+  readonly #dialogService = inject(IgntDialogService);
 
   readonly isUrlBased = (): boolean => isUrlBasedSubtype(this.subtype);
   readonly isSheetBased = (): boolean => isSheetBasedSubtype(this.subtype);
@@ -146,6 +149,31 @@ export class SubtypePayloadEditorComponent {
   isFormOpen(index: number | 'new'): boolean {
     const editing = this.editing();
     return editing === index || (index === 'new' && editing === null && !this.entries().length);
+  }
+
+  /** Opens "Add in bulk"; every new URL it returns is added as a card (Approval, no display name). */
+  openBulkAdd(): void {
+    if (this.disabled()) {
+      return;
+    }
+    this.#dialogService
+      .openModal<string[], UrlBulkAddDialogData>(UrlBulkAddDialogComponent, {
+        size: 'sm',
+        data: { existingUrls: this.entries().map(entry => entry.url) },
+      })
+      .closed$.pipe(take(1), takeUntilDestroyed(this.#destroyRef))
+      .subscribe(urls => {
+        if (!urls?.length) {
+          return;
+        }
+        const existing = new Set(this.entries().map(entry => entry.url));
+        urls
+          .filter(url => !existing.has(url))
+          .forEach(url => this.form.controls.urlEntries.push(createUrlEntryGroup({ url, mode: 'approve', description: '' })));
+        this.editing.set(null);
+        this.urlError.set(null);
+        this.#markDirty();
+      });
   }
 
   startAdd(): void {

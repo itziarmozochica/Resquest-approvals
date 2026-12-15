@@ -1,5 +1,5 @@
 import { Permissions } from '../app/shared/services/user/permissions';
-import { approvalItemComments, approvals, informationRequests, launches, PARTNER_ID, USER_ID } from './data';
+import { approvalItemComments, approvals, informationRequests, launches, PARTNER_ID, requestTemplates, USER_ID } from './data';
 import { allFlagKeys, buildDatafile } from './optimizely';
 
 export interface MockRequest {
@@ -146,6 +146,19 @@ export const mockRoutes: MockRoute[] = [
         pm_entries: [{ email_display: 'alex.moreno@example.com', email_norm: 'alex.moreno@example.com', slack_user_id: 'U0MOCKPM01' }],
       }),
   },
+  // Made-up Slack channels so the Slack channel picker has something to choose.
+  {
+    method: 'GET',
+    test: new RegExp(`/3\\.0/partners/(?:\\d+)/slack-channels/?(\\?.*)?$`),
+    handler: () =>
+      ok([
+        { id: 'C0MOCK01', name: 'partner-launches' },
+        { id: 'C0MOCK02', name: 'marketing-approvals' },
+        { id: 'C0MOCK03', name: 'madrid-spring-festival' },
+        { id: 'C0MOCK04', name: 'barcelona-light-show' },
+        { id: 'C0MOCK05', name: 'pm-team-spain' },
+      ]),
+  },
   { method: 'POST', test: /\/alert-directory\/resolve-slack-ids\/?/, handler: () => ok({ slack_ids: {} }) },
   { method: 'GET', test: /\/alert-directory\/fever-contacts\/?/, handler: () => ok({ results: [], total: 0 }) },
 
@@ -257,5 +270,38 @@ export const mockRoutes: MockRoute[] = [
       return found ? ok(found) : notFound('information request');
     },
   },
-  { method: 'POST', test: new RegExp(`/3\\.0/partners/(?:\\d+)/(?:projects/[^/]+/)?information-requests/?(\\?.*)?$`), handler: req => echo(req, { status: 'PENDING', attachments: [], timeline: [] }) },
+  {
+    // Request templates of the "New request" picker, grouped Listing (event) / Marketing / Other. Made-up names only.
+    method: 'GET',
+    test: new RegExp(`/3\\.0/partners/(?:\\d+)/information-request-catalog/templates/?(\\?.*)?$`),
+    handler: () => ok({ templates: requestTemplates }),
+  },
+  {
+    // Creating a request keeps it in the mock list, so the app can open its detail right after "Submit".
+    method: 'POST',
+    test: new RegExp(`/3\\.0/partners/(?:\\d+)/(?:projects/([^/]+)/)?information-requests/?(\\?.*)?$`),
+    handler: (req, m) => {
+      const body = typeof req.body === 'object' && req.body !== null ? (req.body as Record<string, unknown>) : {};
+      const now = new Date().toISOString();
+      const template = requestTemplates.find(t => t.key === body['template_key']);
+      const hidden = (body['template_overrides'] ?? {}) as Record<string, { hidden?: boolean }>;
+      const created: Record<string, unknown> = {
+        attachments: [],
+        type: 'CONTENT',
+        ...body,
+        questions: (template?.questions ?? []).filter(q => hidden[q.id]?.hidden !== true),
+        id: `mock-${Date.now()}`,
+        partner_id: PARTNER_ID,
+        launch_id: m[1] ?? body['launch_id'] ?? body['project_id'] ?? null,
+        project_id: m[1] ?? body['project_id'] ?? null,
+        status: 'PENDING',
+        created_by: 'alex.moreno@example.com',
+        created_at: now,
+        updated_at: now,
+        timeline: [{ id: `tl-${Date.now()}`, status: 'PENDING', author_email: 'alex.moreno@example.com', comment: 'Request created', occurred_at: now }],
+      };
+      informationRequests.unshift(created);
+      return ok(created);
+    },
+  },
 ];

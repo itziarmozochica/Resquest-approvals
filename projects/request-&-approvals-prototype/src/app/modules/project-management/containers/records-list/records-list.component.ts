@@ -221,10 +221,21 @@ export class RecordsListComponent implements OnInit {
   readonly draftLaunch = signal<string>('');
   readonly launchOptions = computed<SelectOption[]>(() =>
     [...this.#projectNames().entries()]
-      .map(([id, name]) => ({ id, title: name, description: this.#projectCities().get(id) ?? '' }))
-      .sort((a, b) => a.title.localeCompare(b.title)),
+      .sort(([, a], [, b]) => a.localeCompare(b))
+      // "L498593984 | Name": the code identifies the launch and can be searched too.
+      .map(([id, name]) => {
+        const code = this.#projectCodes().get(id);
+        return { id, title: code ? `${code} | ${name}` : name, description: this.#projectCities().get(id) ?? '' };
+      }),
   );
-  readonly draftLaunchOption = computed<SelectOption | undefined>(() => this.launchOptions().find(option => option.title === this.draftLaunch()));
+  readonly draftLaunchOption = computed<SelectOption | undefined>(() =>
+    this.launchOptions().find(option => this.#projectNames().get(String(option.id)) === this.draftLaunch()),
+  );
+
+  /** The filter works on the launch name; the option title also carries its code. */
+  onDraftLaunchPicked(option: SelectOption | null | undefined): void {
+    this.draftLaunch.set(option ? (this.#projectNames().get(String(option.id)) ?? option.title) : '');
+  }
   // The panel edits a draft; nothing reaches the table until "Apply filters".
   readonly draftType = signal<RecordTypeFilter>('all');
   readonly draftStatus = signal<RecordStatusMode>('pending');
@@ -237,6 +248,7 @@ export class RecordsListComponent implements OnInit {
   readonly #partnerId = signal<number | null>(null);
   readonly #projectNames = signal<ReadonlyMap<string, string>>(new Map<string, string>());
   readonly #projectCities = signal<ReadonlyMap<string, string>>(new Map<string, string>());
+  readonly #projectCodes = signal<ReadonlyMap<string, string>>(new Map<string, string>());
   readonly launch = signal<Project | null>(null);
   readonly pageSize = 10;
   readonly filtersPanel = viewChild<TemplateRef<unknown>>('filtersPanel');
@@ -1013,14 +1025,19 @@ export class RecordsListComponent implements OnInit {
       .subscribe(response => {
         const names = new Map<string, string>();
         const cities = new Map<string, string>();
+        const codes = new Map<string, string>();
         for (const project of response.data ?? []) {
           names.set(project.id, project.name);
+          if (project.displayCode) {
+            codes.set(project.id, project.displayCode);
+          }
           if (project.city) {
             cities.set(project.id, project.city);
           }
         }
         this.#projectNames.set(names);
         this.#projectCities.set(cities);
+        this.#projectCodes.set(codes);
       });
   }
 
