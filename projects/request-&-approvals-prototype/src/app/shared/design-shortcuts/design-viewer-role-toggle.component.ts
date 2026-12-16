@@ -55,16 +55,16 @@ import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-ro
       >
         Feedback
       </button>
-      <!-- First iteration: point at a part of a screen and say if it ships in the first production iteration. -->
+      <!-- Iteration: point at a part of a screen and pick the production iteration it ships in (1st, 2nd, 3rd). -->
       <button
         type="button"
         class="role-toggle__option"
-        [class.role-toggle__option--active]="scopeActive()"
-        [attr.aria-pressed]="scopeActive()"
-        (click)="togglePick('scope')"
-        data-testid="design-scope-toggle"
+        [class.role-toggle__option--active]="iterationActive()"
+        [attr.aria-pressed]="iterationActive()"
+        (click)="togglePick('iteration')"
+        data-testid="design-iteration-toggle"
       >
-        First iteration
+        Iteration
       </button>
     </div>
   `,
@@ -127,7 +127,7 @@ export class DesignViewerRoleToggleComponent {
   readonly #feedback = inject(DesignFeedbackService);
   readonly #active = signal<DesignFeedbackKind | null>(null);
   protected readonly feedbackActive = computed(() => this.#active() === 'feedback');
-  protected readonly scopeActive = computed(() => this.#active() === 'scope');
+  protected readonly iterationActive = computed(() => this.#active() === 'iteration');
 
   protected togglePick(kind: DesignFeedbackKind): void {
     this.#feedback.toggle(kind);

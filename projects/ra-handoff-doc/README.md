@@ -8,7 +8,7 @@ Four pages, most still empty: **Home**, **Gap review**, **Impact**, **Versions**
 | Home | `index.html` | Title, link to the prototype and What's new (read from `versions.html`). The screen map is a placeholder until the prototype is captured |
 | Gap review | `gap.html` | Empty: no features to review yet |
 | Impact | `impact.html` | Empty skeleton (question, numbers, next reads). No login, no data |
-| First iteration | `first-iteration.html` | What can go to production in a first iteration, marked in the prototype (see below) |
+| Iteration | `iteration.html` | Which production iteration (1st, 2nd, 3rd) each part of the prototype ships in, marked in the prototype (see below) |
 | Versions | `versions.html` | Releases 1 to 5 |
 
 ## Run it
@@ -53,9 +53,9 @@ Every release on `versions.html` ends with a **Feedback** list of its comments: 
 - With no URL, comments stay in the browser that wrote them (localStorage). On GitHub Pages the prototype and the handoff share the site, so the same browser sees them in the Versions page.
 - Anyone with the link can add and tick comments: there is no login. The web app URL is public in this repo.
 
-## First iteration
+## Iteration
 
-Same tool as the feedback, second button of the "View as" dock: **First iteration**. Click a part of any screen, choose **Ships in first iteration** or **Can wait**, say why and save. Picks use the release value `first-iteration` (`DESIGN_SCOPE_RELEASE` in the prototype) and are listed on `first-iteration.html`, grouped by screen, with a checkbox to mark them as agreed.
+Same tool as the feedback, second button of the "View as" dock: **Iteration**. Click a part of any screen, pick the iteration in **Ships in** (1st, 2nd or 3rd; 1st by default), say why and save. Picks are listed on `iteration.html`, one section per iteration, grouped by screen, with a checkbox to mark them as agreed.
 
-- In the spreadsheet they get their own tab, **First iteration**, with a visible **Ships in** column, and their captures go to the Drive folder **R&A first iteration**.
-- This needs the current `feedback/apps-script.gs` deployed (Deploy → Manage deployments → edit → Version: New version). With an older deployment the picks are saved in a "Release first-iteration" tab and not listed.
+- They are stored in their own spreadsheet ("Iteration", id `1f-mj_c5YQM4MQq9bSreEVpl_PNgCXep9rqk8YpgwbNo`) through `iteration/apps-script.gs`: one tab per iteration ("Iteration 1"…), captures in the Drive folder **R&A iterations**. Setup steps are at the top of that file.
+- Its web app URL goes in `feedback-config.js` (`RA_ITERATION_ENDPOINT`) and in `DESIGN_ITERATION_ENDPOINT` in the prototype's `design-feedback.service.ts`. With no URL, picks stay in the browser that made them.

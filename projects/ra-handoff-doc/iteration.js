@@ -1,12 +1,11 @@
-/* First iteration page: the parts of the prototype marked to go (or not) to production in the first iteration,
-   left in the prototype with "First iteration" in its "View as" dock. Same store as the release feedback
-   (feedback/apps-script.gs, tab "First iteration"), release 'first-iteration'. Grouped by screen; the checkbox
-   marks a pick as agreed; "on …" opens the prototype on that screen and points at the part. */
+/* Iteration page: the parts of the prototype assigned to a production iteration (1st, 2nd, 3rd), left in the
+   prototype with "Iteration" in its "View as" dock. Stored in the Iteration spreadsheet through
+   iteration/apps-script.gs (URL in feedback-config.js, RA_ITERATION_ENDPOINT); with no URL, in this browser.
+   Grouped by screen; the checkbox marks a pick as agreed; the part's name opens the prototype and points at it. */
 (function () {
-  const ENDPOINT = (window.RA_FEEDBACK_ENDPOINT || '').trim();
-  const LOCAL_KEY = 'ra-handoff-feedback';
-  const RELEASE = 'first-iteration';
-  const blocks = [...document.querySelectorAll('.fi[data-decision]')];
+  const ENDPOINT = (window.RA_ITERATION_ENDPOINT || '').trim();
+  const LOCAL_KEY = 'ra-handoff-iteration';
+  const blocks = [...document.querySelectorAll('.fi[data-iteration]')];
   if (!blocks.length) return;
 
   const style = document.createElement('style');
@@ -79,14 +78,14 @@
       return;
     }
     const folder = document.querySelector('.fi-folder');
-    if (folder && data.scopeFolderUrl) folder.innerHTML = ' (<a href="' + esc(data.scopeFolderUrl) + '" target="_blank" rel="noopener">open folder</a>)';
-    const items = (data.items || []).filter((it) => it.release === RELEASE);
-    blocks.forEach((block) => render(block, items.filter((it) => (it.decision || 'first') === block.dataset.decision)));
+    if (folder && data.folderUrl) folder.innerHTML = ' (<a href="' + esc(data.folderUrl) + '" target="_blank" rel="noopener">open folder</a>)';
+    const items = data.items || [];
+    blocks.forEach((block) => render(block, items.filter((it) => String(it.iteration || 1) === block.dataset.iteration)));
   }
 
   function render(block, items) {
     if (!items.length) {
-      block.innerHTML = '<p class="fi-empty">Nothing marked yet. In the prototype, use <b>First iteration</b> in the “View as” dock and click a part of a screen.</p>';
+      block.innerHTML = '<p class="fi-empty">Nothing marked yet. In the prototype, use <b>Iteration</b> in the “View as” dock and click a part of a screen.</p>';
       return;
     }
     const byScreen = new Map();
