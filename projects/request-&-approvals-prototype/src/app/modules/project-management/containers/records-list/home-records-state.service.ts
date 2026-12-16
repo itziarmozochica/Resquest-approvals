@@ -6,7 +6,8 @@ import type { RecordStatusMode, RecordTypeFilter } from './records-list.componen
 export interface HomeRecordsState {
   type: RecordTypeFilter;
   status: RecordStatusMode;
-  launch: string;
+  launches: string[];
+  cities: string[];
   title: string;
 }
 

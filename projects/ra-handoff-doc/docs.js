@@ -60,7 +60,7 @@ const PAGES = [
     { id: 'gap', label: 'Gap review', href: 'gap.html', title: 'Gap review', sections: [
       ['start', 'Start here'], ['archived', 'Archived']] },
     { id: 'versions', label: 'Versions', href: 'versions.html', sections: [
-      ['r5', 'Release 5'], ['r4', 'Release 4'], ['r3', 'Release 3'], ['r2', 'Release 2'], ['r1', 'Release 1']] },
+      ['r6', 'Release 6'], ['r5', 'Release 5'], ['r4', 'Release 4'], ['r3', 'Release 3'], ['r2', 'Release 2'], ['r1', 'Release 1']] },
   ];
   const curId = document.body.dataset.page || 'home';
   const cur = PAGES.find(p => p.id === curId) || PAGES[0];

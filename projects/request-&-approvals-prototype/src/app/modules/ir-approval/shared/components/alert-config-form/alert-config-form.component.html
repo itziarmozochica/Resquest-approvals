@@ -341,7 +341,7 @@
           data-testid="alert-config-partner-retry"
         />
       </div>
-    } @else if (people().length === 0) {
+    } @else if (people().length === 0 && peopleGroups().length === 0) {
       <p class="alert-config-form__hint" data-testid="alert-config-people-empty">{{ 'alertConfigForm.people.empty' | translate }}</p>
     } @else {
       @if (people().length > 1) {
@@ -389,7 +389,24 @@
       <!-- Grouped by role with a small label (same style as "Pending" on the home), instead of a tag per person. -->
       @for (group of peopleGroups(); track group.kind) {
         <div class="people-list__group" [attr.data-testid]="'alert-config-people-group-' + group.kind">
-          <span class="people-list__group-label">{{ group.labelKey | translate }}</span>
+          <span class="people-list__group-label">
+            {{ group.labelKey | translate }}
+            @if (group.required) {
+              <span class="people-list__group-required" aria-hidden="true">*</span>
+            }
+          </span>
+          <!-- Launch owners (OPX-3532): a required role with nobody notified asks for one; red once Continue was refused. -->
+          @if (group.missing && group.kind !== 'partner') {
+            <p
+              class="people-list__group-missing"
+              [class.people-list__group-missing--error]="isOwnerErrorVisible()"
+              [attr.role]="isOwnerErrorVisible() ? 'alert' : null"
+              [attr.data-testid]="'alert-config-owner-required-' + group.kind"
+            >
+              {{ 'alertConfigForm.people.ownerRequired' | translate: { role: (ownerRoleLabelKey(group.kind) | translate) } }}
+            </p>
+          }
+          @if (group.people.length > 0) {
           <ul class="people-list__list">
             @for (person of group.people; track trackPerson($index, person)) {
               <li
@@ -547,6 +564,7 @@
               </li>
             }
           </ul>
+          }
         </div>
       }
     }
@@ -605,6 +623,19 @@
           (keyup.enter)="confirmAddPeople()"
           data-testid="alert-config-people-modal-fever"
         />
+        @if (ownerRoleOptions().length > 1) {
+          <!-- Launch owner role of the feverup.com account: only the roles this request type shows. -->
+          <ignt-typeahead
+            class="alert-config-form__modal-role"
+            [fieldLabel]="'alertConfigForm.people.roleLabel' | translate"
+            [options]="ownerRoleOptions()"
+            [selectedOption]="feverAccountRoleOption()"
+            [editable]="false"
+            [isInDialog]="true"
+            (selected)="setFeverAccountRole($event.id)"
+            data-testid="alert-config-people-modal-role"
+          />
+        }
         @if (feverAccountInvalid()) {
           <p class="alert-config-form__error" data-testid="alert-config-people-modal-fever-error">
             {{ 'alertConfigForm.people.feverAccountError' | translate }}
