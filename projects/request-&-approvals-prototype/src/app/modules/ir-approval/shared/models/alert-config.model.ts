@@ -51,6 +51,8 @@ export interface AlertConfigFormValue {
   slackUserMentionIds: string[];
   recipientDelivery?: Record<string, RecipientDelivery>;
   pmRecipientDelivery?: Record<string, RecipientDelivery>;
+  /** Launch owner role of each Fever person in pmRecipientDelivery (absent = PM). Prototype stand-in for the growth/marketing maps. */
+  feverOwnerRoles?: Record<string, 'pm' | 'growth' | 'marketing'>;
   slackUserIdOverrides?: Record<string, string>;
   locale: AlertLocale;
   frequency: ReminderFrequency;

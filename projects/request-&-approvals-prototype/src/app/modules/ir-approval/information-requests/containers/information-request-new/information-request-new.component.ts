@@ -6,8 +6,10 @@ import { ActivatedRoute, Router } from '@angular/router';
 
 import {
   AlertConfigFormComponent,
+  OWNER_REQUIRED_ERROR,
   PARTNER_USER_REQUIRED_ERROR,
 } from '@fz-original/app/modules/ir-approval/shared/components/alert-config-form/alert-config-form.component';
+import { informationRequestOwnerRules } from '@fz-original/app/modules/ir-approval/shared/utils/owner-sections.util';
 import { ConfirmActionDialogComponent } from '@fz-original/app/modules/ir-approval/shared/components/confirm-action-dialog/confirm-action-dialog.component';
 import { ConfirmActionDialogData } from '@fz-original/app/modules/ir-approval/shared/components/confirm-action-dialog/confirm-action-dialog.model';
 import { StepActionBarComponent } from '@fz-original/app/modules/ir-approval/shared/components/step-action-bar/step-action-bar.component';
@@ -240,6 +242,12 @@ export class InformationRequestNewComponent {
     alertConfig: new FormControl<AlertConfigFormValue | null>(createDefaultAlertConfig()),
   });
   readonly #templateKeyValue = toSignal(this.form.controls.templateKey.valueChanges, { initialValue: '' });
+  /** Launch owners: plan creation needs PM and Growth, marketing requests PM and Marketing. */
+  readonly ownerRules = computed(() => {
+    const key = this.#templateKeyValue();
+    const template = this.templates().find(candidate => candidate.key === key);
+    return informationRequestOwnerRules(key, template?.group);
+  });
 
   readonly #destroyRef = inject(DestroyRef);
   readonly #partnerService = inject(PartnerService);
@@ -666,7 +674,7 @@ export class InformationRequestNewComponent {
     }
     const result = form.finalize();
     this.#partnerUserMissing.set(result.ok === false && result.error === PARTNER_USER_REQUIRED_ERROR);
-    if (result.ok === false && result.error === PARTNER_USER_REQUIRED_ERROR) {
+    if (result.ok === false && (result.error === PARTNER_USER_REQUIRED_ERROR || result.error === OWNER_REQUIRED_ERROR)) {
       // The message is shown inline under the people list.
       form.showValidationErrors();
       return false;

@@ -119,6 +119,9 @@ import {
 type QuickSetupWizardLauncherModule =
   typeof import('../../../plan/list-plan/components/create-event-modal/components/create-event-quick-setup-wizard/open-create-event-quick-setup-wizard.util');
 
+/** Launch filter option for items not linked to any launch. */
+const NO_LAUNCH = '__no_launch__';
+
 const isRangeSet = (range: FilterDateRange | null): boolean => range !== null && (range.startDate !== null || range.endDate !== null);
 
 export type RecordTypeFilter = 'all' | RecordKind | 'notification';
@@ -224,18 +227,22 @@ export class RecordsListComponent implements OnInit {
   // The panel's launch field: a searchable multi-select with checkboxes (partners can have hundreds of launches).
   readonly draftLaunches = signal<string[]>([]);
   readonly draftCities = signal<string[]>([]);
-  readonly launchOptions = computed<SelectOption[]>(() =>
-    [...this.#projectNames().entries()]
+  readonly launchOptions = computed<SelectOption[]>(() => [
+    // Requests and approvals can exist without a launch: first option, so they can be filtered too.
+    { id: NO_LAUNCH, title: this.#translateService.instant('projectManagement.records.noLaunch') },
+    ...[...this.#projectNames().entries()]
       .sort(([, a], [, b]) => a.localeCompare(b))
       // "L498593984 | Name": the code identifies the launch and can be searched too.
       .map(([id, name]) => {
         const code = this.#projectCodes().get(id);
         return { id, title: code ? `${code} | ${name}` : name, description: this.#projectCities().get(id) ?? '' };
       }),
-  );
+  ]);
   readonly draftLaunchOptions = computed<SelectOption[]>(() => {
     const picked = new Set(this.draftLaunches());
-    return this.launchOptions().filter(option => picked.has(this.#projectNames().get(String(option.id)) ?? ''));
+    return this.launchOptions().filter(option =>
+      option.id === NO_LAUNCH ? picked.has(NO_LAUNCH) : picked.has(this.#projectNames().get(String(option.id)) ?? ''),
+    );
   });
   /** Every city that has a launch, A to Z. */
   readonly cityOptions = computed<SelectOption[]>(() =>
@@ -248,7 +255,9 @@ export class RecordsListComponent implements OnInit {
 
   /** The filter works on launch names; the option title also carries its code. */
   onDraftLaunchesPicked(options: SelectOption[] | null | undefined): void {
-    this.draftLaunches.set((options ?? []).map(option => this.#projectNames().get(String(option.id)) ?? option.title));
+    this.draftLaunches.set(
+      (options ?? []).map(option => (option.id === NO_LAUNCH ? NO_LAUNCH : (this.#projectNames().get(String(option.id)) ?? option.title))),
+    );
   }
 
   onDraftCitiesPicked(options: SelectOption[] | null | undefined): void {
@@ -288,7 +297,8 @@ export class RecordsListComponent implements OnInit {
       pills.push({ id: `status:${status}`, label: `${translate('projectManagement.records.statusFilterTitle')}: ${value}` });
     }
     for (const launch of this.launchFilter()) {
-      pills.push({ id: `launch:${launch}`, label: `${translate('projectManagement.records.launchPill')}: ${launch}` });
+      const value = launch === NO_LAUNCH ? translate('projectManagement.records.noLaunch') : launch;
+      pills.push({ id: `launch:${launch}`, label: `${translate('projectManagement.records.launchPill')}: ${value}` });
     }
     for (const city of this.cityFilter()) {
       pills.push({ id: `city:${city}`, label: `${translate('projectManagement.records.cityPill')}: ${city}` });
@@ -337,7 +347,7 @@ export class RecordsListComponent implements OnInit {
 
   readonly rows = computed<RecordVm[]>(() => {
     const title = this.titleFilter().trim().toLowerCase();
-    const launches = new Set(this.launchFilter().map(name => name.toLowerCase()));
+    const launches = new Set(this.launchFilter().map(name => (name === NO_LAUNCH ? name : name.toLowerCase())));
     const cities = new Set(this.cityFilter().map(city => city.toLowerCase()));
     const created = this.createdFilter();
     const due = this.dueFilter();
@@ -371,7 +381,7 @@ export class RecordsListComponent implements OnInit {
         if (status === 'cancelled' && !row.cancelled) return false;
         // The search box looks in the title, the launch name and the launch city.
         if (title && ![row.title, row.launchName, row.launchCity].some(value => value.toLowerCase().includes(title))) return false;
-        if (launches.size > 0 && !launches.has(row.launchName.toLowerCase())) return false;
+        if (launches.size > 0 && !(row.launchId ? launches.has(row.launchName.toLowerCase()) : launches.has(NO_LAUNCH))) return false;
         if (cities.size > 0 && !cities.has(row.launchCity.toLowerCase())) return false;
         if (isRangeSet(created) && !this.#inRange(row.createdAt, created)) return false;
         if (isRangeSet(due) && (!row.dueDate || !this.#inRange(row.dueDate, due))) return false;

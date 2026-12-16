@@ -7,6 +7,7 @@ import {
   computed,
   forwardRef,
   inject,
+  input,
   Input,
   OnChanges,
   OnDestroy,
@@ -66,6 +67,7 @@ import { FeverContactPickerComponent } from './fever-contact-picker/fever-contac
 import { SectionHeaderComponent } from '../section-header/section-header.component';
 import { RecipientDeliveryTableComponent } from './recipient-delivery-table/recipient-delivery-table.component';
 import { ReminderTimePickerComponent } from '../reminder-time-picker/reminder-time-picker.component';
+import { OWNER_ROLES, OwnerRole, OwnerSectionRules } from '../../utils/owner-sections.util';
 
 interface AlertConfigScalarsForm {
   alertsEnabled: FormControl<boolean>;
@@ -88,13 +90,37 @@ const LOCALE_OPTIONS: AlertLocale[] = ['en', 'es', 'fr', 'it', 'de'];
 const HOUR_OPTIONS: number[] = Array.from({ length: 24 }, (_, i) => i);
 /** List layout: finalize() error when nobody notified is a partner user. */
 export const PARTNER_USER_REQUIRED_ERROR = 'partner_user_required';
+/** List layout: finalize() error when a required launch owner role (PM, Growth, Marketing) has nobody. */
+export const OWNER_REQUIRED_ERROR = 'owner_required';
+const OWNER_ROLE_LABEL_KEYS: Record<OwnerRole, string> = {
+  pm: 'alertConfigForm.people.rolePm',
+  growth: 'alertConfigForm.people.roleGrowth',
+  marketing: 'alertConfigForm.people.roleMarketing',
+};
+const OWNER_GROUP_LABEL_KEYS: Record<OwnerRole, string> = {
+  pm: 'alertConfigForm.people.groupPm',
+  growth: 'alertConfigForm.people.groupGrowth',
+  marketing: 'alertConfigForm.people.groupMarketing',
+};
 const FEVER_ACCOUNT_REGEX = /^[^\s@]+@feverup\.com$/i;
 
 /** One person in the unified "People to notify" list (list layout). */
 export interface NotifyPerson {
   kind: 'pm' | 'partner';
+  /** Fever people only: their launch owner role (PM by default). */
+  role?: OwnerRole;
   row: AlertDirectoryRow;
   name: string;
+}
+
+/** One group of the People to notify list: a launch owner role, or partner users. */
+export interface NotifyPeopleGroup {
+  kind: OwnerRole | 'partner';
+  labelKey: string;
+  required: boolean;
+  /** Required role with nobody notified by email or Slack. */
+  missing: boolean;
+  people: NotifyPerson[];
 }
 
 interface RecipientsSnapshot {
@@ -146,6 +172,11 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
   @Input() recipientsLayout: 'legacy' | 'list' = 'legacy';
   /** List layout: the launch's assigned PM, listed by default. */
   @Input() defaultPmEmail: string | null = null;
+  /**
+   * List layout: launch owner rules of the request or approval type (required / shown / hidden per role).
+   * null keeps the single PMs group, never required.
+   */
+  readonly ownerRules = input<OwnerSectionRules | null>(null);
 
   readonly form: FormGroup<AlertConfigScalarsForm>;
   readonly frequencyOptions = FREQUENCY_OPTIONS;
@@ -320,6 +351,8 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
     this.closeAddPartners();
   }
   readonly pmRecipientDelivery = signal<Record<string, RecipientDelivery>>({});
+  /** Launch owner role of each Fever person (keyed by normalized email); absent means PM. */
+  readonly feverOwnerRoles = signal<Readonly<Record<string, OwnerRole>>>({});
   readonly slackUserIdOverrides = signal<Record<string, string>>({});
   // Drives both the directory search (add new) and the filter over already-added PMs (one shared bar).
   readonly pmFilter = signal('');
@@ -500,9 +533,10 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
 
   readonly people = computed<NotifyPerson[]>(() => {
     const addedPm = this.addedPmEmails();
+    const roles = this.feverOwnerRoles();
     const pms = this.pmDirectory()
       .filter(row => addedPm.has(row.emailNorm))
-      .map(row => ({ kind: 'pm' as const, row, name: this.#nameFromEmail(row.emailDisplay) }));
+      .map(row => ({ kind: 'pm' as const, role: roles[row.emailNorm] ?? ('pm' as const), row, name: this.#nameFromEmail(row.emailDisplay) }));
     const partners = this.addedPartnerRows().map(row => ({
       kind: 'partner' as const,
       row,
@@ -514,16 +548,57 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
   /** Reminders use each person's own timezone; ticking "Change timezone" shows the field to set one for everybody. */
   readonly changeTimezone = signal(false);
 
-  /** People to notify, one group per role (PMs first, then partner users); empty groups are left out. */
-  readonly peopleGroups = computed(() =>
-    (['pm', 'partner'] as const)
-      .map(kind => ({
-        kind,
-        labelKey: kind === 'pm' ? 'alertConfigForm.people.groupPm' : 'alertConfigForm.people.groupPartner',
-        people: this.people().filter(person => person.kind === kind),
-      }))
-      .filter(group => group.people.length > 0),
-  );
+  /**
+   * People to notify, one group per role: the launch owners (PM, Growth, Marketing) the request type shows,
+   * then partner users. Empty groups are left out, except a required role, which stays to ask for someone.
+   */
+  readonly peopleGroups = computed<NotifyPeopleGroup[]>(() => {
+    const rules = this.ownerRules();
+    const delivery = this.pmRecipientDelivery();
+    const owners = OWNER_ROLES.map(role => {
+      const people = this.people().filter(person => person.kind === 'pm' && person.role === role);
+      const required = rules?.[role] === 'required';
+      const notified = people.some(person => delivery[person.row.emailNorm]?.email === true || delivery[person.row.emailNorm]?.slack === true);
+      return { kind: role, labelKey: OWNER_GROUP_LABEL_KEYS[role], required, missing: required && !notified, people };
+    }).filter(group => group.people.length > 0 || group.required);
+    const partners: NotifyPeopleGroup = {
+      kind: 'partner',
+      labelKey: 'alertConfigForm.people.groupPartner',
+      required: false,
+      missing: false,
+      people: this.people().filter(person => person.kind === 'partner'),
+    };
+    return [...owners, ...(partners.people.length > 0 ? [partners] : [])];
+  });
+
+  /** First required launch owner role with nobody notified: blocks the step. */
+  readonly missingOwnerRole = computed<OwnerRole | null>(() => {
+    const group = this.peopleGroups().find(candidate => candidate.missing);
+    return group && group.kind !== 'partner' ? group.kind : null;
+  });
+  /** The required hint turns red once Continue was refused. */
+  readonly isOwnerErrorVisible = computed(() => this.#showValidationErrors() && this.missingOwnerRole() !== null);
+
+  ownerRoleLabelKey(role: OwnerRole | 'partner'): string {
+    return role === 'partner' ? 'alertConfigForm.people.groupPartner' : OWNER_ROLE_LABEL_KEYS[role];
+  }
+
+  /** Add modal: the roles a feverup.com account can take (the ones this request type does not hide). */
+  readonly ownerRoleOptions = computed<SelectOption[]>(() => {
+    const rules = this.ownerRules();
+    return OWNER_ROLES.filter(role => (rules ? rules[role] !== 'hidden' : role === 'pm')).map(role => ({
+      id: role,
+      title: this.#translate.instant(OWNER_ROLE_LABEL_KEYS[role]),
+    }));
+  });
+  readonly feverAccountRole = signal<OwnerRole>('pm');
+  readonly feverAccountRoleOption = computed<SelectOption | undefined>(() => this.ownerRoleOptions().find(option => option.id === this.feverAccountRole()));
+
+  setFeverAccountRole(role: string | number): void {
+    if (role === 'pm' || role === 'growth' || role === 'marketing') {
+      this.feverAccountRole.set(role);
+    }
+  }
 
   /** Add modal: optional feverup.com account typed under the partner list. */
   readonly feverAccountControl = new FormControl<string>('', { nonNullable: true });
@@ -544,6 +619,8 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
     this.modalSelection.set(new Set<string>());
     this.modalSearchControl.setValue('');
     this.feverAccountControl.setValue('');
+    // Starts on the role still missing, so adding the required owner is one step.
+    this.feverAccountRole.set(this.missingOwnerRole() ?? 'pm');
     this.#addPeopleRef = this.#dialogService.openModal(template, { size: 'sm' });
   }
 
@@ -567,7 +644,9 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
       this.recipientDelivery.set(delivery);
     }
     if (this.feverAccountValid()) {
-      this.#addPmToList(this.feverAccountControl.value.trim());
+      const email = this.feverAccountControl.value.trim();
+      this.#addPmToList(email);
+      this.#setOwnerRole(email.toLowerCase(), this.feverAccountRole());
     }
     this.#emit();
     this.closeAddPeople();
@@ -611,6 +690,7 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
   removePerson(person: NotifyPerson): void {
     const emailNorm = person.row.emailNorm;
     if (person.kind === 'pm') {
+      this.#setOwnerRole(emailNorm, 'pm');
       const next = new Set(this.addedPmEmails());
       next.delete(emailNorm);
       this.addedPmEmails.set(next);
@@ -660,6 +740,11 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
   }
 
   /** Adds (or re-enables) a PM tile, notified by email until edited. */
+  #setOwnerRole(emailNorm: string, role: OwnerRole): void {
+    const { [emailNorm]: _previous, ...rest } = this.feverOwnerRoles();
+    this.feverOwnerRoles.set(role === 'pm' ? rest : { ...rest, [emailNorm]: role });
+  }
+
   #addPmToList(email: string): void {
     const norm = email.trim().toLowerCase();
     if (!norm.includes('@')) {
@@ -802,6 +887,7 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
     this.addedPartnerEmails.set(new Set(selectedRecipients(next.recipientDelivery)));
     this.pmRecipientDelivery.set({ ...next.pmRecipientDelivery });
     this.addedPmEmails.set(new Set(selectedRecipients(next.pmRecipientDelivery)));
+    this.feverOwnerRoles.set({ ...next.feverOwnerRoles });
     this.slackUserIdOverrides.set({ ...next.slackUserIdOverrides });
     this.frequencyValue.set(next.frequency);
     this.validationModeValue.set(next.validationMode);
@@ -849,6 +935,9 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
       return { ok: false, error: alertDirectoryLoadingError };
     }
     const value = this.#buildValue();
+    if (this.recipientsLayout === 'list' && this.missingOwnerRole() !== null) {
+      return { ok: false, error: OWNER_REQUIRED_ERROR };
+    }
     if (this.recipientsLayout === 'list' && !this.hasPartnerUser()) {
       return { ok: false, error: PARTNER_USER_REQUIRED_ERROR };
     }
@@ -1171,6 +1260,7 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
       ...this.form.getRawValue(),
       recipientDelivery: withRecipientPermissions(this.recipientDelivery(), this.isHubPermissionsEnabled()),
       pmRecipientDelivery: this.pmRecipientDelivery(),
+      feverOwnerRoles: this.feverOwnerRoles(),
       slackUserIdOverrides: this.slackUserIdOverrides(),
     };
   }

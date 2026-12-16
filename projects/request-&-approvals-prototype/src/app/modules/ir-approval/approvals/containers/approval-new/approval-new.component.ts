@@ -6,8 +6,10 @@ import { ActivatedRoute, Router } from '@angular/router';
 
 import {
   AlertConfigFormComponent,
+  OWNER_REQUIRED_ERROR,
   PARTNER_USER_REQUIRED_ERROR,
 } from '@fz-original/app/modules/ir-approval/shared/components/alert-config-form/alert-config-form.component';
+import { approvalOwnerRules } from '@fz-original/app/modules/ir-approval/shared/utils/owner-sections.util';
 import { IgntAlertComponent } from '@ignite/common';
 import { IgntTagComponent } from '@ignite/legacy/components/ignt-tag/ignt-tag.component';
 import { ToastService } from '@fz-original/app/shared/services/toast/toast.service';
@@ -248,6 +250,8 @@ export class ApprovalNewComponent {
   readonly #dueDateValue = toSignal(this.form.controls.dueDate.valueChanges, { initialValue: '' });
   readonly #categoryValue = toSignal(this.form.controls.category.valueChanges, { initialValue: '' });
   readonly #subtypeValue = toSignal(this.form.controls.subtype.valueChanges, { initialValue: '' });
+  /** Launch owners: marketing approvals need a Marketing owner. */
+  readonly ownerRules = computed(() => approvalOwnerRules(this.#subtypeValue()));
   readonly #subtypePayloadRaw = toSignal(
     this.form.controls.subtypePayload.valueChanges.pipe(map(() => this.form.controls.subtypePayload.getRawValue())),
     {
@@ -1162,7 +1166,7 @@ export class ApprovalNewComponent {
     }
     const result = form.finalize();
     this.#partnerUserMissing.set(result.ok === false && result.error === PARTNER_USER_REQUIRED_ERROR);
-    if (result.ok === false && result.error === PARTNER_USER_REQUIRED_ERROR) {
+    if (result.ok === false && (result.error === PARTNER_USER_REQUIRED_ERROR || result.error === OWNER_REQUIRED_ERROR)) {
       // The message is shown inline under the people list.
       form.showValidationErrors();
       return { ok: false, error: null };
