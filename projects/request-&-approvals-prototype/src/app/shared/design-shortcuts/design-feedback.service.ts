@@ -2,9 +2,9 @@
 // Prototype feedback: point at any part of any screen, leave a comment. Comments are grouped by release and listed,
 // with a done checkbox, on the handoff's Versions page. Stored in a Google Sheet through the handoff's
 // feedback/apps-script.gs; with no endpoint they stay in this browser (localStorage, read by the handoff on the same site).
-// Same tool, "First iteration" mode: point at a part of a screen and say whether it ships in the first production
-// iteration (or later) and why. Saved apart (sheet tab "First iteration", Drive folder "R&A first iteration") and
-// listed on the handoff's First iteration page.
+// Same tool, "Iteration" mode: point at a part of a screen, pick the production iteration it ships in (1st, 2nd or
+// 3rd) and say why. Saved in its own Google Sheet through the handoff's iteration/apps-script.gs (one tab per
+// iteration, captures in the Drive folder "R&A iterations") and listed on the handoff's Iteration page.
 import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
 
@@ -13,14 +13,16 @@ export const DESIGN_FEEDBACK_RELEASE = 'r5';
 /** Web app URL of the handoff's feedback/apps-script.gs (ends in /exec). Same value as the handoff's feedback-config.js. */
 export const DESIGN_FEEDBACK_ENDPOINT = 'https://script.google.com/macros/s/AKfycbx0z2fgwM6LLFSyPnpvX_rNACO-s_tpN4dnRx60AYeHFn8r2IOOeJA3XLpJriprGquw/exec';
 
-/** Release value of the First iteration picks: they get their own tab and Drive folder, and their own handoff page. */
-export const DESIGN_SCOPE_RELEASE = 'first-iteration';
+/** Web app URL of the handoff's iteration/apps-script.gs (ends in /exec). Same value as RA_ITERATION_ENDPOINT. */
+export const DESIGN_ITERATION_ENDPOINT = 'https://script.google.com/macros/s/AKfycbzsrRuXyffzP2Bd17rYKesQJOzaiP43GI3R5a7GuLkplnJGeT7XXJbggZZMtZCXbchlXQ/exec';
 
-/** feedback: a comment for the current release. scope: what can go to production in the first iteration. */
-export type DesignFeedbackKind = 'feedback' | 'scope';
-export type DesignScopeDecision = 'first' | 'later';
+/** feedback: a comment for the current release. iteration: the production iteration a part of a screen ships in. */
+export type DesignFeedbackKind = 'feedback' | 'iteration';
+export type DesignIteration = 1 | 2 | 3;
+const ITERATION_LABELS: Record<DesignIteration, string> = { 1: '1st iteration', 2: '2nd iteration', 3: '3rd iteration' };
 
 const LOCAL_KEY = 'ra-handoff-feedback';
+const ITERATION_LOCAL_KEY = 'ra-handoff-iteration';
 const AUTHOR_KEY = 'ra-handoff-feedback-author';
 const IGNORE = '[data-design-feedback-ui]';
 
@@ -41,9 +43,9 @@ const CSS = `
 .dfb-pop button.dfb-primary { border-color: #0079ca; background: #0079ca; color: #fff; }
 .dfb-pop button:disabled { opacity: 0.5; cursor: default; }
 .dfb-pop .dfb-title { margin: 0; font-weight: 700; font-size: 14px; }
-.dfb-pop .dfb-choice { display: flex; flex-wrap: wrap; gap: 6px; }
-.dfb-pop .dfb-choice button { height: 30px; padding: 0 12px; font-weight: 500; }
-.dfb-pop .dfb-choice button[aria-checked='true'] { border-color: #031419; background: #031419; color: #fff; }
+.dfb-pop label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: #536b75; }
+.dfb-pop select { width: 100%; height: 36px; box-sizing: border-box; border: 1px solid #ccd2d8; border-radius: 8px; padding: 0 10px;
+  background: #fff; font: 400 14px/1 Montserrat, system-ui, sans-serif; color: #031419; }
 .dfb-pop .dfb-err { margin: 0; font-size: 12.5px; color: #b6003c; }
 .dfb-toast { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 1001; padding: 10px 16px; border-radius: 999px;
   background: #0b7a3e; color: #fff; font: 500 13px/1.3 Montserrat, system-ui, sans-serif; }
@@ -61,8 +63,8 @@ interface FeedbackItem {
   comment: string;
   /** PNG data URL of what was pointed at (only sent to the sheet, too big for localStorage). */
   image?: string;
-  /** First iteration picks only: ships in the first production iteration, or later. */
-  decision?: DesignScopeDecision;
+  /** Iteration picks only: production iteration the part ships in. */
+  iteration?: DesignIteration;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -114,8 +116,8 @@ export class DesignFeedbackService {
     this.#hint.className = 'dfb-hint';
     this.#hint.setAttribute('data-design-feedback-ui', '');
     this.#hint.textContent =
-      kind === 'scope'
-        ? 'Click the part of the screen to mark for the first iteration · Esc to cancel'
+      kind === 'iteration'
+        ? 'Click the part of the screen to assign to an iteration · Esc to cancel'
         : 'Click the part of the screen you want to comment on · Esc to cancel';
     document.body.appendChild(this.#hint);
     document.addEventListener('mouseover', this.#onOver, true);
@@ -163,24 +165,25 @@ export class DesignFeedbackService {
     el.classList.add('dfb-hover');
     this.#popTarget = el;
     const label = labelOf(el);
-    const scope = this.#kind === 'scope';
+    const isIteration = this.#kind === 'iteration';
     const pop = document.createElement('div');
     pop.className = 'dfb-pop';
     pop.setAttribute('role', 'dialog');
-    pop.setAttribute('aria-label', scope ? 'Mark for the first iteration' : 'Leave feedback');
+    pop.setAttribute('aria-label', isIteration ? 'Assign to an iteration' : 'Leave feedback');
     pop.setAttribute('data-design-feedback-ui', '');
     pop.innerHTML = `
-      ${scope ? '<p class="dfb-title">First iteration</p>' : ''}
+      ${isIteration ? '<p class="dfb-title">Iteration</p>' : ''}
       <div class="dfb-on"></div>
       ${
-        scope
-          ? `<div class="dfb-choice" role="radiogroup" aria-label="When does it ship?">
-        <button type="button" role="radio" aria-checked="true" data-decision="first">Ships in first iteration</button>
-        <button type="button" role="radio" aria-checked="false" data-decision="later">Can wait</button>
-      </div>`
+        isIteration
+          ? `<label>Ships in<select data-iteration>
+        <option value="1" selected>1st iteration</option>
+        <option value="2">2nd iteration</option>
+        <option value="3">3rd iteration</option>
+      </select></label>`
           : ''
       }
-      <textarea placeholder="${scope ? 'Why, and what is the minimum that has to ship?' : 'What should change?'}" aria-label="Comment"></textarea>
+      <textarea placeholder="${isIteration ? 'Why does it ship in this iteration?' : 'What should change?'}" aria-label="Comment"></textarea>
       <input type="text" placeholder="Your name" aria-label="Your name">
       <p class="dfb-err" hidden></p>
       <div class="dfb-row"><button type="button" data-cancel>Cancel</button><button type="button" class="dfb-primary" data-save disabled>Save</button></div>`;
@@ -199,13 +202,7 @@ export class DesignFeedbackService {
     const save = pop.querySelector('[data-save]') as HTMLButtonElement;
     const err = pop.querySelector('.dfb-err') as HTMLElement;
     name.value = localStorage.getItem(AUTHOR_KEY) ?? '';
-    let decision: DesignScopeDecision = 'first';
-    pop.querySelectorAll<HTMLButtonElement>('[data-decision]').forEach(button =>
-      button.addEventListener('click', () => {
-        decision = button.dataset['decision'] as DesignScopeDecision;
-        pop.querySelectorAll('[data-decision]').forEach(b => b.setAttribute('aria-checked', String(b === button)));
-      }),
-    );
+    const iterationSelect = pop.querySelector<HTMLSelectElement>('[data-iteration]');
     text.focus();
     text.addEventListener('input', () => (save.disabled = !text.value.trim()));
     (pop.querySelector('[data-cancel]') as HTMLElement).addEventListener('click', () => this.#closePop());
@@ -219,12 +216,13 @@ export class DesignFeedbackService {
         const selector = pathOf(el);
         // Capture before closing: the element keeps its blue outline, so the image shows what was pointed at.
         pop.style.visibility = 'hidden';
-        const image = DESIGN_FEEDBACK_ENDPOINT ? await captureOf(el) : undefined;
+        const image = (isIteration ? DESIGN_ITERATION_ENDPOINT : DESIGN_FEEDBACK_ENDPOINT) ? await captureOf(el) : undefined;
+        const iteration = Number(iterationSelect?.value ?? 1) as DesignIteration;
         pop.style.visibility = '';
         await this.#save({
           action: 'add',
-          release: scope ? DESIGN_SCOPE_RELEASE : DESIGN_FEEDBACK_RELEASE,
-          decision: scope ? decision : undefined,
+          release: isIteration ? 'iteration' : DESIGN_FEEDBACK_RELEASE,
+          iteration: isIteration ? iteration : undefined,
           page,
           pageUrl: screenUrl(page, selector),
           image,
@@ -234,7 +232,7 @@ export class DesignFeedbackService {
           comment: text.value.trim(),
         });
         this.#closePop();
-        this.#toast(scope ? 'Saved to First iteration' : 'Feedback saved');
+        this.#toast(isIteration ? `Saved to ${ITERATION_LABELS[iteration]}` : 'Feedback saved');
       } catch {
         err.textContent = 'Not saved. Check your connection and try again.';
         err.hidden = false;
@@ -252,15 +250,18 @@ export class DesignFeedbackService {
   }
 
   async #save(item: FeedbackItem): Promise<void> {
-    if (!DESIGN_FEEDBACK_ENDPOINT) {
-      const items = JSON.parse(localStorage.getItem(LOCAL_KEY) ?? '[]') as unknown[];
+    const iteration = item.iteration !== undefined;
+    const endpoint = iteration ? DESIGN_ITERATION_ENDPOINT : DESIGN_FEEDBACK_ENDPOINT;
+    const localKey = iteration ? ITERATION_LOCAL_KEY : LOCAL_KEY;
+    if (!endpoint) {
+      const items = JSON.parse(localStorage.getItem(localKey) ?? '[]') as unknown[];
       const { image: _image, ...rest } = item;
       items.push({ ...rest, id: String(Date.now()), created: new Date().toISOString(), done: false });
-      localStorage.setItem(LOCAL_KEY, JSON.stringify(items));
+      localStorage.setItem(localKey, JSON.stringify(items));
       return;
     }
     // text/plain avoids the CORS preflight that Apps Script cannot answer.
-    const response = await fetch(DESIGN_FEEDBACK_ENDPOINT, { method: 'POST', body: JSON.stringify(item) });
+    const response = await fetch(endpoint, { method: 'POST', body: JSON.stringify(item) });
     const data = (await response.json()) as { error?: string };
     if (data.error) {
       throw new Error(data.error);
