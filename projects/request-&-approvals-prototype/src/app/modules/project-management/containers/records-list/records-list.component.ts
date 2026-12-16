@@ -55,6 +55,7 @@ import {
 } from '@ignite/common';
 import { IgntIconComponent } from '@ignite/icon';
 import { IgntTypeaheadModule } from '@fz-original/app/shared/layout/filters/ignt-typeahead/ignt-typeahead.module';
+import { MultiSelectModule } from '@fz-original/app/shared/layout/filters/multi-select/multi-select.module';
 import { FilterDateRangeModule } from '@fz-original/app/shared/layout/filters/date-range/date-range.module';
 import type { FilterDateRange } from '@fz-original/app/shared/layout/filters/date-range/date-range.interface';
 import type { SelectOption } from '@fz-original/app/shared/layout/filters/select/select.interface';
@@ -182,6 +183,7 @@ interface RecordVm {
     IgntTableHeaderTemplateDirective,
     IgntInputFieldComponent,
     IgntTypeaheadModule,
+    MultiSelectModule,
     FilterDateRangeModule,
     ReactiveFormsModule,
     IgntIconComponent,
@@ -215,10 +217,13 @@ export class RecordsListComponent implements OnInit {
   readonly notificationsOnly = signal<boolean>(false);
   readonly statusMode = signal<RecordStatusMode>('pending');
   readonly titleFilter = signal<string>('');
-  readonly launchFilter = signal<string>('');
+  // Launch names: several launches can be filtered at once.
+  readonly launchFilter = signal<string[]>([]);
+  readonly cityFilter = signal<string[]>([]);
   readonly launchControl = new FormControl<string>('', { nonNullable: true });
-  // The panel's launch field: a typeahead over every launch (partners can have hundreds).
-  readonly draftLaunch = signal<string>('');
+  // The panel's launch field: a searchable multi-select with checkboxes (partners can have hundreds of launches).
+  readonly draftLaunches = signal<string[]>([]);
+  readonly draftCities = signal<string[]>([]);
   readonly launchOptions = computed<SelectOption[]>(() =>
     [...this.#projectNames().entries()]
       .sort(([, a], [, b]) => a.localeCompare(b))
@@ -228,13 +233,26 @@ export class RecordsListComponent implements OnInit {
         return { id, title: code ? `${code} | ${name}` : name, description: this.#projectCities().get(id) ?? '' };
       }),
   );
-  readonly draftLaunchOption = computed<SelectOption | undefined>(() =>
-    this.launchOptions().find(option => this.#projectNames().get(String(option.id)) === this.draftLaunch()),
+  readonly draftLaunchOptions = computed<SelectOption[]>(() => {
+    const picked = new Set(this.draftLaunches());
+    return this.launchOptions().filter(option => picked.has(this.#projectNames().get(String(option.id)) ?? ''));
+  });
+  /** Every city that has a launch, A to Z. */
+  readonly cityOptions = computed<SelectOption[]>(() =>
+    [...new Set([...this.#projectCities().values()].filter(Boolean))].sort((a, b) => a.localeCompare(b)).map(city => ({ id: city, title: city })),
   );
+  readonly draftCityOptions = computed<SelectOption[]>(() => {
+    const picked = new Set(this.draftCities());
+    return this.cityOptions().filter(option => picked.has(String(option.id)));
+  });
 
-  /** The filter works on the launch name; the option title also carries its code. */
-  onDraftLaunchPicked(option: SelectOption | null | undefined): void {
-    this.draftLaunch.set(option ? (this.#projectNames().get(String(option.id)) ?? option.title) : '');
+  /** The filter works on launch names; the option title also carries its code. */
+  onDraftLaunchesPicked(options: SelectOption[] | null | undefined): void {
+    this.draftLaunches.set((options ?? []).map(option => this.#projectNames().get(String(option.id)) ?? option.title));
+  }
+
+  onDraftCitiesPicked(options: SelectOption[] | null | undefined): void {
+    this.draftCities.set((options ?? []).map(option => String(option.id)));
   }
   // The panel edits a draft; nothing reaches the table until "Apply filters".
   readonly draftType = signal<RecordTypeFilter>('all');
@@ -269,9 +287,11 @@ export class RecordsListComponent implements OnInit {
       const value = translate('projectManagement.records.status' + status.charAt(0).toUpperCase() + status.slice(1));
       pills.push({ id: `status:${status}`, label: `${translate('projectManagement.records.statusFilterTitle')}: ${value}` });
     }
-    const launch = this.launchFilter().trim();
-    if (launch) {
+    for (const launch of this.launchFilter()) {
       pills.push({ id: `launch:${launch}`, label: `${translate('projectManagement.records.launchPill')}: ${launch}` });
+    }
+    for (const city of this.cityFilter()) {
+      pills.push({ id: `city:${city}`, label: `${translate('projectManagement.records.cityPill')}: ${city}` });
     }
     if (isRangeSet(this.createdFilter())) {
       pills.push({ id: 'created', label: `${translate('projectManagement.records.createdPill')}: ${this.#rangeLabel(this.createdFilter())}` });
@@ -317,7 +337,8 @@ export class RecordsListComponent implements OnInit {
 
   readonly rows = computed<RecordVm[]>(() => {
     const title = this.titleFilter().trim().toLowerCase();
-    const launch = this.launchFilter().trim().toLowerCase();
+    const launches = new Set(this.launchFilter().map(name => name.toLowerCase()));
+    const cities = new Set(this.cityFilter().map(city => city.toLowerCase()));
     const created = this.createdFilter();
     const due = this.dueFilter();
     const status = this.statusMode();
@@ -350,7 +371,8 @@ export class RecordsListComponent implements OnInit {
         if (status === 'cancelled' && !row.cancelled) return false;
         // The search box looks in the title, the launch name and the launch city.
         if (title && ![row.title, row.launchName, row.launchCity].some(value => value.toLowerCase().includes(title))) return false;
-        if (launch && !row.launchName.toLowerCase().includes(launch)) return false;
+        if (launches.size > 0 && !launches.has(row.launchName.toLowerCase())) return false;
+        if (cities.size > 0 && !cities.has(row.launchCity.toLowerCase())) return false;
         if (isRangeSet(created) && !this.#inRange(row.createdAt, created)) return false;
         if (isRangeSet(due) && (!row.dueDate || !this.#inRange(row.dueDate, due))) return false;
         return true;
@@ -420,7 +442,8 @@ export class RecordsListComponent implements OnInit {
     if (saved) {
       this.#setType(saved.type);
       this.statusMode.set(saved.status);
-      this.launchFilter.set(saved.launch);
+      this.launchFilter.set(saved.launches);
+      this.cityFilter.set(saved.cities);
       this.titleFilter.set(saved.title);
     }
     const launchId = this.#route.snapshot.queryParamMap.get('launch');
@@ -436,7 +459,8 @@ export class RecordsListComponent implements OnInit {
     this.#homeState.state.set({
       type: this.#appliedType(),
       status: this.statusMode(),
-      launch: this.launchFilter(),
+      launches: this.launchFilter(),
+      cities: this.cityFilter(),
       title: this.titleFilter(),
     });
   });
@@ -454,7 +478,7 @@ export class RecordsListComponent implements OnInit {
 
   /** Filters the table to one launch, in place: no change of screen. */
   filterByLaunch(name: string): void {
-    this.launchFilter.set(name);
+    this.launchFilter.set([name]);
     this.syncDrafts();
   }
 
@@ -480,8 +504,12 @@ export class RecordsListComponent implements OnInit {
     this.titleFilter.set(value);
   }
 
-  setLaunchFilter(value: string): void {
+  setLaunchFilter(value: string[]): void {
     this.launchFilter.set(value);
+  }
+
+  setCityFilter(value: string[]): void {
+    this.cityFilter.set(value);
   }
 
   setCreatedFilter(value: FilterDateRange | null): void {
@@ -508,13 +536,15 @@ export class RecordsListComponent implements OnInit {
     this.draftStatus.set(this.statusMode());
     this.draftCreated.set(this.createdFilter());
     this.draftDue.set(this.dueFilter());
-    this.draftLaunch.set(this.launchFilter());
+    this.draftLaunches.set(this.launchFilter());
+    this.draftCities.set(this.cityFilter());
   }
 
   applyFilters(): void {
     this.#setType(this.draftType());
     this.setStatusMode(this.draftStatus());
-    this.setLaunchFilter(this.draftLaunch());
+    this.setLaunchFilter(this.draftLaunches());
+    this.setCityFilter(this.draftCities());
     this.setCreatedFilter(this.draftCreated());
     this.setDueFilter(this.draftDue());
     this.#dialogService.closeAll();
@@ -524,7 +554,8 @@ export class RecordsListComponent implements OnInit {
   clearAllFilters(): void {
     this.#setType('all');
     this.setStatusMode('all');
-    this.launchFilter.set('');
+    this.launchFilter.set([]);
+    this.cityFilter.set([]);
     this.createdFilter.set(null);
     this.dueFilter.set(null);
     this.syncDrafts();
@@ -532,7 +563,8 @@ export class RecordsListComponent implements OnInit {
   }
 
   onFilterPillRemoved(event: { id: string }): void {
-    const [kind] = event.id.split(':');
+    const [kind, ...rest] = event.id.split(':');
+    const value = rest.join(':');
     switch (kind) {
       case 'type':
         this.#setType('all');
@@ -541,7 +573,10 @@ export class RecordsListComponent implements OnInit {
         this.setStatusMode('all');
         break;
       case 'launch':
-        this.launchFilter.set('');
+        this.launchFilter.update(list => list.filter(name => name !== value));
+        break;
+      case 'city':
+        this.cityFilter.update(list => list.filter(city => city !== value));
         break;
       case 'created':
         this.createdFilter.set(null);
@@ -628,8 +663,10 @@ export class RecordsListComponent implements OnInit {
 
   clearFilters(): void {
     this.titleFilter.set('');
-    this.launchFilter.set('');
-    this.draftLaunch.set('');
+    this.launchFilter.set([]);
+    this.cityFilter.set([]);
+    this.draftLaunches.set([]);
+    this.draftCities.set([]);
     this.createdFilter.set(null);
     this.dueFilter.set(null);
   }
