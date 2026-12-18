@@ -13,7 +13,8 @@ import {
 
 import type { ColumnDef, SortingFnOption } from '@tanstack/table-core';
 
-import type { IgntTableCellContext, IgntTableColumnAlign, IgntTableColumnType, IgntTableRowData } from '../models';
+import type { IgntTableCellContext, IgntTableColumnAlign, IgntTableColumnPin, IgntTableColumnType, IgntTableRowData } from '../models';
+import { igntTableColumnWidthBounds } from '../utils/table-column-width.util';
 import { IgntTableColumnTemplateDirective } from './table-column-template.directive';
 import { IgntTableHeaderTemplateDirective } from './table-header-template.directive';
 
@@ -47,9 +48,20 @@ export class IgntTableColumnComponent {
   readonly columnType = input<IgntTableColumnType>();
   /** Column key (accessor). Omit for non-data columns (e.g. actions); an internal id is used. */
   readonly key = input<string>();
+  /**
+   * Edge this column stays pinned to while the table scrolls horizontally. Unset: the primary column stays at `start`
+   * and every other column scrolls, action columns included. Pin one column per edge: two on the same edge overlap.
+   */
+  readonly pinned = input<IgntTableColumnPin>();
 
   /** Enables sorting for this column. Requires `key`; disabled for action columns. Default: false. */
   readonly sortable = input(false, { transform: booleanAttribute });
+
+  /**
+   * Whether the first click sorts descending. Unset, TanStack decides from the first row's value: ascending for a
+   * string, descending for anything else (numbers, dates, objects).
+   */
+  readonly sortDescFirst = input<boolean>();
 
   /** Optional TanStack sorting function (`'auto'`, `'alphanumeric'`, or a custom fn). */
   readonly sortingFn = input<SortingFnOption<IgntTableRowData>>();
@@ -102,10 +114,12 @@ export class IgntTableColumnComponent {
     const isActionColumn = columnTypeResolved === 'action';
     const sortable = this.sortable() && hasDataKey && !isActionColumn;
     const sortingFn = this.sortingFn();
+    const sortDescFirst = this.sortDescFirst();
 
     return {
       id: columnId,
       ...(hasDataKey && { accessorKey: key }),
+      enableHiding: this.#canHide({ columnType: columnTypeResolved, hasDataKey }),
       enableSorting: sortable,
       header,
       meta: {
@@ -113,9 +127,21 @@ export class IgntTableColumnComponent {
         cellTemplateRef: cellTemplateRef ?? undefined,
         columnType: columnTypeResolved,
         headerTemplateRef: headerTemplateRef ?? undefined,
+        pinned: this.pinned(),
+        resizable: this.#canResize({ columnType: columnTypeResolved, hasDataKey }),
+        widthBounds: igntTableColumnWidthBounds(size),
       },
       size,
       ...(sortable && sortingFn !== undefined && { sortingFn }),
+      ...(sortable && sortDescFirst !== undefined && { sortDescFirst }),
     };
   });
+
+  #canHide(params: { columnType: IgntTableColumnType | undefined; hasDataKey: boolean }): boolean {
+    return params.hasDataKey && params.columnType !== 'primary' && params.columnType !== 'action';
+  }
+
+  #canResize(params: { columnType: IgntTableColumnType | undefined; hasDataKey: boolean }): boolean {
+    return params.hasDataKey && params.columnType !== 'action';
+  }
 }

@@ -4,6 +4,9 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 
 import { IgntTabsVariant, IgntTabsVariantET } from '@ignite/legacy/enums/ignt-tabs.enum';
 
+/**
+ * @deprecated Use `IgntTabPanelDirective` from `@ignite/common` instead.
+ */
 @Component({
   selector: 'ignt-tabs-content',
   templateUrl: './ignt-tabs-content.html',

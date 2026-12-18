@@ -29,14 +29,14 @@ import { clampProgressStepperCurrentIndex, formatStepCountLabel, resolveProgress
  * - The flow runs long enough that the track stops reading as a glance-able position (past
  *   roughly a dozen steps the dots also start to spill past the container)
  * - Every step's label should stay on screen, so the user can size up the whole journey before
- *   starting or move between named steps → that is the all-steps-visible stepper. → [Stepper](?path=/story/components-others-stepper--default)
- * - Views the user may visit in any order → use [Tabs](?path=/docs/components-navigation-tabs--docs)
- * - Showing where a page sits in a hierarchy → use [Breadcrumb](?path=/docs/components-navigation-breadcrumb--docs)
+ *   starting or move between named steps → that is the all-steps-visible stepper, the legacy `ignt-stepper`
+ * - Views the user may visit in any order → use [Tabs](?path=/docs/components-tabs--docs)
+ * - Showing where a page sits in a hierarchy → use [Breadcrumb](?path=/docs/components-breadcrumb--docs)
  *
  * ### Related
- * - [Breadcrumb](?path=/docs/components-navigation-breadcrumb--docs) — hierarchical navigation, not a wizard
- * - [Tabs](?path=/docs/components-navigation-tabs--docs) — unordered views the user switches between
- * - [Button](?path=/docs/components-actions-button--docs) — Back and Next actions
+ * - [Breadcrumb](?path=/docs/components-breadcrumb--docs) — hierarchical navigation, not a wizard
+ * - [Tabs](?path=/docs/components-tabs--docs) — unordered views the user switches between
+ * - [Button](?path=/docs/components-button--docs) — Back and Next actions
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,

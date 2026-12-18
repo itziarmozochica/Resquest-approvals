@@ -16,14 +16,16 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, FormsModule, NG_VALUE_ACCESSOR, NgControl } from '@angular/forms';
 
-import { RadioInputChange } from '@ignite/legacy/components/ignt-radio/types/radio-input-change.type';
-
 import { IgntRadioComponent } from './ignt-radio.component';
+import { RadioInputChange } from './types/radio-input-change.type';
 
+/**
+ * @deprecated Use `IgntRadioGroupComponent` from `@ignite/common` instead.
+ */
 @Component({
   selector: 'ignt-radio-group',
   templateUrl: './ignt-radio-group.component.html',
-  styleUrls: ['./ignt-radio-group.component.scss'],
+  styleUrl: './ignt-radio-group.component.scss',
   providers: [
     {
       provide: NG_VALUE_ACCESSOR,
@@ -38,9 +40,11 @@ import { IgntRadioComponent } from './ignt-radio.component';
 })
 export class IgntRadioGroupComponent implements AfterContentInit, ControlValueAccessor, OnInit {
   #ngControl: NgControl | null = null;
-  #injector = inject(Injector);
+  readonly #injector = inject(Injector);
 
   readonly ariaLabel = input<string>();
+  /** Name of the native radios. Defaults to the control name; set it when two groups on a page bind controls of the same name. */
+  readonly name = input<string>();
 
   @Input() label?: string;
   @Input() formControlName!: string;
@@ -160,7 +164,7 @@ export class IgntRadioGroupComponent implements AfterContentInit, ControlValueAc
         this._value = event.value;
         this.emitChangeEvent(event);
       });
-      radio.name = this.formControlName;
+      radio.name = this.name() ?? this.formControlName;
     });
   }
 

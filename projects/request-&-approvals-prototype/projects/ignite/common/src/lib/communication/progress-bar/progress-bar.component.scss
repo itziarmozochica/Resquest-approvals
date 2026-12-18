@@ -1,0 +1,137 @@
+@use 'foundations/text-styles' as text-styles;
+
+:host {
+  --progress-bar-thickness: var(--fv-spacing-xs);
+  --progress-bar-fill: var(--fv-color-data-brand-medium);
+  --progress-bar-fill-reduced-motion: var(--fv-color-data-brand-weak);
+
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  gap: var(--fv-spacing-2xs);
+  color: var(--fv-color-content-static-secondary);
+
+  &.ignt-progress-bar--small {
+    --progress-bar-thickness: var(--fv-spacing-2xs);
+  }
+
+  &.ignt-progress-bar--positive {
+    --progress-bar-fill: var(--fv-color-data-green-medium);
+    --progress-bar-fill-reduced-motion: var(--fv-color-data-green-weak);
+  }
+
+  &.ignt-progress-bar--warning {
+    --progress-bar-fill: var(--fv-color-data-orange-medium);
+    --progress-bar-fill-reduced-motion: var(--fv-color-data-orange-weak);
+  }
+
+  &.ignt-progress-bar--danger {
+    --progress-bar-fill: var(--fv-color-data-red-medium);
+    --progress-bar-fill-reduced-motion: var(--fv-color-data-red-weak);
+  }
+
+  &.ignt-progress-bar--neutral {
+    --progress-bar-fill: var(--fv-color-data-gray-medium);
+    --progress-bar-fill-reduced-motion: var(--fv-color-data-gray-weak);
+  }
+
+  &.ignt-progress-bar--ai {
+    --progress-bar-fill: var(--fv-gradient-ai-pulse);
+    --progress-bar-fill-reduced-motion: var(--fv-gradient-ai-weak);
+
+    color: var(--fv-color-content-static-ai);
+  }
+}
+
+.ignt-progress-bar__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--fv-spacing-xs);
+}
+
+.ignt-progress-bar__label {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  color: var(--fv-color-content-static-primary);
+
+  @include text-styles.fv-font-label-md-default;
+
+  :host(.ignt-progress-bar--ai) & {
+    color: var(--fv-color-content-static-ai);
+  }
+}
+
+.ignt-progress-bar__value {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  white-space: nowrap;
+
+  @include text-styles.fv-font-label-sm-numeric;
+}
+
+.ignt-progress-bar__body {
+  display: flex;
+  align-items: center;
+  gap: var(--fv-spacing-xs);
+}
+
+.ignt-progress-bar__track {
+  position: relative;
+  overflow: hidden;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  block-size: var(--progress-bar-thickness);
+  border-radius: var(--fv-border-radius-full);
+  background-color: var(--fv-color-surface-interactive-neutral-weak-selected);
+}
+
+.ignt-progress-bar__fill {
+  inline-size: var(--progress-bar-percentage);
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--progress-bar-fill);
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: inline-size var(--fv-motion-duration-normal) ease-out;
+  }
+}
+
+:host(.ignt-progress-bar--indeterminate) .ignt-progress-bar__fill {
+  inline-size: 100%;
+  background: var(--progress-bar-fill-reduced-motion);
+  transition: none;
+
+  @media (prefers-reduced-motion: no-preference) {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: 40%;
+    background: var(--progress-bar-fill);
+    animation: ignt-progress-bar-indeterminate calc(var(--fv-motion-duration-slower) * 3) ease-in-out infinite;
+  }
+}
+
+// Forced colours paint every background as Canvas and drop the AI gradient, so the fill would vanish into its track:
+// the fill takes the system highlight, and an outline draws the track without changing its size.
+@media (forced-colors: active) {
+  .ignt-progress-bar__track {
+    outline: var(--fv-border-width-sm) solid CanvasText;
+  }
+
+  .ignt-progress-bar__fill,
+  :host(.ignt-progress-bar--indeterminate) .ignt-progress-bar__fill {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+
+@keyframes ignt-progress-bar-indeterminate {
+  from {
+    inset-inline-start: -40%;
+  }
+
+  to {
+    inset-inline-start: 100%;
+  }
+}

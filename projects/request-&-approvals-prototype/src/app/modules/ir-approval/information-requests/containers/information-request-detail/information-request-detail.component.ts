@@ -8,6 +8,10 @@ import { AlertConfigFormComponent } from '@fz-original/app/modules/ir-approval/s
 import { AlertConfigSummaryComponent } from '@fz-original/app/modules/ir-approval/shared/components/alert-config-summary/alert-config-summary.component';
 import { DriveFolderButtonComponent } from '@fz-original/app/modules/ir-approval/shared/components/drive-folder-button/drive-folder-button.component';
 import { EditHistoryViewComponent } from '@fz-original/app/modules/ir-approval/shared/components/edit-history-view/edit-history-view.component';
+import { RecordTurnStatusComponent } from '@fz-original/app/modules/ir-approval/shared/components/record-turn-status/record-turn-status.component';
+import { SaveStatusChoice, SaveStatusDialogComponent } from '@fz-original/app/modules/ir-approval/shared/components/save-status-dialog/save-status-dialog.component';
+import { RecordTurn, RecordTurnService } from '@fz-original/app/modules/ir-approval/shared/record-turn/record-turn.service';
+import { DesignViewerRoleService } from '@fz-original/app/shared/design-shortcuts/design-viewer-role.service';
 import { UnsavedChangesExitDialogComponent } from '@fz-original/app/modules/ir-approval/shared/components/unsaved-changes-exit-dialog/unsaved-changes-exit-dialog.component';
 import { AlertConfigFormValue } from '@fz-original/app/modules/ir-approval/shared/models/alert-config.model';
 import { UnsavedChangesExitChoice } from '@fz-original/app/modules/ir-approval/shared/models/unsaved-changes-exit-dialog.model';
@@ -108,6 +112,7 @@ const FIELD_CONFIG_ERROR_KEY_BY_CODE: Record<string, FieldConfigErrorKey> = {
     AlertConfigSummaryComponent,
     FzAssistantHostDirective,
     IgntTagComponent,
+    RecordTurnStatusComponent,
     IgntBreadcrumbComponent,
     IgntMenuComponent,
     IgntMenuItemComponent,
@@ -224,6 +229,9 @@ export class InformationRequestDetailComponent {
   readonly #projectsService = inject(ProjectsService);
   readonly #toastService = inject(ToastService);
   readonly #translateService = inject(TranslateService);
+  readonly #turns = inject(RecordTurnService);
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: the «View as» toggle stands in for the user's real permissions.
+  readonly #viewerRole = inject(DesignViewerRoleService).role;
 
   protected readonly Permissions = Permissions;
   readonly creatingPlan = signal<boolean>(false);
@@ -935,8 +943,41 @@ export class InformationRequestDetailComponent {
     this.editingAlerts.set(true);
   }
 
+  /** The turn the request's own status implies; null once it is settled, then the plain status tag shows. */
+  turnFallback(ir: InformationRequest): RecordTurn | null {
+    if (ir.status === InformationRequestStatus.PENDING || ir.status === InformationRequestStatus.CHANGES_REQUESTED) return 'partner';
+    if (ir.status === InformationRequestStatus.SUBMITTED || ir.status === InformationRequestStatus.IN_REVIEW) return 'fever';
+    return null;
+  }
+
+  /** Every question answered: the partner can send the request for review. */
+  allAnswered(): boolean {
+    return this.#answersComplete();
+  }
+
+  /** Saving with changes asks whether to also hand the request to the other side or just save. */
   save(): void {
-    this.#saveQuestions();
+    const ir = this.request();
+    if (!ir || !this.dirty() || this.turnFallback(ir) === null) {
+      this.#saveQuestions();
+      return;
+    }
+    const target: RecordTurn = this.#viewerRole() === 'partner' ? 'fever' : 'partner';
+    const targetLabel = this.#translateService.instant(
+      target === 'fever'
+        ? 'projectManagement.list.summary.pendingFever'
+        : this.#viewerRole() === 'partner'
+          ? 'approvals.status.pending'
+          : 'projectManagement.list.summary.pendingPartner',
+    );
+    this.#dialogService
+      .openModal<SaveStatusChoice>(SaveStatusDialogComponent, { size: 'sm', data: { targetLabel } })
+      .closed$.pipe(take(1), takeUntilDestroyed(this.#destroyRef))
+      .subscribe(choice => {
+        if (choice) {
+          this.#saveQuestions(undefined, choice === 'save-and-change' ? target : null);
+        }
+      });
   }
 
   saveAlertConfig(): void {
@@ -1261,11 +1302,18 @@ export class InformationRequestDetailComponent {
     );
   }
 
-  #saveQuestions(questions?: readonly InformationRequestQuestion[]): void {
-    const complete = this.#answersComplete();
+  /** `handTo`: undefined = old behaviour; null = just save (no status change); a turn = save and move the request there. */
+  #saveQuestions(questions?: readonly InformationRequestQuestion[], handTo?: RecordTurn | null): void {
+    const complete = handTo === null ? false : this.#answersComplete();
+    const requestId = this.request()?.id;
     this.#flushAnswers$(questions)
       .pipe(
         switchMap(saved => (saved ? this.#submitIfComplete$(complete) : of(false))),
+        tap(ok => {
+          if (ok && handTo && requestId) {
+            this.#turns.set(requestId, handTo);
+          }
+        }),
         takeUntilDestroyed(this.#destroyRef),
       )
       .subscribe();

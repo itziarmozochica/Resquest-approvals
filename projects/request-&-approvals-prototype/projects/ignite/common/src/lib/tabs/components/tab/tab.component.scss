@@ -1,0 +1,159 @@
+@use 'foundations/text-styles' as text-styles;
+
+:host {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  min-inline-size: max-content;
+  min-block-size: var(--fv-size-touch-target-recommended);
+  margin: 0;
+  padding-block: var(--fv-spacing-xs);
+  padding-inline: var(--fv-spacing-sm);
+  gap: var(--fv-spacing-xs);
+  border: none;
+  border-radius: var(--fv-border-radius-none);
+  background: transparent;
+  color: var(--fv-color-content-static-secondary);
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  isolation: isolate;
+
+  @include text-styles.fv-font-label-lg-default;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: color var(--fv-motion-duration-fast) ease-out;
+  }
+}
+
+// The hover and the focus ring share a rounded box inside the tab, around its content, which leaves the base line of
+// the bar visible.
+:host::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-block: var(--fv-spacing-2xs);
+  inset-inline: var(--fv-spacing-2xs);
+  border-radius: var(--fv-border-radius-button-sm);
+  pointer-events: none;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: background-color var(--fv-motion-duration-fast) ease-out;
+  }
+}
+
+:host(:hover:not(.ignt-tab--disabled, .ignt-tab--loading, .ignt-tab--selected)) {
+  color: var(--fv-color-content-static-primary);
+
+  &::before {
+    background-color: var(--fv-color-surface-interactive-neutral-weak-hover);
+  }
+}
+
+// The selected line. `ignt-tabs` paints it with a sliding indicator once it has measured the tab; until then, or if it
+// cannot, the tab paints its own.
+:host::after {
+  content: '';
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  block-size: var(--fv-border-width-md);
+  background: transparent;
+  pointer-events: none;
+}
+
+:host(.ignt-tab--selected) {
+  color: var(--fv-color-content-static-primary);
+}
+
+:host(.ignt-tab--selected:not(.ignt-tab--indicated, .ignt-tab--loading))::after {
+  background: var(--fv-color-border-interactive-neutral-selected);
+}
+
+:host(.ignt-tab--disabled) {
+  opacity: var(--fv-opacity-disabled);
+  cursor: not-allowed;
+}
+
+:host(.ignt-tab--overflow) {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+// While loading, the icon, label and counter stay in the layout, hidden, so the tab is as wide as when it is loaded and
+// nothing moves when the content arrives. The skeleton covers them, and the selected line waits for the content.
+:host(.ignt-tab--loading) {
+  cursor: default;
+}
+
+:host(.ignt-tab--loading) > :not(.ignt-tab__skeleton) {
+  visibility: hidden;
+}
+
+:host(.ignt-tab--loading)::after {
+  background: transparent;
+}
+
+.ignt-tab__skeleton {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline: var(--fv-spacing-md);
+  translate: 0 -50%;
+}
+
+:host(:focus-visible) {
+  outline: none;
+
+  &::before {
+    outline: var(--fv-focus-ring-inset-outline);
+    outline-offset: var(--fv-focus-ring-inset-outline-offset);
+    box-shadow: var(--fv-focus-ring-inset-shadow);
+  }
+}
+
+.ignt-tab__icon {
+  flex: none;
+}
+
+// The label reserves the width of its strong weight in a hidden copy, so selecting the tab does not resize it.
+.ignt-tab__label {
+  display: inline-flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+
+  &::after {
+    content: attr(data-label);
+    block-size: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+    user-select: none;
+
+    @include text-styles.fv-font-label-lg-strong;
+  }
+
+  :host(.ignt-tab--selected) & {
+    @include text-styles.fv-font-label-lg-strong;
+  }
+}
+
+.ignt-tab__count {
+  flex: none;
+}
+
+// Forced colours drop backgrounds: the selected line the tab paints itself keeps its fill in the system highlight colour.
+@media (forced-colors: active) {
+  :host::after {
+    forced-color-adjust: none;
+  }
+
+  :host(.ignt-tab--selected:not(.ignt-tab--indicated, .ignt-tab--loading))::after {
+    background: Highlight;
+  }
+}

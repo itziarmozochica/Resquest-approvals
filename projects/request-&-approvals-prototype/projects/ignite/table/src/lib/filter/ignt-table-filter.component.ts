@@ -1,7 +1,7 @@
 import type { ComponentType } from '@angular/cdk/portal';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, type TemplateRef } from '@angular/core';
 
-import { IgntButtonComponent, type IgntButtonIcon, type IgntButtonVariant } from '@ignite/common';
+import { IgntButtonComponent, type IgntButtonIcon, type IgntButtonVariant } from '@ignite/common/button';
 import { take } from 'rxjs/operators';
 
 import { IgntDialogService } from '../../../../common/src/lib/dialog/dialog.service';

@@ -20,6 +20,9 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
+
+  // Declared in `button.knobs.scss`.
+  inline-size: var(--ignt-button-inline-size, auto);
   gap: var(--fv-spacing-2xs);
   margin: 0;
   border: var(--fv-border-width-sm) solid transparent;
@@ -33,7 +36,8 @@
   }
 
   &--large {
-    min-height: var(--fv-size-xl);
+    height: var(--fv-size-xl);
+
     // No step of the new size scale is 112px (96px / 128px).
     min-width: foundations.$size-28;
     padding-block: var(--fv-spacing-sm);
@@ -51,8 +55,39 @@
     }
   }
 
+  &--medium {
+    height: var(--fv-size-lg);
+    min-width: var(--fv-size-4xl);
+    padding-block: var(--fv-spacing-xs);
+    padding-inline: var(--fv-spacing-md);
+    border-radius: var(--fv-border-radius-button-md);
+
+    @include text-styles.fv-font-label-lg-strong;
+
+    &.button--icon-only-leading {
+      padding-inline-end: calc(var(--fv-spacing-md) + var(--fv-spacing-2xs) + var(--fv-spacing-3xs));
+    }
+
+    &.button--icon-only-trailing {
+      padding-inline-start: calc(var(--fv-spacing-md) + var(--fv-spacing-2xs) + var(--fv-spacing-3xs));
+    }
+  }
+
+  &--medium,
   &--small {
-    min-height: var(--fv-size-md);
+    &::before {
+      content: '';
+      position: absolute;
+      inset-block-start: 50%;
+      inset-inline-start: 50%;
+      transform: translate(-50%, -50%);
+      min-width: var(--fv-size-touch-target-recommended);
+      min-height: var(--fv-size-touch-target-recommended);
+    }
+  }
+
+  &--small {
+    height: var(--fv-size-md);
     min-width: var(--fv-size-2xl);
     padding-block: var(--fv-spacing-2xs);
     padding-inline: var(--fv-spacing-sm);
@@ -66,16 +101,6 @@
 
     &.button--icon-only-trailing {
       padding-inline-start: calc(var(--fv-spacing-sm) + var(--fv-spacing-2xs) + var(--fv-spacing-3xs));
-    }
-
-    &::before {
-      content: '';
-      position: absolute;
-      inset-block-start: 50%;
-      inset-inline-start: 50%;
-      transform: translate(-50%, -50%);
-      min-width: var(--fv-size-touch-target-recommended);
-      min-height: var(--fv-size-touch-target-recommended);
     }
   }
 
@@ -137,6 +162,16 @@
           background: var(--fv-color-surface-interactive-neutral-strong-hover);
         }
       }
+
+      // The gradient starts at the border edge, so the transparent border does not show its first tile repeated.
+      &.button--ai {
+        color: var(--fv-color-content-static-fixed-white);
+        background: var(--fv-gradient-ai-strong) border-box;
+
+        &:not(.button--disabled):hover {
+          background: var(--fv-gradient-ai-strong-hover) border-box;
+        }
+      }
     }
 
     &.button--secondary,
@@ -144,14 +179,20 @@
       color: var(--fv-color-content-static-brand);
 
       &:not(.button--disabled):hover {
-        background: var(--fv-color-surface-interactive-brand-weak-hover);
+        background-image: linear-gradient(
+          var(--fv-color-surface-interactive-brand-weak-hover),
+          var(--fv-color-surface-interactive-brand-weak-hover)
+        );
       }
 
       &.button--danger {
         color: var(--fv-color-content-static-danger);
 
         &:not(.button--disabled):hover {
-          background: var(--fv-color-surface-interactive-danger-weak-hover);
+          background-image: linear-gradient(
+            var(--fv-color-surface-interactive-danger-weak-hover),
+            var(--fv-color-surface-interactive-danger-weak-hover)
+          );
         }
       }
 
@@ -159,7 +200,10 @@
         color: var(--fv-color-content-static-positive);
 
         &:not(.button--disabled):hover {
-          background: var(--fv-color-surface-interactive-positive-weak-hover);
+          background-image: linear-gradient(
+            var(--fv-color-surface-interactive-positive-weak-hover),
+            var(--fv-color-surface-interactive-positive-weak-hover)
+          );
         }
       }
 
@@ -167,16 +211,46 @@
         color: var(--fv-color-content-static-primary);
 
         &:not(.button--disabled):hover {
-          background: var(--fv-color-surface-interactive-neutral-weak-hover);
+          background-image: linear-gradient(
+            var(--fv-color-surface-interactive-neutral-weak-hover),
+            var(--fv-color-surface-interactive-neutral-weak-hover)
+          );
+        }
+      }
+
+      &.button--ai {
+        color: var(--fv-color-content-static-ai);
+
+        &:not(.button--disabled):hover {
+          background: var(--fv-color-surface-interactive-ai-weak-hover);
         }
       }
     }
 
     &.button--secondary {
       border-color: var(--fv-color-border-static-primary);
+      background-color: var(--fv-color-surface-static-primary);
 
-      &.button--fab {
-        background: var(--fv-color-surface-static-primary);
+      // A border cannot take a gradient and keep its radius, so the Pulse hairline is the border-box layer under the surface.
+      &.button--ai {
+        border-color: transparent;
+        background:
+          linear-gradient(var(--fv-color-surface-static-primary), var(--fv-color-surface-static-primary)) padding-box,
+          var(--fv-gradient-ai-pulse) border-box;
+        color: var(--fv-color-content-static-primary);
+
+        &:not(.button--disabled):hover {
+          background:
+            linear-gradient(var(--fv-color-surface-interactive-ai-weak-hover), var(--fv-color-surface-interactive-ai-weak-hover))
+              padding-box,
+            linear-gradient(var(--fv-color-surface-static-primary), var(--fv-color-surface-static-primary)) padding-box,
+            var(--fv-gradient-ai-pulse) border-box;
+        }
+
+        // Forced colours drop the gradient: the solid AI edge takes its place.
+        @media (forced-colors: active) {
+          border-color: var(--fv-color-border-static-ai);
+        }
       }
     }
 
@@ -304,7 +378,7 @@
 
   &__icon {
     flex: 0 0 auto;
-    color: currentColor;
+    color: currentcolor;
   }
 
   &__icon--loading {
@@ -316,7 +390,7 @@
   &__label {
     overflow: hidden;
     text-overflow: ellipsis;
-    color: currentColor;
+    color: currentcolor;
   }
 
   &__spinner {

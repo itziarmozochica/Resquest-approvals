@@ -38,6 +38,8 @@ import {
   IgntBreadcrumbItem,
   IgntDialogService,
   IgntOptionTileComponent,
+  IgntPillButtonComponent,
+  IgntSwitchComponent,
   IgntProgressStepperComponent,
   IgntProgressStepperItem,
 } from '@ignite/common';
@@ -70,6 +72,11 @@ export interface TemplateGroup {
 const TEMPLATE_GROUP_ORDER: readonly string[] = ['listing', 'marketing', 'information'];
 const OTHER_TEMPLATE_GROUP_KEY = 'other';
 const HIDDEN_TEMPLATE_KEYS = new Set<string>(['event_seating_map', 'legal', 'partner_info', 'event_waitlist']);
+/** Feedback 18 Dec: three tiles only. "Main event" and "Main plan information request" are one tile; "General" and
+ * "Specific campaign" are one "Marketing content" tile, with a campaign toggle below (as in New approval). */
+const MERGED_AWAY_TEMPLATE_KEYS = new Set<string>(['event_main_event', 'marketing_specific_campaign']);
+const MARKETING_GENERAL_KEY = 'marketing_general';
+const MARKETING_CAMPAIGN_KEY = 'marketing_specific_campaign';
 
 export function groupTemplates(templates: InformationRequestTemplateSummary[]): TemplateGroup[] {
   const byGroup = new Map<string, InformationRequestTemplateSummary[]>();
@@ -183,6 +190,8 @@ export function dueDateRangeValidator(control: AbstractControl): ValidationError
     IgntInputFieldComponent,
     IgntTextareaFieldComponent,
     IgntOptionTileComponent,
+    IgntSwitchComponent,
+    IgntPillButtonComponent,
     IgntTagComponent,
     IgntFieldErrorComponent,
     IgntTypeaheadModule,
@@ -285,7 +294,7 @@ export class InformationRequestNewComponent {
 
   /** Every template in one grid, ordered Event › Marketing › Other. Marketing staff only send marketing requests. */
   readonly templateOptions = computed<RequestTemplateOption[]>(() =>
-    groupTemplates(this.templates().filter(template => !HIDDEN_TEMPLATE_KEYS.has(template.key)))
+    groupTemplates(this.templates().filter(template => !HIDDEN_TEMPLATE_KEYS.has(template.key) && !MERGED_AWAY_TEMPLATE_KEYS.has(template.key)))
       .flatMap(group => group.templates)
       .filter(template => this.#viewerRole() !== 'marketing-staff' || templateTypeOf(template) === 'marketing')
       .map(template => ({ key: template.key, type: templateTypeOf(template), title: stripTypePrefix(template.label) })),
@@ -384,6 +393,36 @@ export class InformationRequestNewComponent {
     this.projectName.set(picked?.name ?? '');
     this.launchPmEmail.set(picked?.pmEmail ?? '');
     this.#prefetchAlertDirectory();
+  }
+
+  /** The Marketing content tile stands for both marketing templates: the toggle picks between them. */
+  isTileSelected(key: string): boolean {
+    const value = this.#templateKeyValue();
+    return value === key || (key === MARKETING_GENERAL_KEY && value === MARKETING_CAMPAIGN_KEY);
+  }
+  readonly isMarketingContent = computed(() => [MARKETING_GENERAL_KEY, MARKETING_CAMPAIGN_KEY].includes(this.#templateKeyValue()));
+  readonly campaignLinked = computed(() => this.#templateKeyValue() === MARKETING_CAMPAIGN_KEY);
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: made-up recent campaigns and local fields, as in New approval.
+  readonly recentCampaigns: ReadonlyArray<{ name: string; startDate: string; endDate: string }> = [
+    { name: 'Summer Launch 2026', startDate: '2026-06-01', endDate: '2026-08-31' },
+    { name: 'Black Friday 2026', startDate: '2026-11-20', endDate: '2026-11-30' },
+    { name: 'Christmas Gift Guide', startDate: '2026-12-01', endDate: '2026-12-24' },
+  ];
+  readonly campaignName = new FormControl<string>('', { nonNullable: true });
+  readonly campaignStart = new FormControl<string>('', { nonNullable: true });
+  readonly campaignEnd = new FormControl<string>('', { nonNullable: true });
+  onCampaignToggle(linked: boolean): void {
+    this.selectTemplate(linked ? MARKETING_CAMPAIGN_KEY : MARKETING_GENERAL_KEY);
+    if (!linked) {
+      this.campaignName.setValue('');
+      this.campaignStart.setValue('');
+      this.campaignEnd.setValue('');
+    }
+  }
+  applyRecentCampaign(campaign: { name: string; startDate: string; endDate: string }): void {
+    this.campaignName.setValue(campaign.name);
+    this.campaignStart.setValue(campaign.startDate);
+    this.campaignEnd.setValue(campaign.endDate);
   }
 
   /** Picks the template; no automatic jump to the next step, like New approval. */

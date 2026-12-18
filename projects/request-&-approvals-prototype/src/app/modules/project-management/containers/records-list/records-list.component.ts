@@ -17,7 +17,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { InfoNotification, NotificationsStore } from '../../notifications/notifications.store';
@@ -31,18 +31,34 @@ import {
 import { Approval } from '@fz-original/app/modules/ir-approval/approvals/models/approval.model';
 import { ApprovalItemReviewDecision, ApprovalsService } from '@fz-original/app/modules/ir-approval/approvals/services/approvals.service';
 import {
+  approvalItemCounts,
   approvalResult,
   ApprovalResult,
   collectHubDecidableItemIds,
   hasHubDecidableItem,
 } from '@fz-original/app/modules/ir-approval/approvals/utils/approval-items.util';
 import { informationRequestStatusLabelKey } from '@fz-original/app/modules/ir-approval/information-requests/models/information-request-status-label.util';
+import { ApprovalStatus } from '@fz-original/app/modules/ir-approval/approvals/models/approval-status.enum';
+import { DesignViewerRoleService } from '@fz-original/app/shared/design-shortcuts/design-viewer-role.service';
+import { MAIN_EVENT_REQUEST_TEMPLATE_KEY } from '@fz-original/app/modules/ir-approval/information-requests/models/main-event-stepper-template';
+import { RECORD_COMMENTS } from '@fz-original/app/shared/design-shortcuts/record-comments.mock';
+import { RecordTurnService } from '@fz-original/app/modules/ir-approval/shared/record-turn/record-turn.service';
 import { InformationRequestStatus } from '@fz-original/app/modules/ir-approval/information-requests/models/information-request-status.enum';
 import { InformationRequest } from '@fz-original/app/modules/ir-approval/information-requests/models/information-request.model';
 import { InformationRequestsService } from '@fz-original/app/modules/ir-approval/information-requests/services/information-requests.service';
 import {
+  IgntBadgeComponent,
   IgntBreadcrumbComponent,
   IgntBreadcrumbItem,
+  IgntDateRangeEndDirective,
+  IgntDateRangeInputComponent,
+  IgntDateRangeStartDirective,
+  IgntFormFieldComponent,
+  type IgntFormFieldIcon,
+  IgntInputDirective,
+  IgntSelectComponent,
+  type IgntSelectOption,
+  type IgntSelectValue,
   IgntButtonComponent,
   IgntDialogContentComponent,
   IgntDialogFooterComponent,
@@ -122,17 +138,28 @@ type QuickSetupWizardLauncherModule =
 /** Launch filter option for items not linked to any launch. */
 const NO_LAUNCH = '__no_launch__';
 
+/** Title of the Main event tile in New request: the only form that opens the quick setup. */
+const MAIN_EVENT_FORM_LABEL = 'Main event';
+/** Request types that belong to the Marketing content option of New request. */
+const MARKETING_REQUEST_TYPES = new Set(['CONTENT', 'ASSETS', 'MARKETING']);
+/** Approval subtypes offered in New approval (see approval-new.catalog). */
+const APPROVAL_FORM_SUBTYPES = new Set(['event', 'marketing_landings', 'crm_campaign', 'marketing_copy', 'marketing_asset', 'marketing_secret_media']);
+
 const isRangeSet = (range: FilterDateRange | null): boolean => range !== null && (range.startDate !== null || range.endDate !== null);
 
 export type RecordTypeFilter = 'all' | RecordKind | 'notification';
 export type RecordKind = 'request' | 'approval';
+export type RecordTurnSide = 'partner' | 'fever';
 export type RecordStatusMode = 'all' | 'pending' | 'completed' | 'cancelled';
+export type RecordStatusExtra = 'completed' | 'cancelled';
 
 interface RecordVm {
   kind: RecordKind | 'notification';
   id: string;
   title: string;
   recordType: string;
+  /** Whose form it is: the event team (PM) or marketing. */
+  recordOrigin: 'event' | 'marketing' | 'other';
   launchId: string;
   launchName: string;
   launchCity: string;
@@ -145,6 +172,12 @@ interface RecordVm {
   reviewable: boolean;
   result: ApprovalResult | null;
   requestStatus: RequestStatusVm | null;
+  /** Whose turn it is while the item is open: the partner's or Fever's. Null once it is settled. */
+  turn: 'partner' | 'fever' | null;
+  /** Items in review / approved / rejected, for approvals; null for requests and notifications. */
+  itemCounts: { inReview: number; approved: number; rejected: number; total: number } | null;
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: comments on the record's items; `unread` is for the current viewer.
+  comments: { total: number; hasUnread: boolean } | null;
   approval?: Approval;
   request?: InformationRequest;
   notification?: InfoNotification;
@@ -169,6 +202,13 @@ interface RecordVm {
   templateUrl: './records-list.component.html',
   styleUrls: ['./records-list.component.scss'],
   imports: [
+    IgntBadgeComponent,
+    IgntFormFieldComponent,
+    IgntInputDirective,
+    IgntSelectComponent,
+    IgntDateRangeInputComponent,
+    IgntDateRangeStartDirective,
+    IgntDateRangeEndDirective,
     CommonModule,
     TranslateModule,
     IgntBreadcrumbComponent,
@@ -201,6 +241,8 @@ export class RecordsListComponent implements OnInit {
   // Route data: which record types and status to show by default per entry point.
   @Input() defaultTypes: RecordKind[] = ['request', 'approval'];
   @Input() defaultStatus: RecordStatusMode = 'pending';
+  // Form type the table opens on (not locked: the viewer can change it).
+  @Input() defaultType: RecordTypeFilter | null = null;
   @Input() status?: string;
   // Embedded in the Project Management home: no breadcrumb, title or Create (the home has its own).
   @Input() embedded = false;
@@ -219,6 +261,13 @@ export class RecordsListComponent implements OnInit {
   // Type filter "Notifications": only inform-only notifications.
   readonly notificationsOnly = signal<boolean>(false);
   readonly statusMode = signal<RecordStatusMode>('pending');
+  // Status filter as pills: whose turn it is. With none picked the status mode ('all') applies.
+  readonly turnFilter = signal<ReadonlySet<RecordTurnSide>>(new Set<RecordTurnSide>(['partner', 'fever']));
+  readonly draftTurns = signal<ReadonlySet<RecordTurnSide>>(new Set<RecordTurnSide>(['partner', 'fever']));
+  /** Completed and Cancelled, next to the Pending pills: they add rows that no longer wait on anyone. */
+  readonly statusExtras = signal<ReadonlySet<RecordStatusExtra>>(new Set<RecordStatusExtra>());
+  readonly draftStatusExtras = signal<ReadonlySet<RecordStatusExtra>>(new Set<RecordStatusExtra>());
+  readonly statusExtraOptions: RecordStatusExtra[] = ['completed', 'cancelled'];
   readonly titleFilter = signal<string>('');
   // Launch names: several launches can be filtered at once.
   readonly launchFilter = signal<string[]>([]);
@@ -253,11 +302,61 @@ export class RecordsListComponent implements OnInit {
     return this.cityOptions().filter(option => picked.has(String(option.id)));
   });
 
+  /** First-level launch filter (in front of the search): applied straight away, no panel. */
+  readonly launchFilterOptions = computed<SelectOption[]>(() => {
+    const picked = new Set(this.launchFilter());
+    return this.launchOptions().filter(option =>
+      option.id === NO_LAUNCH ? picked.has(NO_LAUNCH) : picked.has(this.#projectNames().get(String(option.id)) ?? ''),
+    );
+  });
+  /** Only where the table lists every launch (the home); inside a launch it would filter nothing. */
+  readonly showLaunchFilter = computed<boolean>(() => !this.#launchId());
+  /** Options of the Ignite select: the value is the launch name the filter works on (or the «No launch» key). */
+  readonly launchSelectOptions = computed<IgntSelectOption<string>[]>(() =>
+    this.launchOptions().map(option => ({
+      label: option.title,
+      value: option.id === NO_LAUNCH ? NO_LAUNCH : (this.#projectNames().get(String(option.id)) ?? String(option.id)),
+    })),
+  );
+  onLaunchValues(value: IgntSelectValue<string>): void {
+    const values = value === null ? [] : Array.isArray(value) ? [...value] : [value as string];
+    this.launchFilter.set(values);
+    this.draftLaunches.set(values);
+  }
+  onLaunchesPicked(options: SelectOption[] | null | undefined): void {
+    this.onDraftLaunchesPicked(options);
+    this.launchFilter.set(this.draftLaunches());
+  }
+
   /** The filter works on launch names; the option title also carries its code. */
   onDraftLaunchesPicked(options: SelectOption[] | null | undefined): void {
     this.draftLaunches.set(
       (options ?? []).map(option => (option.id === NO_LAUNCH ? NO_LAUNCH : (this.#projectNames().get(String(option.id)) ?? option.title))),
     );
+  }
+
+  readonly citySelectOptions = computed<IgntSelectOption<string>[]>(() => this.cityOptions().map(option => ({ label: option.title, value: String(option.id) })));
+  onDraftCityValues(value: IgntSelectValue<string>): void {
+    this.draftCities.set(value === null ? [] : Array.isArray(value) ? [...value] : [value as string]);
+  }
+
+  // Ignite date range inputs of the panel: 'YYYY-MM-DD' strings, turned into the table's FilterDateRange on Apply.
+  readonly calendarIcon: IgntFormFieldIcon = { name: 'calendar', variant: 'light' };
+  readonly searchIcon: IgntFormFieldIcon = { name: 'search', variant: 'light' };
+  readonly createdRangeForm = new FormGroup({ start: new FormControl('', { nonNullable: true }), end: new FormControl('', { nonNullable: true }) });
+  readonly dueRangeForm = new FormGroup({ start: new FormControl('', { nonNullable: true }), end: new FormControl('', { nonNullable: true }) });
+  #rangeToForm(range: FilterDateRange | null): { start: string; end: string } {
+    const key = (date: Date | null): string => (date ? formatDate(date, 'yyyy-MM-dd', this.#locale) : '');
+    return { start: key(range?.startDate ?? null), end: key(range?.endDate ?? null) };
+  }
+  #rangeFromForm(value: { start: string; end: string }): FilterDateRange | null {
+    const date = (key: string): Date | null => {
+      if (!key) return null;
+      const [y, m, d] = key.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    };
+    const range = { startDate: date(value.start), endDate: date(value.end) };
+    return range.startDate || range.endDate ? range : null;
   }
 
   onDraftCitiesPicked(options: SelectOption[] | null | undefined): void {
@@ -266,6 +365,11 @@ export class RecordsListComponent implements OnInit {
   // The panel edits a draft; nothing reaches the table until "Apply filters".
   readonly draftType = signal<RecordTypeFilter>('all');
   readonly draftStatus = signal<RecordStatusMode>('pending');
+  /** Pills offered: the partner only has its own «Pending». */
+  // Ignite's «Columns» panel and column resize. Created and Due date start hidden (18 Dec).
+  readonly hiddenColumnIds = signal<readonly string[]>(['createdAt', 'dueDate']);
+  readonly columnWidths = signal<Readonly<Record<string, number>>>({});
+  readonly turnOptions = computed<RecordTurnSide[]>(() => (this.isPartnerViewer() ? ['partner'] : ['partner', 'fever']));
   readonly draftCreated = signal<FilterDateRange | null>(null);
   readonly draftDue = signal<FilterDateRange | null>(null);
   readonly createdFilter = signal<FilterDateRange | null>(null);
@@ -292,13 +396,15 @@ export class RecordsListComponent implements OnInit {
       pills.push({ id: `type:${type}`, label: `${translate('projectManagement.records.typeFilterTitle')}: ${value}` });
     }
     const status = this.statusMode();
-    if (status !== 'all') {
+    for (const turn of this.turnFilter()) {
+      pills.push({ id: `turn:${turn}`, label: `${translate('projectManagement.records.statusFilterTitle')}: ${translate(this.turnLabelKey(turn))}` });
+    }
+    for (const extra of this.statusExtras()) {
+      pills.push({ id: `status:${extra}`, label: `${translate('projectManagement.records.statusFilterTitle')}: ${translate(this.statusExtraLabelKey(extra))}` });
+    }
+    if (status !== 'all' && this.turnFilter().size === 0 && this.statusExtras().size === 0) {
       const value = translate('projectManagement.records.status' + status.charAt(0).toUpperCase() + status.slice(1));
       pills.push({ id: `status:${status}`, label: `${translate('projectManagement.records.statusFilterTitle')}: ${value}` });
-    }
-    for (const launch of this.launchFilter()) {
-      const value = launch === NO_LAUNCH ? translate('projectManagement.records.noLaunch') : launch;
-      pills.push({ id: `launch:${launch}`, label: `${translate('projectManagement.records.launchPill')}: ${value}` });
     }
     for (const city of this.cityFilter()) {
       pills.push({ id: `city:${city}`, label: `${translate('projectManagement.records.cityPill')}: ${city}` });
@@ -341,9 +447,40 @@ export class RecordsListComponent implements OnInit {
   readonly #homeState = inject(HomeRecordsStateService);
   readonly #notificationsStore = inject(NotificationsStore);
 
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: the «View as» toggle stands in for the user's real permissions.
+  readonly #viewerRole = inject(DesignViewerRoleService).role;
+  /** The partner sees their own turn as plain "Pending", in orange; Fever roles see both, the partner's in sharp. */
+  readonly isPartnerViewer = computed(() => this.#viewerRole() === 'partner');
+
+  readonly #turns = inject(RecordTurnService);
+
   readonly canCreateApproval = true;
   readonly canCreateInformationRequest = true;
   readonly canCreateAny = this.canCreateApproval || this.canCreateInformationRequest;
+
+  /** Every request and approval as a row, with the turns changed by hand applied; the table and the home summary both read this. */
+  readonly #allVms = computed<RecordVm[]>(() => {
+    const all = [...this.requests().map(request => this.#requestVm(request)), ...this.approvals().map(approval => this.#approvalVm(approval))];
+    const overrides = this.#turns.overrides();
+    for (const row of all) {
+      const manual = overrides[row.id];
+      if (manual && row.turn !== null) {
+        row.turn = manual;
+        row.pending = true;
+      }
+    }
+    return all;
+  });
+
+  /** What waits on each side, counted from the same rows the table lists (so the summary and the table always match). */
+  readonly pendingCounts = computed(() => {
+    const counts = { partner: { requests: 0, approvals: 0 }, fever: { requests: 0, approvals: 0 } };
+    for (const row of this.#allVms()) {
+      if (row.outOfCirculation || !row.turn) continue;
+      counts[row.turn][row.kind === 'request' ? 'requests' : 'approvals']++;
+    }
+    return counts;
+  });
 
   readonly rows = computed<RecordVm[]>(() => {
     const title = this.titleFilter().trim().toLowerCase();
@@ -352,6 +489,8 @@ export class RecordsListComponent implements OnInit {
     const created = this.createdFilter();
     const due = this.dueFilter();
     const status = this.statusMode();
+    const turns = this.turnFilter();
+    const extras = this.statusExtras();
     const merged: RecordVm[] = [];
     const type = this.#appliedType();
     if (type === 'all' || type === 'notification' || this.typeLocked) {
@@ -363,20 +502,22 @@ export class RecordsListComponent implements OnInit {
           .map(notification => this.#notificationVm(notification)),
       );
     }
-    if (this.notificationsOnly()) {
-      // nothing else
-    } else if (this.showRequests()) {
-      merged.push(...this.requests().map(request => this.#requestVm(request)));
-    }
-    if (this.showApprovals() && !this.notificationsOnly()) {
-      merged.push(...this.approvals().map(approval => this.#approvalVm(approval)));
+    if (!this.notificationsOnly()) {
+      merged.push(...this.#allVms().filter(row => (row.kind === 'request' ? this.showRequests() : this.showApprovals())));
     }
     return merged
       .filter(row => {
         // Cancelled rows — and draft approvals, which await their author rather than a reviewer — are
         // out of circulation: they belong to neither Pending nor Completed. Only All shows them, plus
         // Cancelled for the cancelled ones.
-        if (status === 'pending' && (!row.pending || row.outOfCirculation)) return false;
+        if ((turns.size > 0 || extras.size > 0) && type !== 'notification') {
+          // Pills: what waits on one of the chosen sides, plus Completed / Cancelled when chosen. Notifications have no status.
+          if (row.kind === 'notification') return false;
+          const byTurn = !row.outOfCirculation && !!row.turn && turns.has(row.turn);
+          const byCompleted = extras.has('completed') && !row.outOfCirculation && !row.pending && !row.turn;
+          const byCancelled = extras.has('cancelled') && row.cancelled;
+          if (!byTurn && !byCompleted && !byCancelled) return false;
+        } else if (status === 'pending' && (!row.pending || row.outOfCirculation)) return false;
         if (status === 'completed' && (row.pending || row.outOfCirculation)) return false;
         if (status === 'cancelled' && !row.cancelled) return false;
         // The search box looks in the title, the launch name and the launch city.
@@ -418,6 +559,10 @@ export class RecordsListComponent implements OnInit {
     this.showRequests.set(this.defaultTypes.includes('request'));
     this.showApprovals.set(this.defaultTypes.includes('approval'));
     this.statusMode.set(this.#initialStatusMode());
+    this.#setTurns(this.statusMode() === 'pending' ? new Set<RecordTurnSide>(this.isPartnerViewer() ? ['partner'] : ['partner', 'fever']) : new Set());
+    if (this.defaultType && !this.typeLocked) {
+      this.#setType(this.defaultType);
+    }
     if (this.embedded) {
       this.#restoreHomeState();
     }
@@ -449,9 +594,11 @@ export class RecordsListComponent implements OnInit {
   /** The home keeps its filters while you open an item and come back; ?launch=<id> (from a breadcrumb) filters by that launch. */
   #restoreHomeState(): void {
     const saved = this.#homeState.state();
-    if (saved) {
+    if (saved && saved.role === this.#viewerRole()) {
       this.#setType(saved.type);
       this.statusMode.set(saved.status);
+      this.turnFilter.set(new Set(saved.turns ?? []));
+      this.statusExtras.set(new Set(saved.extras ?? []));
       this.launchFilter.set(saved.launches);
       this.cityFilter.set(saved.cities);
       this.titleFilter.set(saved.title);
@@ -469,6 +616,9 @@ export class RecordsListComponent implements OnInit {
     this.#homeState.state.set({
       type: this.#appliedType(),
       status: this.statusMode(),
+      turns: [...this.turnFilter()],
+      extras: [...this.statusExtras()],
+      role: this.#viewerRole(),
       launches: this.launchFilter(),
       cities: this.cityFilter(),
       title: this.titleFilter(),
@@ -541,29 +691,95 @@ export class RecordsListComponent implements OnInit {
   }));
   readonly draftStatusOption = computed<SelectOption | undefined>(() => this.statusOptions.find(option => option.id === this.draftStatus()));
 
+  turnLabelKey(turn: RecordTurnSide): string {
+    if (turn === 'fever') return 'projectManagement.list.summary.pendingFever';
+    return this.isPartnerViewer() ? 'approvals.status.pending' : 'projectManagement.list.summary.pendingPartner';
+  }
+
+  /** Form type select of the panel (single choice, All by default). */
+  readonly typeSelectOptions = computed<IgntSelectOption<RecordTypeFilter>[]>(() =>
+    (
+      [
+        ['all', 'projectManagement.records.typeAll'],
+        ['request', 'projectManagement.records.requests'],
+        ['approval', 'projectManagement.records.approvals'],
+        ['notification', 'projectManagement.records.notifications'],
+      ] as const
+    ).map(([value, key]) => ({ value, label: String(this.#translateService.instant(key)) })),
+  );
+  onDraftTypeValue(value: IgntSelectValue<RecordTypeFilter>): void {
+    this.draftType.set(value === null || Array.isArray(value) ? 'all' : (value as RecordTypeFilter));
+  }
+
+  /** Status select of the panel (several choices): the Pending sides, Completed and Cancelled. */
+  readonly statusSelectOptions = computed<IgntSelectOption<string>[]>(() => [
+    ...this.turnOptions().map(turn => ({ value: `turn:${turn}`, label: String(this.#translateService.instant(this.turnLabelKey(turn))) })),
+    ...this.statusExtraOptions.map(extra => ({ value: extra, label: String(this.#translateService.instant(this.statusExtraLabelKey(extra))) })),
+  ]);
+  readonly draftStatusValues = computed<string[]>(() => [...[...this.draftTurns()].map(turn => `turn:${turn}`), ...this.draftStatusExtras()]);
+  onDraftStatusValues(value: IgntSelectValue<string>): void {
+    const values = value === null ? [] : Array.isArray(value) ? value : [value as string];
+    this.draftTurns.set(new Set(values.filter(v => v.startsWith('turn:')).map(v => v.slice(5) as RecordTurnSide)));
+    this.draftStatusExtras.set(new Set(values.filter((v): v is RecordStatusExtra => v === 'completed' || v === 'cancelled')));
+  }
+
+  statusExtraLabelKey(extra: RecordStatusExtra): string {
+    return extra === 'completed' ? 'projectManagement.records.statusCompleted' : 'projectManagement.records.statusCancelled';
+  }
+
+  toggleDraftStatusExtra(extra: RecordStatusExtra): void {
+    this.draftStatusExtras.update(current => {
+      const next = new Set(current);
+      if (next.has(extra)) next.delete(extra);
+      else next.add(extra);
+      return next;
+    });
+  }
+
+  toggleDraftTurn(turn: RecordTurnSide): void {
+    this.draftTurns.update(current => {
+      const next = new Set(current);
+      if (next.has(turn)) next.delete(turn);
+      else next.add(turn);
+      return next;
+    });
+  }
+
+  #setTurns(turns: ReadonlySet<RecordTurnSide>): void {
+    this.turnFilter.set(turns);
+    this.statusMode.set(turns.size > 0 ? 'pending' : 'all');
+    this.selectedApprovalIds.set(new Set<string>());
+    this.#clearActionNotes();
+  }
+
   syncDrafts(): void {
+    this.draftTurns.set(this.turnFilter());
+    this.draftStatusExtras.set(this.statusExtras());
     this.draftType.set(this.#appliedType());
     this.draftStatus.set(this.statusMode());
     this.draftCreated.set(this.createdFilter());
     this.draftDue.set(this.dueFilter());
     this.draftLaunches.set(this.launchFilter());
     this.draftCities.set(this.cityFilter());
+    this.createdRangeForm.setValue(this.#rangeToForm(this.createdFilter()));
+    this.dueRangeForm.setValue(this.#rangeToForm(this.dueFilter()));
   }
 
   applyFilters(): void {
     this.#setType(this.draftType());
-    this.setStatusMode(this.draftStatus());
-    this.setLaunchFilter(this.draftLaunches());
+    this.statusExtras.set(this.draftStatusExtras());
+    this.#setTurns(this.draftTurns());
     this.setCityFilter(this.draftCities());
-    this.setCreatedFilter(this.draftCreated());
-    this.setDueFilter(this.draftDue());
+    this.setCreatedFilter(this.#rangeFromForm(this.createdRangeForm.getRawValue()));
+    this.setDueFilter(this.#rangeFromForm(this.dueRangeForm.getRawValue()));
     this.#dialogService.closeAll();
   }
 
   /** Resets every filter, including the status: the table then lists every item. */
   clearAllFilters(): void {
     this.#setType('all');
-    this.setStatusMode('all');
+    this.statusExtras.set(new Set());
+    this.#setTurns(new Set());
     this.launchFilter.set([]);
     this.cityFilter.set([]);
     this.createdFilter.set(null);
@@ -580,8 +796,22 @@ export class RecordsListComponent implements OnInit {
         this.#setType('all');
         break;
       case 'status':
-        this.setStatusMode('all');
+        if (value === 'completed' || value === 'cancelled') {
+          this.statusExtras.update(current => {
+            const next = new Set(current);
+            next.delete(value);
+            return next;
+          });
+        } else {
+          this.setStatusMode('all');
+        }
         break;
+      case 'turn': {
+        const next = new Set(this.turnFilter());
+        next.delete(value as RecordTurnSide);
+        this.#setTurns(next);
+        break;
+      }
       case 'launch':
         this.launchFilter.update(list => list.filter(name => name !== value));
         break;
@@ -599,9 +829,10 @@ export class RecordsListComponent implements OnInit {
   }
 
   /** Used by the home summary: shows only the pending items of one type. */
-  showPending(type: 'request' | 'approval'): void {
+  showPending(type: 'request' | 'approval', side: RecordTurnSide): void {
     this.#setType(type);
-    this.statusMode.set('pending');
+    this.statusExtras.set(new Set());
+    this.#setTurns(new Set<RecordTurnSide>([side]));
     this.syncDrafts();
   }
 
@@ -637,7 +868,13 @@ export class RecordsListComponent implements OnInit {
 
   /** The launch's main-event request: its row gets a shortcut to the Create event flow next to the type tag. */
   isMainEventRow(row: RecordVm): boolean {
-    return row.kind === 'request' && row.request !== undefined && isQuickSetupInformationRequest(row.request);
+    // Only Event requests open the quick setup (18 Dec).
+    return (
+      row.kind === 'request' &&
+      row.request !== undefined &&
+      isQuickSetupInformationRequest(row.request) &&
+      row.recordType === MAIN_EVENT_FORM_LABEL
+    );
   }
 
   createEvent(row: RecordVm): void {
@@ -706,7 +943,20 @@ export class RecordsListComponent implements OnInit {
   }
 
   /** Every column of a row opens the request or approval itself; the flow it asks for lives in its Type cell. */
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: opening a record marks its comments as read for this viewer (in memory).
+  readonly #readComments = signal<ReadonlySet<string>>(new Set<string>());
+
+  #commentsFor(id: string): { total: number; hasUnread: boolean } | null {
+    const summary = RECORD_COMMENTS[id];
+    if (!summary) return null;
+    const unread = this.#readComments().has(id) ? 0 : this.isPartnerViewer() ? summary.unreadForPartner : summary.unreadForFever;
+    return { total: summary.total, hasUnread: unread > 0 };
+  }
+
   openRecord(row: RecordVm): void {
+    if (row.comments?.hasUnread) {
+      this.#readComments.update(current => new Set(current).add(row.id));
+    }
     this.#navigateToRecordDetail(row);
   }
 
@@ -840,7 +1090,8 @@ export class RecordsListComponent implements OnInit {
         // only completion feedback the project-management source has — the wizard suppresses its own dashboard
         // toast for us. Not a leak either: `closed$` is a `Subject` that emits once and completes on close, and
         // `take(1)` tears the subscription down even on the theoretical dispose-without-close path.
-        openCreateEventQuickSetupWizard(this.#dialogService, this.#injector, data)
+        // DESIGN SHORTCUT, NOT PART OF THE TASK: full screen with a breadcrumb back to Project management.
+        openCreateEventQuickSetupWizard(this.#dialogService, this.#injector, { ...data, breadcrumbTitle: row.title, breadcrumbDetailLink: this.#recordDetailLink(row) })
           .closed$.pipe(take(1))
           .subscribe(result => this.#onQuickSetupWizardClosed(result));
       },
@@ -915,13 +1166,15 @@ export class RecordsListComponent implements OnInit {
   }
 
   #navigateToRecordDetail(row: RecordVm): void {
+    void this.#router.navigate(this.#recordDetailLink(row));
+  }
+
+  #recordDetailLink(row: RecordVm): string[] {
     if (row.kind === 'notification') {
-      void this.#router.navigate(['/project-management/notifications', row.id]);
-      return;
+      return ['/project-management/notifications', row.id];
     }
     const segment = row.kind === 'approval' ? 'approvals' : 'information-requests';
-    const base = row.launchId ? ['/project-management/projects', row.launchId, segment, row.id] : ['/project-management', segment, row.id];
-    void this.#router.navigate(base);
+    return row.launchId ? ['/project-management/projects', row.launchId, segment, row.id] : ['/project-management', segment, row.id];
   }
 
   #confirmApprove(ids: string[]): void {
@@ -1113,7 +1366,10 @@ export class RecordsListComponent implements OnInit {
       kind: 'request',
       id: request.id,
       title: request.title,
-      recordType: request.serviceName || request.type || '—',
+      // Event requests (the launch's main event) are their own form type: the only ones that open the quick setup.
+      // Same options as New request: Main event (Event), Marketing content (Marketing), Venue information (Other).
+      recordType: this.#requestForm(request).label,
+      recordOrigin: this.#requestForm(request).origin,
       launchId: request.launchId,
       launchName: this.#launchNameFor(request.launchId),
       launchCity: this.#launchCityFor(request.launchId),
@@ -1127,6 +1383,16 @@ export class RecordsListComponent implements OnInit {
       request,
       result: null,
       requestStatus: this.#requestStatusVm(request.status),
+      itemCounts: null,
+      comments: this.#commentsFor(request.id),
+      // The partner answers (pending, or changes asked by Fever); once sent, Fever reviews it.
+      turn: isCancelledRequest(request)
+        ? null
+        : isPendingRequest(request)
+          ? 'partner'
+          : request.status === InformationRequestStatus.SUBMITTED || request.status === InformationRequestStatus.IN_REVIEW
+            ? 'fever'
+            : null,
     };
   }
 
@@ -1136,7 +1402,9 @@ export class RecordsListComponent implements OnInit {
       kind: 'notification',
       id: notification.id,
       title: notification.title,
-      recordType: 'INFO',
+      recordType: 'Notification',
+      // Info notifications are Marketing's "Inform".
+      recordOrigin: 'marketing',
       launchId: notification.launchId,
       launchName: notification.launchName,
       launchCity: notification.launchCity,
@@ -1149,6 +1417,9 @@ export class RecordsListComponent implements OnInit {
       reviewable: false,
       result: null,
       requestStatus: null,
+      turn: null,
+      itemCounts: null,
+      comments: null,
       notification,
     };
   }
@@ -1169,7 +1440,9 @@ export class RecordsListComponent implements OnInit {
       kind: 'approval',
       id: approval.id,
       title: approval.title ?? approval.assets[0]?.fileName ?? approval.id,
-      recordType: this.#humanizeType((approval.payload?.['subtype'] as string) || approval.category || ''),
+      // Same options as New approval: Event, Landing pages, CRM campaign, Marketing copy, Marketing assets, Secret media.
+      recordType: this.#approvalFormLabel(approval),
+      recordOrigin: this.#approvalOrigin(approval),
       launchId: approval.launchId,
       launchName: this.#launchNameFor(approval.launchId),
       launchCity: this.#launchCityFor(approval.launchId),
@@ -1182,6 +1455,16 @@ export class RecordsListComponent implements OnInit {
       reviewable: pending && approval.ownCanReview && approval.availableActions.includes('approve') && hasHubDecidableItem(approval),
       result: pending || outOfCirculation ? null : approvalResult(approval),
       requestStatus: null,
+      itemCounts: approvalItemCounts(approval),
+      comments: this.#commentsFor(approval.id),
+      // DESIGN SHORTCUT, NOT PART OF THE TASK: the partner reviews; changes requested or a rejection hand it back to Fever.
+      turn: outOfCirculation
+        ? null
+        : approval.status === ApprovalStatus.CHANGES_REQUESTED || approval.status === ApprovalStatus.REJECTED
+          ? 'fever'
+          : pending
+            ? 'partner'
+            : null,
       approval,
     };
   }
@@ -1195,9 +1478,41 @@ export class RecordsListComponent implements OnInit {
   }
 
   // Approval subtypes/categories arrive as snake_case keys (e.g. "marketing_landings"); show them cleanly.
+  // Lowercase everywhere in the Form column ("marketing asset", "pricing", "info").
+  // Each word capitalised, the rest lowercase ("Marketing Asset", "Pricing", "Info").
+  #isEventRequest(request: InformationRequest): boolean {
+    return request.templateKey === MAIN_EVENT_REQUEST_TEMPLATE_KEY || (request.type ?? '').toUpperCase() === 'EVENT';
+  }
+
+  readonly #translate = inject(TranslateService);
+
+  /** The New request option a request belongs to: its tile title and supporting text (origin). */
+  #requestForm(request: InformationRequest): { label: string; origin: 'event' | 'marketing' | 'other' } {
+    if (this.#isEventRequest(request)) {
+      return { label: MAIN_EVENT_FORM_LABEL, origin: 'event' };
+    }
+    const type = (request.serviceName || request.type || '').toUpperCase();
+    return MARKETING_REQUEST_TYPES.has(type)
+      ? { label: 'Marketing content', origin: 'marketing' }
+      : { label: 'Venue information', origin: 'other' };
+  }
+
+  /** The New approval option (subtype) an approval belongs to, with the same label as its tile. */
+  #approvalFormLabel(approval: Approval): string {
+    const subtype = ((approval.payload?.['subtype'] as string) || approval.category || '').toLowerCase();
+    const key = APPROVAL_FORM_SUBTYPES.has(subtype) ? subtype : 'marketing_copy';
+    return this.#translate.instant(`approvals.new.metadata.subtype.options.${key}`);
+  }
+
   #humanizeType(value: string): string {
-    const cleaned = value.replace(/[_-]+/g, ' ').trim();
-    return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : '—';
+    const cleaned = value.replace(/[_-]+/g, ' ').trim().toLowerCase();
+    return cleaned ? cleaned.replace(/\b\w/g, letter => letter.toUpperCase()) : '—';
+  }
+
+  /** Every approval from the approvals flow is Marketing's, except the Event one (review of the event's URL). */
+  #approvalOrigin(approval: Approval): 'event' | 'marketing' {
+    const type = ((approval.payload?.['subtype'] as string) || approval.category || '').toLowerCase();
+    return type === 'event' ? 'event' : 'marketing';
   }
 
   #inRange(value: Date | string, range: FilterDateRange | null): boolean {

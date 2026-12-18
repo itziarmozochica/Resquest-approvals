@@ -1,13 +1,25 @@
 @use 'abstracts' as abstracts;
-@use 'foundations' as foundations;
-@use 'foundations/font/font-leadings' as font-leadings;
+@use 'foundations/text-styles' as text-styles;
 
-$table-row-height: foundations.$space-12;
-$parent-sub-row-indent: foundations.$space-9;
-$card-primary-row-height: foundations.$space-16;
-$card-secondary-row-height: foundations.$space-12;
-$card-field-label-line-height: font-leadings.$leading-small;
-$card-field-label-max-height: 2 * $card-field-label-line-height;
+$table-row-height: var(--fv-size-xl);
+
+// Opaque on purpose: the primary cell and the header are sticky, and a translucent fill would show the cells
+// scrolling under them.
+$cell-hover-background: var(--fv-color-surface-static-secondary);
+$parent-sub-row-indent: calc(var(--fv-spacing-xl) + var(--fv-spacing-2xs));
+$cell-inner-outline-room: var(--fv-spacing-2xs); // bugbot-ignore: the focus ring reaches 4px, 2px outline at 2px offset; shadows are inside
+$select-column-width: var(--fv-size-xl);
+$card-primary-row-height: var(--fv-size-2xl);
+$card-secondary-row-height: var(--fv-size-xl);
+$card-field-label-line-height: var(--fv-font-body-md-strong-line-height);
+$card-field-label-max-height: calc(2 * #{$card-field-label-line-height});
+
+// Defaults on every table's host, below the values a resizable table binds there, so a table nested in a resizable
+// one never takes the outer table's widths.
+:host {
+  --ignt-table-min-width: 0;
+  --ignt-table-width: 100%;
+}
 
 .ignt-table {
   position: relative;
@@ -16,7 +28,7 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
 .ignt-table__toolbar {
   align-items: center;
   display: grid;
-  gap: foundations.$space-4;
+  gap: var(--fv-spacing-md);
   grid-template-columns: 1fr;
   width: 100%;
 
@@ -73,7 +85,8 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
 .ignt-table__toolbar-actions {
   align-items: center;
   display: flex;
-  gap: foundations.$space-4;
+  flex-wrap: wrap;
+  gap: var(--fv-spacing-md);
   justify-content: space-between;
   min-width: 0;
 
@@ -86,32 +99,34 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: foundations.$space-4;
+  gap: var(--fv-spacing-md);
   justify-content: flex-end;
   justify-self: stretch;
   min-width: 0;
 }
 
-.ignt-table__toolbar-filter {
+.ignt-table__toolbar-filter,
+.ignt-table__toolbar-columns {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   justify-content: flex-end;
   justify-self: stretch;
   min-width: 0;
 }
 
 .ignt-table__active-filters {
-  margin-bottom: foundations.$space-4;
+  margin-bottom: var(--fv-spacing-md);
 }
 
 .ignt-table__toolbar + .ignt-table__active-filters {
-  margin-top: foundations.$space-4;
+  margin-top: var(--fv-spacing-md);
 }
 
 .ignt-table__skeleton-cards {
   display: flex;
   flex-direction: column;
-  gap: foundations.$space-16;
+  gap: var(--fv-spacing-4xl);
   width: 100%;
 }
 
@@ -125,7 +140,7 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
 }
 
 .ignt-table__row--skeleton:hover .ignt-table__cell {
-  background: foundations.$palette-neutral-white;
+  background: var(--fv-color-surface-static-primary);
 }
 
 .ignt-table__cell--skeleton {
@@ -134,7 +149,7 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
   height: $table-row-height;
   min-height: $table-row-height;
   max-height: $table-row-height;
-  padding: 0 foundations.$space-4;
+  padding: 0 var(--fv-spacing-md);
   vertical-align: middle;
 }
 
@@ -151,13 +166,18 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
 }
 
 .ignt-table__scroll {
+  isolation: isolate;
   overflow-x: auto;
+}
+
+.ignt-table__scroll--bounded {
+  overflow-y: auto;
 }
 
 .ignt-table__parent-row {
   &:focus-visible {
-    outline: foundations.$outline-accessibility;
-    outline-offset: -2px;
+    outline: var(--fv-focus-ring-inset-outline);
+    outline-offset: var(--fv-focus-ring-inset-outline-offset);
   }
 }
 
@@ -166,15 +186,16 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
 }
 
 .ignt-table__parent-cell {
-  background: foundations.$palette-neutral-white;
-  border-bottom: 1px solid foundations.$palette-neutral-200;
+  @include text-styles.fv-font-body-md-strong;
+
+  background: var(--fv-color-surface-static-primary);
+  border-bottom: var(--fv-border-width-sm) solid var(--fv-color-border-static-secondary);
   box-sizing: border-box;
-  color: foundations.$color-text-main;
-  font: foundations.$font-small-bold;
+  color: var(--fv-color-content-static-primary);
   height: $table-row-height;
   max-height: $table-row-height;
   min-height: $table-row-height;
-  padding: 0 foundations.$space-4;
+  padding: 0 var(--fv-spacing-md);
   text-align: start;
   vertical-align: middle;
 }
@@ -190,7 +211,7 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
 
 .ignt-table__parent-cell-pinned {
   inset-inline-start: 0;
-  padding: 0 foundations.$space-4;
+  padding: 0 var(--fv-spacing-md);
   position: sticky;
   width: max-content;
 }
@@ -202,16 +223,16 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
 }
 
 .ignt-table__parent-cell--actions {
-  padding: 0 foundations.$space-2;
+  padding: 0 var(--fv-spacing-xs);
   white-space: nowrap;
 }
 
 .ignt-table__parent-row--interactive:hover .ignt-table__parent-cell {
-  background: var(--palette-neutral-100, #f2f3f3);
+  background: $cell-hover-background;
 }
 
 .ignt-table__row--sub .ignt-table__cell--primary {
-  padding-inline-start: calc(#{foundations.$space-4} + #{$parent-sub-row-indent});
+  padding-inline-start: calc(var(--fv-spacing-md) + #{$parent-sub-row-indent});
 }
 
 .ignt-table__table {
@@ -221,26 +242,39 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
   width: 100%;
 }
 
+// Only on a resizable table, so the min-width or width a screen gives its own table still applies everywhere else.
+.ignt-table__table--resizable {
+  min-width: var(--ignt-table-min-width, 0);
+  width: var(--ignt-table-width, 100%);
+}
+
 .ignt-table__header-cell {
-  background: foundations.$palette-neutral-white;
-  border-bottom: 1px solid foundations.$palette-neutral-200;
+  @include text-styles.fv-font-label-md-strong;
+
+  background: var(--fv-color-surface-static-primary);
+  border-bottom: var(--fv-border-width-sm) solid var(--fv-color-border-static-secondary);
   box-sizing: border-box;
-  color: foundations.$palette-neutral-800;
-  font: foundations.$font-small-bold;
+  color: var(--fv-color-content-static-primary);
   height: $table-row-height;
   max-height: $table-row-height;
   min-height: $table-row-height;
-  padding: 0 foundations.$space-4;
+  padding: 0 var(--fv-spacing-md);
   position: sticky;
-  text-align: left;
+  text-align: start;
   top: 0;
   vertical-align: middle;
   z-index: 2;
 }
 
-.ignt-table__header-cell--primary {
+.ignt-table__header-cell--primary,
+.ignt-table__header-cell--pinned-start {
   inset-inline-start: 0;
-  z-index: 3;
+  z-index: 5;
+}
+
+.ignt-table__header-cell--pinned-end {
+  inset-inline-end: 0;
+  z-index: 5;
 }
 
 .ignt-table__header-cell-text {
@@ -254,7 +288,7 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
 .ignt-table__header-cell-custom {
   align-items: center;
   display: flex;
-  gap: foundations.$space-1;
+  gap: var(--fv-spacing-2xs);
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -290,26 +324,100 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
   padding: 0;
 }
 
+// Above its neighbours, so the resize button centred on the edge shows over the other cell. Never above the sticky
+// primary cell: a cell scrolled under it would paint its label over the primary one. Header labels end in an ellipsis,
+// so nothing of this cell spills over the next one meanwhile. The resize handles take half a touch target on each side
+// of an edge, inside the cell padding, so a header needs no extra room.
+.ignt-table__header-cell:not(.ignt-table__header-cell--primary):has(> ignt-table-column-resizer:is(:hover, :active, :focus-visible)) {
+  z-index: 4;
+}
+
+// The primary cell's edge grabbed from the next cell: that half's button would hide under the primary cell, so the
+// primary cell's own half shows it.
+.ignt-table__header-cell--primary:has(
+    + .ignt-table__header-cell > ignt-table-column-resizer[edge='start']:not(.ignt-table-column-resizer--disabled):is(:hover, :active)
+  ) {
+  --ignt-table-column-resizer-icon-visibility: visible;
+}
+
+.ignt-table__header-cell--primary + .ignt-table__header-cell {
+  --ignt-table-start-resizer-icon-visibility: hidden;
+}
+
 .ignt-table__header-row:last-child .ignt-table__header-cell {
-  border-bottom: 1px solid foundations.$palette-neutral-200;
+  border-bottom: var(--fv-border-width-sm) solid var(--fv-color-border-static-secondary);
 }
 
 .ignt-table__cell {
-  background: foundations.$palette-neutral-white;
-  border-bottom: 1px solid foundations.$palette-neutral-200;
+  @include text-styles.fv-font-body-md-default;
+
+  background: var(--fv-color-surface-static-primary);
+  border-bottom: var(--fv-border-width-sm) solid var(--fv-color-border-static-secondary);
   box-sizing: border-box;
-  color: foundations.$palette-neutral-800;
-  font: foundations.$font-small-regular;
+  color: var(--fv-color-content-static-primary);
   height: $table-row-height;
-  padding: foundations.$space-2 foundations.$space-4;
+  padding: var(--fv-spacing-xs) var(--fv-spacing-md);
   text-align: start;
   vertical-align: middle;
 }
 
-.ignt-table__cell--primary {
+.ignt-table__cell--primary,
+.ignt-table__cell--pinned-start {
   inset-inline-start: 0;
   position: sticky;
   z-index: 1;
+}
+
+.ignt-table__cell--pinned-end,
+.ignt-table__parent-cell--pinned-end {
+  inset-inline-end: 0;
+  position: sticky;
+  z-index: 1;
+}
+
+.ignt-table__parent-cell--pinned-start {
+  inset-inline-start: 0;
+  position: sticky;
+  z-index: 1;
+}
+
+.ignt-table__scroll--shadow-start {
+  --ignt-table-pinned-start-shadow: var(--fv-elevation-edge-left);
+
+  &:dir(rtl) {
+    --ignt-table-pinned-start-shadow: var(--fv-elevation-edge-right);
+  }
+
+  .ignt-table__header-cell--primary,
+  .ignt-table__header-cell--pinned-start,
+  .ignt-table__cell--primary,
+  .ignt-table__cell--pinned-start,
+  .ignt-table__parent-cell--primary,
+  .ignt-table__parent-cell--pinned-start {
+    box-shadow: var(--fv-elevation-edge-left);
+
+    &:dir(rtl) {
+      box-shadow: var(--fv-elevation-edge-right);
+    }
+  }
+}
+
+.ignt-table__scroll--shadow-end {
+  --ignt-table-pinned-end-shadow: var(--fv-elevation-edge-right);
+
+  &:dir(rtl) {
+    --ignt-table-pinned-end-shadow: var(--fv-elevation-edge-left);
+  }
+
+  .ignt-table__header-cell--pinned-end,
+  .ignt-table__cell--pinned-end,
+  .ignt-table__parent-cell--pinned-end {
+    box-shadow: var(--fv-elevation-edge-right);
+
+    &:dir(rtl) {
+      box-shadow: var(--fv-elevation-edge-left);
+    }
+  }
 }
 
 .ignt-table__row:last-child .ignt-table__cell {
@@ -321,16 +429,21 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
 }
 
 .ignt-table__row:not(.ignt-table__row--empty):hover .ignt-table__cell {
-  background: var(--palette-neutral-100, #f2f3f3);
+  background: $cell-hover-background;
 }
 
-.ignt-table__row:not(.ignt-table__row--empty):hover .ignt-table__cell--primary {
-  background: var(--palette-neutral-100, #f2f3f3);
+.ignt-table__row:focus-visible {
+  outline: var(--fv-focus-ring-inset-outline);
+  outline-offset: var(--fv-focus-ring-inset-outline-offset);
 }
 
-.ignt-table__row--interactive:focus-visible {
-  outline: foundations.$outline-accessibility;
-  outline-offset: -2px;
+.ignt-table__row:focus-visible > .ignt-table__cell--primary::after {
+  border: var(--fv-border-width-focus) solid var(--fv-color-focus-ring);
+  border-inline-end: none;
+  content: '';
+  inset: 0 0 calc(-1 * var(--fv-border-width-sm));
+  pointer-events: none;
+  position: absolute;
 }
 
 .ignt-table__row--empty {
@@ -338,14 +451,14 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
 }
 
 .ignt-table__cell--empty {
-  color: foundations.$palette-neutral-500;
+  color: var(--fv-color-content-static-secondary);
   height: auto;
-  padding: foundations.$space-6 foundations.$space-4;
+  padding: var(--fv-spacing-lg) var(--fv-spacing-md);
   text-align: center;
 }
 
 .ignt-table__cell--actions {
-  padding: 0 foundations.$space-2;
+  padding: 0 var(--fv-spacing-xs);
   white-space: nowrap;
 }
 
@@ -353,8 +466,10 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
   align-items: center;
   display: flex;
   justify-content: flex-start;
+  margin: calc(-1 * #{$cell-inner-outline-room});
   min-width: 0;
   overflow: hidden;
+  padding: $cell-inner-outline-room;
 }
 
 .ignt-table__cell-inner--align-left {
@@ -374,12 +489,12 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: foundations.$space-3;
+  gap: var(--fv-spacing-sm);
 }
 
 .ignt-table__cards--empty {
-  color: foundations.$palette-neutral-500;
-  padding: foundations.$space-6 foundations.$space-4;
+  color: var(--fv-color-content-static-secondary);
+  padding: var(--fv-spacing-lg) var(--fv-spacing-md);
   text-align: center;
   width: 100%;
 }
@@ -388,7 +503,7 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  background: foundations.$palette-neutral-white;
+  background: var(--fv-color-surface-static-primary);
   box-sizing: border-box;
   cursor: default;
   padding: 0;
@@ -396,16 +511,16 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
 }
 
 .ignt-table__card--has-more:not(:last-child) {
-  border-bottom: 1px solid foundations.$palette-neutral-200;
+  border-bottom: var(--fv-border-width-sm) solid var(--fv-color-border-static-secondary);
 }
 
 .ignt-table__card:hover {
-  background: var(--palette-neutral-100, #f2f3f3);
+  background: $cell-hover-background;
 
   .ignt-table__card-field-label,
   .ignt-table__card-field-label-text,
   .ignt-table__card-field-value {
-    background: var(--palette-neutral-100, #f2f3f3);
+    background: $cell-hover-background;
   }
 }
 
@@ -413,9 +528,10 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
   cursor: pointer;
 }
 
-.ignt-table__card--interactive:focus-visible {
-  outline: foundations.$outline-accessibility;
-  outline-offset: 2px;
+.ignt-table__card:focus-visible {
+  outline: var(--fv-focus-ring-outline);
+  outline-offset: var(--fv-focus-ring-outline-offset);
+  box-shadow: var(--fv-focus-ring-shadow);
 }
 
 .ignt-table__card-header {
@@ -426,7 +542,7 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
   height: $card-primary-row-height;
   max-height: $card-primary-row-height;
   min-height: $card-primary-row-height;
-  padding: 0 foundations.$space-4;
+  padding: 0 var(--fv-spacing-md);
   width: 100%;
 }
 
@@ -434,8 +550,10 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font: foundations.$font-small-bold;
-  color: foundations.$palette-neutral-800;
+
+  @include text-styles.fv-font-body-md-strong;
+
+  color: var(--fv-color-content-static-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -452,7 +570,7 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  padding: foundations.$space-4;
+  padding: var(--fv-spacing-md);
   width: 100%;
   box-sizing: border-box;
 }
@@ -470,7 +588,7 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
 
 .ignt-table__card-field-row {
   align-items: stretch;
-  border-bottom: 1px solid foundations.$palette-neutral-200;
+  border-bottom: var(--fv-border-width-sm) solid var(--fv-color-border-static-secondary);
   box-sizing: border-box;
   display: flex;
   flex-direction: row;
@@ -504,15 +622,17 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
   display: flex;
   flex: 1 1 0;
   min-width: 0;
-  padding: 0 foundations.$space-4 0 0;
+  padding: 0 var(--fv-spacing-md) 0 0;
 }
 
 .ignt-table__card-field-label-text {
   box-sizing: border-box;
-  color: foundations.$palette-neutral-800;
+  color: var(--fv-color-content-static-primary);
   /* stylelint-disable-next-line value-no-vendor-prefix -- display:-webkit-box pairs with -webkit-line-clamp for ellipsis */
   display: -webkit-box;
-  font: foundations.$font-small-bold;
+
+  @include text-styles.fv-font-body-md-strong;
+
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -525,21 +645,24 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
 .ignt-table__card-field-value {
   align-items: center;
   align-self: stretch;
-  background: foundations.$palette-neutral-white;
+  background: var(--fv-color-surface-static-primary);
   box-sizing: border-box;
-  color: foundations.$palette-neutral-800;
+  color: var(--fv-color-content-static-primary);
   display: flex;
+
   // Shrinks and wraps a long value instead of clipping it; the cap keeps the label readable beside it.
   flex: 0 1 auto;
   flex-direction: row;
-  font: foundations.$font-small-regular;
-  gap: foundations.$space-2;
+
+  @include text-styles.fv-font-body-md-default;
+
+  gap: var(--fv-spacing-xs);
   justify-content: flex-end;
   max-width: 70%;
   min-width: 0;
   overflow: hidden;
   overflow-wrap: anywhere;
-  padding: 0 foundations.$space-4;
+  padding: 0 var(--fv-spacing-md);
   text-align: end;
 }
 
@@ -547,16 +670,115 @@ $card-field-label-max-height: 2 * $card-field-label-line-height;
   display: flex;
   flex-direction: row;
   align-items: center;
-  padding: 0 foundations.$space-1;
-  gap: foundations.$space-1;
-  margin-top: foundations.$space-4;
+  padding: 0 var(--fv-spacing-2xs);
+  gap: var(--fv-spacing-2xs);
+  margin-top: var(--fv-spacing-md);
   background: transparent;
   border: none;
-  font: foundations.$font-base-bold;
-  color: foundations.$palette-primary-600;
+
+  @include text-styles.fv-font-body-lg-strong;
+
+  color: var(--fv-color-content-interactive-brand-default);
   cursor: pointer;
 
   &:hover {
     text-decoration: underline;
   }
+}
+
+.table__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fv-spacing-md);
+}
+
+.ignt-table__bulk-bar {
+  margin-top: var(--fv-spacing-md);
+}
+
+.ignt-table__bulk-bar--sticky {
+  position: sticky;
+  top: 0;
+  z-index: var(--fv-z-index-sticky);
+}
+
+.ignt-table__selection-status {
+  border: 0;
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.ignt-table__header-cell--select,
+.ignt-table__cell--select,
+.ignt-table__parent-cell--select {
+  inset-inline-start: 0;
+  padding: 0;
+  position: sticky;
+  text-align: center;
+  width: $select-column-width;
+}
+
+.ignt-table__header-cell--select {
+  z-index: 5;
+}
+
+.ignt-table__cell--select,
+.ignt-table__parent-cell--select {
+  z-index: 1;
+}
+
+.ignt-table--selectable {
+  .ignt-table__header-cell--primary,
+  .ignt-table__header-cell--pinned-start,
+  .ignt-table__cell--primary,
+  .ignt-table__cell--pinned-start,
+  .ignt-table__parent-cell--primary,
+  .ignt-table__parent-cell--pinned-start {
+    inset-inline-start: $select-column-width;
+  }
+}
+
+.ignt-table__parent-cell-pinned--selectable {
+  align-items: center;
+  display: flex;
+  gap: var(--fv-spacing-xs);
+}
+
+.ignt-table__row.ignt-table__row--selected .ignt-table__cell {
+  background: var(--fv-color-surface-interactive-brand-weak-selected);
+}
+
+.ignt-table__row.ignt-table__row--selected:not(.ignt-table__row--empty):hover .ignt-table__cell {
+  background: var(--fv-color-surface-interactive-brand-weak-selected-hover);
+}
+
+.ignt-table__cards-select-all {
+  align-items: center;
+  display: flex;
+  margin-block: var(--fv-spacing-sm);
+  padding: 0 var(--fv-spacing-md);
+}
+
+.ignt-table__card.ignt-table__card--selected {
+  background: var(--fv-color-surface-interactive-brand-weak-selected);
+
+  &:hover {
+    background: var(--fv-color-surface-interactive-brand-weak-selected-hover);
+  }
+
+  .ignt-table__card-field-label,
+  .ignt-table__card-field-label-text,
+  .ignt-table__card-field-value {
+    background: transparent;
+  }
+}
+
+.ignt-table__card-header > ignt-table-select-checkbox {
+  flex: none;
+  margin-inline-end: var(--fv-spacing-xs);
 }

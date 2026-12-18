@@ -1,9 +1,49 @@
-import type { SortingState, Updater } from '@tanstack/table-core';
+import { afterRenderEffect, effect, untracked, type Signal } from '@angular/core';
+
+import type { SortingState, Updater, VisibilityState } from '@tanstack/table-core';
 
 import type { IgntTableSortIconName } from '../models';
 
 export function nextSortingFromUpdater(currentSorting: SortingState, updater: Updater<SortingState>): SortingState {
   return typeof updater === 'function' ? updater(currentSorting) : updater;
+}
+
+/**
+ * Drops a sort on a column the table hides, on load or once the user hides it, so no hidden column orders the rows with
+ * no header showing it. Register it after the effect that emits `sortingChange`, so a server-side host hears the change.
+ * It runs after render: the column definitions read the columns' inputs, which are not set on the first change detection.
+ */
+export function igntTableDropHiddenSort(params: {
+  apply: (next: SortingState) => void;
+  sorting: Signal<SortingState>;
+  visibility: Signal<VisibilityState>;
+}): void {
+  afterRenderEffect(() => {
+    const visibility = params.visibility();
+    const sorting = params.sorting();
+    const visible = sorting.filter(entry => visibility[entry.id] !== false);
+    if (visible.length === sorting.length) return;
+    untracked(() => {
+      params.apply(visible);
+    });
+  });
+}
+
+/** Emits each sort change while sorting is server-side, skipping the sort the table starts with. */
+export function igntTableEmitServerSorting(params: {
+  enabled: Signal<boolean>;
+  sorting: Signal<SortingState>;
+  emit: (sorting: SortingState) => void;
+}): void {
+  let last: SortingState | null = null;
+  effect(() => {
+    if (!params.enabled()) return;
+    const current = params.sorting();
+    const previous = last;
+    last = current;
+    if (previous === null || isSortingEqual(current, previous)) return;
+    params.emit(current);
+  });
 }
 
 export function isSortingEqual(left: SortingState, right: SortingState): boolean {

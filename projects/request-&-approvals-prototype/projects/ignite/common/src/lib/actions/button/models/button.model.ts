@@ -1,19 +1,21 @@
 import type { IgntIconName, IgntIconVariant } from '@ignite/icon';
 
+import type { IgntSentiment } from '../../../core/models/sentiment';
+
 /**
  * Emphasis tier of the button (Figma `variant`): filled, outlined, or text-only.
  */
 export type IgntButtonVariant = 'primary' | 'secondary' | 'tertiary';
 
 /**
- * Colour intent of the button (Figma `sentiment`).
+ * Colour intent of the button (Figma `sentiment`), derived from the shared `IgntSentiment` vocabulary.
  */
-export type IgntButtonSentiment = 'brand' | 'danger' | 'neutral' | 'positive';
+export type IgntButtonSentiment = Extract<IgntSentiment, 'ai' | 'brand' | 'danger' | 'neutral' | 'positive'>;
 
 /**
  * Physical size of the button (Figma `size`).
  */
-export type IgntButtonSize = 'large' | 'small';
+export type IgntButtonSize = 'large' | 'medium' | 'small';
 
 /**
  * Native `type` attribute forwarded to the rendered `<button>` element.

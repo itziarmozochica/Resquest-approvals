@@ -1,0 +1,93 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://feverup.com/schemas/lint-debt.schema.json",
+  "title": "Lint debt manifest",
+  "description": "Platform-owned thresholds for the diff-scoped ESLint and Stylelint suppression-debt gate (`lint-debt`). The suppression baselines (`eslint-suppressions.json`, `stylelint-suppressions.json`) stay freely editable; this file is the single point of governance and is CODEOWNERS-gated to @Feverup/b2b-platform.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "noIncrease": {
+      "type": "object",
+      "description": "Gate 1: forbids GROWING any suppression count vs. the merge-base (blocks baselining new debt).",
+      "additionalProperties": false,
+      "properties": {
+        "enforce": {
+          "$ref": "#/definitions/enforceLevel",
+          "description": "Default \"strict\": block locally and in CI. Adding a suppressed violation is rejected everywhere.",
+          "default": "strict"
+        }
+      }
+    },
+    "reduction": {
+      "type": "object",
+      "description": "Gate 2: requires the files a PR touches to shed `minReduction` suppressions per rule bucket. Enforcement is per bucket, so a new bucket can roll out warn-first without weakening the others.",
+      "additionalProperties": false,
+      "properties": {
+        "buckets": {
+          "type": "array",
+          "description": "Ordered reduction buckets. Evaluated top-to-bottom; a rule belongs to the first bucket it matches.",
+          "items": { "$ref": "#/definitions/bucket" }
+        }
+      }
+    },
+    "exemptions": {
+      "type": "object",
+      "description": "Escape hatches. `labels`, `branchPrefixes` and `kinds` skip BOTH gates for the whole PR; `paths` drops matching files from every calculation.",
+      "additionalProperties": false,
+      "properties": {
+        "labels": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "PR labels that skip the check entirely, matched against the PR's labels supplied via the generic PR_LABELS env var (comma-separated) in CI."
+        },
+        "branchPrefixes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Branch name prefixes that skip the check (e.g. \"hotfix/\"). The agent stop hook reads this same list and stands down entirely on a matching branch, including on plain ESLint failures the debt gates never see."
+        },
+        "kinds": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["revert", "merge"] },
+          "description": "Special PR kinds to skip. `revert` skips branches whose commits are all reverts. `merge` skips an in-progress merge, whose incoming debt was already baselined on the merged branch."
+        },
+        "paths": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Glob patterns of files excluded from every gate (e.g. generated code)."
+        }
+      }
+    }
+  },
+  "definitions": {
+    "enforceLevel": {
+      "type": "string",
+      "enum": ["strict", "warn-local", "off"],
+      "description": "\"strict\" = block local + CI · \"warn-local\" = block CI, warn local · \"off\" = skip the gate."
+    },
+    "bucket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "rules", "minReduction", "enforce"],
+      "properties": {
+        "name": { "type": "string", "description": "Human-readable bucket id shown in the report." },
+        "description": { "type": "string", "description": "Why this bucket exists / rationale for its quota." },
+        "rules": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "micromatch globs matched against ESLint rule ids (e.g. \"fz/*\", \"@typescript-eslint/no-explicit-any\"). Use \"**\" for a catch-all bucket (`*` does not cross `/`)."
+        },
+        "minReduction": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many suppressions of this bucket's rules a PR must remove from the files it touches (clamped to what is available)."
+        },
+        "enforce": {
+          "$ref": "#/definitions/enforceLevel",
+          "description": "How hard this bucket bites. Set per bucket rather than per gate so adding a bucket can never change how an existing one behaves. `off` makes the bucket inert but it still CLAIMS its rules (first-match assignment runs over all buckets) — an off bucket is not a deleted one, which is what keeps 'catch-all last' safe."
+        }
+      }
+    }
+  }
+}

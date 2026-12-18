@@ -63,7 +63,8 @@ export class BixolonBdc2000PrinterService extends PriceViewerPrinterService impl
       label = label.slice(0, MAX_LENGTH_LINE);
     }
     const totalWithCurrency = `${total} ${currency}`;
-    return [this.#encoderService.encode(label), new Uint8Array(new TextEncoder().encode(totalWithCurrency).buffer)];
+    // PROTOTYPE (TS 5.9): the printer API takes a list of one buffer type.
+    return [this.#encoderService.encode(label), new Uint8Array(new TextEncoder().encode(totalWithCurrency).buffer)] as Uint8Array[];
   }
 
   #setupCommandSubscriber(): Subscription {

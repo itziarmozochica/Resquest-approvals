@@ -1,22 +1,23 @@
 <!-- eslint-disable @angular-eslint/template/no-inline-styles -->
-<div class="ignt-table">
+<div class="ignt-table" [class.ignt-table--selectable]="selectable()">
+  <ng-container [ngTemplateOutlet]="selectable() ? selectionStatus : null" />
   @if (table(); as tableInstance) {
-    @if (showToolbar()) {
+    @if (toolbar().visible) {
       <div
         class="ignt-table__toolbar"
         data-testid="ignt-table-toolbar"
-        [class.ignt-table__toolbar--full-width-search]="hasFullWidthSearch() && searchVisible()"
+        [class.ignt-table__toolbar--full-width-search]="hasFullWidthSearch() && toolbar().searchVisible"
       >
-        @if (searchVisible()) {
+        @if (toolbar().searchVisible) {
           <div class="ignt-table__toolbar-search">
-            <ignt-table-search [config]="searchConfig()!" (searchChanged)="searchChanged.emit($event)" />
+            <ignt-table-search [config]="searchConfig()!" (searchChanged)="selection.clearForNewResults(); searchChanged.emit($event)" />
           </div>
         }
-        @if (toolbarActionsVisible()) {
+        @if (toolbar().actionsVisible) {
           <div class="ignt-table__toolbar-actions">
             @if (visiblePaginationState(); as pageState) {
               <div class="ignt-table__toolbar-pagination">
-                <ignt-table-pagination
+                <ignt-pagination
                   [disabled]="isLoading()"
                   [pageIndex]="pageState.pageIndex"
                   [pageSize]="pageState.pageSize"
@@ -25,149 +26,166 @@
                 />
               </div>
             }
-            @if (filterVisible()) {
+            @if (toolbar().filterVisible) {
               <div class="ignt-table__toolbar-filter">
                 <ignt-table-filter
-                  [activeFilterCount]="selectedPills().length"
-                  [disabled]="filterDisabled()"
-                  [isActive]="filterIsActive()"
+                  [activeFilterCount]="toolbar().selectedPills.length"
+                  [disabled]="toolbar().filterDisabled"
+                  [isActive]="toolbar().filterIsActive"
                   [sidePanelContent]="filterSidePanelContent()!"
                   [sidePanelOptions]="filterSidePanelOptions()!"
-                  (filterClosed)="filterClosed.emit($event)"
+                  (filterClosed)="selection.clearForFilterPanelResult($event); filterClosed.emit($event)"
                 />
               </div>
             }
+            <ng-container [ngTemplateOutlet]="toolbar().columnsVisible ? toolbarColumns : null" />
           </div>
         }
       </div>
     }
 
-    @if (showActiveFilters()) {
+    @if (toolbar().showActiveFilters) {
       <div class="ignt-table__active-filters">
         <ignt-table-active-filters
-          [selectedPills]="selectedPills()"
-          (clearAll)="filterClearAll.emit()"
-          (pillRemoved)="filterPillRemoved.emit($event)"
+          [selectedPills]="toolbar().selectedPills"
+          (clearAll)="selection.clearForNewResults(); filterClearAll.emit()"
+          (pillRemoved)="selection.clearForNewResults(); filterPillRemoved.emit($event)"
         />
       </div>
     }
 
+    <ng-container [ngTemplateOutlet]="selection.bulkBarVisible() ? bulkBar : null" />
     @if (isCardView()) {
-      @if (isLoading()) {
+      @if (showsSkeleton()) {
         <div class="ignt-table__skeleton-cards" aria-hidden="true">
           @for (idx of skeletonCardIndices; track idx) {
-            <ignt-skeleton [animation]="true" [type]="'list'" />
+            <div class="table__skeleton">
+              <ignt-skeleton variant="rectangle" height="40px" width="50%" />
+              <ignt-skeleton variant="rectangle" height="30px" />
+              <ignt-skeleton variant="rectangle" height="20px" />
+            </div>
           }
         </div>
+      } @else if (isEmptyCardList()) {
+        <div class="ignt-table__cards ignt-table__cards--empty">
+          {{ emptyMessage() }}
+        </div>
       } @else {
-        @if (isEmptyCardList()) {
-          <div class="ignt-table__cards ignt-table__cards--empty">
-            {{ emptyMessage() }}
-          </div>
-        } @else {
-          <div class="ignt-table__cards">
-            @for (cardRow of cardRowsData(); track cardRow.row.id) {
-              <article
-                class="ignt-table__card"
-                [class.ignt-table__card--has-more]="cardRow.hasMore"
-                [class.ignt-table__card--interactive]="interactiveRows()"
-                [attr.role]="rowInteractiveRole()"
-                [attr.aria-label]="interactiveRows() ? ariaLabelForDataRow(cardRow.dataRowIndex) : null"
-                [attr.tabindex]="rowInteractiveTabIndex()"
-                (click)="emitRowInteractionIfAllowed($event, cardRow.row)"
-                (keydown)="emitRowInteractionIfAllowed($event, cardRow.row)"
-              >
-                <div class="ignt-table__card-header">
-                  <span class="ignt-table__card-title">
-                    @if (cardRow.primaryCellView; as primaryCellView) {
-                      @if (primaryCellView.isCustom) {
-                        <ng-container *flexRender="primaryCellView.flexRenderContent; props: primaryCellView.flexRenderProps" />
-                      } @else {
-                        {{ primaryCellView.cellContent }}
-                      }
+        <ng-container [ngTemplateOutlet]="selectable() ? cardsSelectAll : null" />
+        <div class="ignt-table__cards">
+          @for (cardRow of cardRowsData(); track cardRow.row.id) {
+            @let cardSelection = selection.rowViews().get(cardRow.row.id);
+            <article
+              class="ignt-table__card"
+              [class.ignt-table__card--selected]="cardSelection?.checked"
+              [attr.data-ignt-row-index]="cardRow.dataRowIndex"
+              [class.ignt-table__card--has-more]="cardRow.hasMore"
+              [class.ignt-table__card--interactive]="interactiveRows()"
+              [attr.role]="rowInteractiveRole()"
+              [attr.aria-label]="interactiveRows() ? ariaLabelForDataRow(cardRow.dataRowIndex) : null"
+              [attr.tabindex]="rowInteractiveTabIndex()"
+              [igntTableRowActivation]="interactiveRows()"
+              (igntTableRowActivate)="emitRowInteraction($event, cardRow.row)"
+            >
+              <div class="ignt-table__card-header">
+                <ng-container
+                  [ngTemplateOutlet]="cardSelection ? rowCheckbox : null"
+                  [ngTemplateOutletContext]="{ row: cardRow.row, view: cardSelection }"
+                />
+                <span class="ignt-table__card-title">
+                  @if (cardRow.primaryCellView; as primaryCellView) {
+                    @if (primaryCellView.isCustom) {
+                      <ng-container *flexRender="primaryCellView.flexRenderContent; props: primaryCellView.flexRenderProps" />
+                    } @else {
+                      {{ primaryCellView.cellContent }}
                     }
-                  </span>
-                  @if (cardRow.actionCellView; as actionCellView) {
-                    <div class="ignt-table__card-action">
-                      @if (actionCellView.isCustom) {
-                        <ng-container *flexRender="actionCellView.flexRenderContent; props: actionCellView.flexRenderProps" />
-                      } @else {
-                        {{ actionCellView.cellContent }}
-                      }
-                    </div>
                   }
-                </div>
-                <div class="ignt-table__card-bottom" [class.ignt-table__card-bottom--no-more]="!cardRow.hasMore">
-                  <div class="ignt-table__card-fields">
-                    @for (contentCellView of cardRow.visibleContentViews; track contentCellView.cell.id) {
-                      <div class="ignt-table__card-field-row">
-                        <div class="ignt-table__card-field-label">
-                          <span class="ignt-table__card-field-label-text">{{ contentCellView.headerLabel }}</span>
-                        </div>
-                        <div class="ignt-table__card-field-value">
-                          @if (contentCellView.isCustom) {
-                            <ng-container *flexRender="contentCellView.flexRenderContent; props: contentCellView.flexRenderProps" />
-                          } @else {
-                            {{ contentCellView.cellContent }}
-                          }
-                        </div>
-                      </div>
+                </span>
+                @if (cardRow.actionCellView; as actionCellView) {
+                  <div class="ignt-table__card-action">
+                    @if (actionCellView.isCustom) {
+                      <ng-container *flexRender="actionCellView.flexRenderContent; props: actionCellView.flexRenderProps" />
+                    } @else {
+                      {{ actionCellView.cellContent }}
                     }
                   </div>
-                  @if (cardRow.hasMore) {
-                    <div class="ignt-table__card-accordion" [class.ignt-table__card-accordion--open]="cardRow.isExpanded">
-                      <div class="ignt-table__card-accordion-inner">
-                        <div class="ignt-table__card-fields ignt-table__card-fields--more">
-                          @for (contentCellView of cardRow.moreContentViews; track contentCellView.cell.id) {
-                            <div class="ignt-table__card-field-row">
-                              <div class="ignt-table__card-field-label">
-                                <span class="ignt-table__card-field-label-text">{{ contentCellView.headerLabel }}</span>
-                              </div>
-                              <div class="ignt-table__card-field-value">
-                                @if (contentCellView.isCustom) {
-                                  <ng-container *flexRender="contentCellView.flexRenderContent; props: contentCellView.flexRenderProps" />
-                                } @else {
-                                  {{ contentCellView.cellContent }}
-                                }
-                              </div>
-                            </div>
-                          }
-                        </div>
+                }
+              </div>
+              <div class="ignt-table__card-bottom" [class.ignt-table__card-bottom--no-more]="!cardRow.hasMore">
+                <div class="ignt-table__card-fields">
+                  @for (contentCellView of cardRow.visibleContentViews; track contentCellView.cell.id) {
+                    <div class="ignt-table__card-field-row">
+                      <div class="ignt-table__card-field-label">
+                        <span class="ignt-table__card-field-label-text">{{ contentCellView.headerLabel }}</span>
+                      </div>
+                      <div class="ignt-table__card-field-value">
+                        @if (contentCellView.isCustom) {
+                          <ng-container *flexRender="contentCellView.flexRenderContent; props: contentCellView.flexRenderProps" />
+                        } @else {
+                          {{ contentCellView.cellContent }}
+                        }
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      class="ignt-table__card-more"
-                      (click)="$event.stopPropagation(); toggleCardExpanded(cardRow.row.id)"
-                      (keydown)="$event.stopPropagation()"
-                    >
-                      {{ cardRow.moreButtonLabel }}
-                    </button>
                   }
                 </div>
-              </article>
-            }
-          </div>
-        }
+                @if (cardRow.hasMore) {
+                  <div class="ignt-table__card-accordion" [class.ignt-table__card-accordion--open]="cardRow.isExpanded">
+                    <div class="ignt-table__card-accordion-inner">
+                      <div class="ignt-table__card-fields ignt-table__card-fields--more">
+                        @for (contentCellView of cardRow.moreContentViews; track contentCellView.cell.id) {
+                          <div class="ignt-table__card-field-row">
+                            <div class="ignt-table__card-field-label">
+                              <span class="ignt-table__card-field-label-text">{{ contentCellView.headerLabel }}</span>
+                            </div>
+                            <div class="ignt-table__card-field-value">
+                              @if (contentCellView.isCustom) {
+                                <ng-container *flexRender="contentCellView.flexRenderContent; props: contentCellView.flexRenderProps" />
+                              } @else {
+                                {{ contentCellView.cellContent }}
+                              }
+                            </div>
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    class="ignt-table__card-more"
+                    (click)="$event.stopPropagation(); toggleCardExpanded(cardRow.row.id)"
+                    (keydown)="$event.stopPropagation()"
+                  >
+                    {{ cardRow.moreButtonLabel }}
+                  </button>
+                }
+              </div>
+            </article>
+          }
+        </div>
+        <ng-container [ngTemplateOutlet]="footer.summaryTemplate()" [ngTemplateOutletContext]="{ $implicit: footer.summaryItems() }" />
       }
     } @else {
-      <div class="ignt-table__scroll">
-        <table class="ignt-table__table">
+      <div class="ignt-table__scroll" [maxBodyHeight]="maxBodyHeight()">
+        <table class="ignt-table__table" [class.ignt-table__table--resizable]="resizableColumns()">
           <thead class="ignt-table__header">
-            @for (headerGroup of headerGroupViews(); track headerGroup.id) {
+            @for (headerGroup of headerGroupViews(); track headerGroup.id; let isFirstGroup = $first) {
               <tr class="ignt-table__header-row">
+                <ng-container [ngTemplateOutlet]="selectable() && isFirstGroup ? headerSelect : null" />
                 @for (headerView of headerGroup.headers; track headerView.header.id) {
                   <th
                     class="ignt-table__header-cell"
                     [class.ignt-table__header-cell--primary]="headerView.isPrimary"
+                    [class.ignt-table__header-cell--pinned-start]="headerView.pinned === 'start'"
+                    [class.ignt-table__header-cell--pinned-end]="headerView.pinned === 'end'"
                     [class.ignt-table__header-cell--sortable]="headerView.canSort"
+                    [class.ignt-table__header-cell--resizable]="headerView.isResizable"
                     [class.ignt-table__header-cell--align-left]="headerView.align === 'left'"
                     [class.ignt-table__header-cell--align-center]="headerView.align === 'center'"
                     [class.ignt-table__header-cell--align-right]="headerView.align === 'right'"
                     [attr.aria-label]="headerView.headerAriaLabel"
                     [attr.aria-sort]="headerView.ariaSort"
                     [attr.colspan]="headerView.colSpan"
-                    [style.width]="headerView.widthStyle"
+                    [style.width]="resizing.drag()?.columnId === headerView.columnId ? resizing.drag()?.widthStyle : headerView.widthStyle"
                   >
                     @if (headerView.canSort && headerView.isString) {
                       <ignt-table-sort-trigger [headerView]="headerView" [isLoading]="isLoading()" />
@@ -181,12 +199,27 @@
                         <ng-container [ngTemplateOutlet]="headerView.headerTemplateRef" />
                       </span>
                     } @else if (headerView.isString) {
-                      <span class="ignt-table__header-cell-text">{{ headerView.label }}</span>
+                      <span
+                        class="ignt-table__header-cell-text"
+                        igntTooltip
+                        tooltipType="label"
+                        tooltipWhenTruncated
+                        [tooltipLabel]="headerView.label"
+                        >{{ headerView.label }}</span
+                      >
                     } @else {
                       <span class="ignt-table__header-cell-text">
                         <ng-container *flexRender="headerView.header.column.columnDef.header; props: headerView.header.getContext()" />
                       </span>
                     }
+                    <ng-container
+                      [ngTemplateOutlet]="headerView.leadingResize ? columnLeadingResizer : null"
+                      [ngTemplateOutletContext]="{ $implicit: headerView.leadingResize }"
+                    />
+                    <ng-container
+                      [ngTemplateOutlet]="headerView.isResizable && !$last ? columnResizer : null"
+                      [ngTemplateOutletContext]="{ $implicit: headerView }"
+                    />
                   </th>
                 }
               </tr>
@@ -197,16 +230,19 @@
               @case ('skeleton') {
                 @for (rowIdx of skeletonDesktopRowIndices; track rowIdx) {
                   <tr class="ignt-table__row ignt-table__row--skeleton" aria-hidden="true">
+                    <ng-container [ngTemplateOutlet]="selectable() ? skeletonSelect : null" />
                     @for (headerView of skeletonDesktopHeaderViews(); track headerView.header.id) {
                       <td
                         class="ignt-table__cell ignt-table__cell--skeleton"
                         [class.ignt-table__cell--primary]="headerView.isPrimary"
+                        [class.ignt-table__cell--pinned-start]="headerView.pinned === 'start'"
+                        [class.ignt-table__cell--pinned-end]="headerView.pinned === 'end'"
                         [class.ignt-table__cell--align-left]="headerView.align === 'left'"
                         [class.ignt-table__cell--align-center]="headerView.align === 'center'"
                         [class.ignt-table__cell--align-right]="headerView.align === 'right'"
                         [style.width]="headerView.widthStyle"
                       >
-                        <ignt-skeleton-base [animation]="true" [height]="12" [width]="'80%'" />
+                        <ignt-skeleton variant="rectangle" height="20px" width="80%" />
                       </td>
                     }
                   </tr>
@@ -223,21 +259,30 @@
                 @for (desktopRow of desktopRowsData(); track desktopRow.row.id) {
                   @if (desktopRow.isParent) {
                     @let parentContext = desktopRow.parentContext;
+                    @let parentSelection = selection.rowViews().get(desktopRow.row.id);
                     <tr
                       class="ignt-table__parent-row"
+                      [attr.data-ignt-row-index]="desktopRow.row.index"
                       [class.ignt-table__parent-row--interactive]="parentContext.isExpandable"
                       [attr.tabindex]="parentContext.isExpandable ? 0 : null"
                       [attr.aria-expanded]="parentContext.isExpandable ? parentContext.isExpanded : null"
-                      (click)="toggleParentRowOnActivation($event, desktopRow.row)"
-                      (keydown)="toggleParentRowOnActivation($event, desktopRow.row)"
+                      [igntTableRowActivation]="parentContext.isExpandable"
+                      (igntTableRowActivate)="toggleParentRow($event, desktopRow.row)"
                     >
                       @if (desktopRow.parentCells; as parentCells) {
+                        <ng-container
+                          [ngTemplateOutlet]="parentSelection ? parentSelect : null"
+                          [ngTemplateOutletContext]="{ row: desktopRow.row, view: parentSelection }"
+                        />
                         @for (parentCell of parentCells; track parentCell.columnId) {
                           <td
                             class="ignt-table__parent-cell"
                             [class.ignt-table__parent-cell--actions]="parentCell.isAction"
                             [class.ignt-table__parent-cell--primary]="parentCell.isPrimary"
+                            [class.ignt-table__parent-cell--pinned-start]="parentCell.pinned === 'start'"
+                            [class.ignt-table__parent-cell--pinned-end]="parentCell.pinned === 'end'"
                             [style.width]="parentCell.widthStyle"
+                            [attr.colspan]="parentCell.colSpan"
                           >
                             @if (parentCell.template) {
                               <div
@@ -262,7 +307,11 @@
                         }
                       } @else {
                         <td class="ignt-table__parent-cell ignt-table__parent-cell--full" [attr.colspan]="emptyColSpan()">
-                          <div class="ignt-table__parent-cell-pinned">
+                          <div class="ignt-table__parent-cell-pinned" [class.ignt-table__parent-cell-pinned--selectable]="selectable()">
+                            <ng-container
+                              [ngTemplateOutlet]="parentSelection ? rowCheckbox : null"
+                              [ngTemplateOutletContext]="{ row: desktopRow.row, view: parentSelection }"
+                            />
                             @if (parentRowTemplate(); as parentRowTemplateRef) {
                               <ng-container *ngTemplateOutlet="parentRowTemplateRef; context: parentContext" />
                             } @else {
@@ -278,21 +327,30 @@
                       }
                     </tr>
                   } @else {
+                    @let rowSelection = selection.rowViews().get(desktopRow.row.id);
                     <tr
                       class="ignt-table__row"
+                      [class.ignt-table__row--selected]="rowSelection?.checked"
+                      [attr.data-ignt-row-index]="desktopRow.isSubRow ? null : desktopRow.dataRowIndex"
                       [class.ignt-table__row--sub]="desktopRow.isSubRow"
                       [class.ignt-table__row--interactive]="interactiveRows()"
                       [attr.role]="rowInteractiveRole()"
                       [attr.aria-label]="interactiveRows() ? ariaLabelForDataRow(desktopRow.dataRowIndex) : null"
                       [attr.tabindex]="rowInteractiveTabIndex()"
-                      (click)="emitRowInteractionIfAllowed($event, desktopRow.row)"
-                      (keydown)="emitRowInteractionIfAllowed($event, desktopRow.row)"
+                      [igntTableRowActivation]="interactiveRows()"
+                      (igntTableRowActivate)="emitRowInteraction($event, desktopRow.row)"
                     >
+                      <ng-container
+                        [ngTemplateOutlet]="rowSelection ? rowSelect : null"
+                        [ngTemplateOutletContext]="{ row: desktopRow.row, view: rowSelection }"
+                      />
                       @for (cellView of desktopRow.cells; track cellView.cell.id) {
                         <td
                           class="ignt-table__cell"
                           [class.ignt-table__cell--actions]="cellView.isAction"
                           [class.ignt-table__cell--primary]="cellView.isPrimary"
+                          [class.ignt-table__cell--pinned-start]="cellView.pinned === 'start'"
+                          [class.ignt-table__cell--pinned-end]="cellView.pinned === 'end'"
                           [style.width]="cellView.widthStyle"
                         >
                           <div
@@ -315,8 +373,123 @@
               }
             }
           </tbody>
+          <ng-container [ngTemplateOutlet]="footer.tfootTemplate()" [ngTemplateOutletContext]="{ $implicit: footer.cellViews() }" />
         </table>
       </div>
     }
+
+    @if (isLoadMoreMode() && !showsSkeleton()) {
+      <ignt-table-load-more
+        [dataReplacements]="dataReplacements()"
+        [fill]="isCardView()"
+        [hasMoreRows]="hasMoreRows()"
+        [isLoading]="isLoading()"
+        [loadedRowCount]="data().length"
+        [loadMoreTrigger]="loadMoreTrigger()"
+        [totalRowCount]="totalRowCount()"
+        (loadMore)="loadMore.emit()"
+        (newRowsFocusRequested)="focusFirstNewRow($event)"
+      />
+    }
   }
+  <ng-template #selectionStatus>
+    <span aria-live="polite" class="ignt-table__selection-status" data-testid="ignt-table-selection-status" role="status">{{
+      selection.announcement()
+    }}</span>
+  </ng-template>
+  <ng-template #bulkBar>
+    <ignt-table-bulk-bar
+      class="ignt-table__bulk-bar"
+      [actions]="bulkActions()"
+      [class.ignt-table__bulk-bar--sticky]="isCardView()"
+      [compact]="isCardView()"
+      [count]="selection.count()"
+      (cleared)="selection.clear()"
+      ><ng-content select="[igntTableBulkBarExtra]"
+    /></ignt-table-bulk-bar>
+  </ng-template>
+  <ng-template #cardsSelectAll>
+    <div class="ignt-table__cards-select-all">
+      <ignt-table-select-checkbox
+        [ariaLabel]="selection.selectAllLabel()"
+        [checked]="selection.headerState().checked"
+        [disabled]="selection.headerState().disabled"
+        [indeterminate]="selection.headerState().indeterminate"
+        [label]="selection.selectAllLabel()"
+        (toggled)="selection.toggleAll($event)"
+      />
+    </div>
+  </ng-template>
+  <ng-template #headerSelect>
+    <th class="ignt-table__header-cell ignt-table__header-cell--select" scope="col">
+      <ignt-table-select-checkbox
+        [ariaLabel]="selection.selectAllLabel()"
+        [checked]="selection.headerState().checked"
+        [disabled]="selection.headerState().disabled || showsSkeleton()"
+        [indeterminate]="selection.headerState().indeterminate"
+        (toggled)="selection.toggleAll($event)"
+      />
+    </th>
+  </ng-template>
+  <ng-template #skeletonSelect>
+    <td class="ignt-table__cell ignt-table__cell--skeleton ignt-table__cell--select"></td>
+  </ng-template>
+  <ng-template #rowCheckbox let-row="row" let-view="view">
+    <ignt-table-select-checkbox
+      [ariaLabel]="view.ariaLabel"
+      [checked]="view.checked"
+      [disabled]="view.disabled"
+      [indeterminate]="view.indeterminate"
+      (toggled)="selection.toggleRow(row, $event)"
+    />
+  </ng-template>
+  <ng-template #rowSelect let-row="row" let-view="view">
+    <td class="ignt-table__cell ignt-table__cell--select">
+      <ng-container [ngTemplateOutlet]="rowCheckbox" [ngTemplateOutletContext]="{ row: row, view: view }" />
+    </td>
+  </ng-template>
+  <ng-template #parentSelect let-row="row" let-view="view">
+    <td class="ignt-table__parent-cell ignt-table__parent-cell--select">
+      <ng-container [ngTemplateOutlet]="rowCheckbox" [ngTemplateOutletContext]="{ row: row, view: view }" />
+    </td>
+  </ng-template>
+
+  <ng-template #columnLeadingResizer let-leadingResize>
+    <ignt-table-column-resizer
+      edge="start"
+      enabled
+      [disabled]="isLoading()"
+      [othersSized]="leadingResize.othersSized"
+      [widthBounds]="leadingResize.widthBounds"
+      [width]="leadingResize.columnSize"
+      (dragged)="resizing.updateDrag(leadingResize.columnId, $event)"
+      (resized)="onColumnResized(leadingResize.columnId, $event)"
+    />
+  </ng-template>
+
+  <ng-template #columnResizer let-headerView>
+    <ignt-table-column-resizer
+      enabled
+      [ariaLabel]="headerView.resizeAriaLabel"
+      [disabled]="isLoading()"
+      [othersSized]="headerView.othersSized"
+      [widthBounds]="headerView.widthBounds"
+      [width]="headerView.columnSize"
+      (dragged)="resizing.updateDrag(headerView.columnId, $event)"
+      (resized)="onColumnResized(headerView.columnId, $event)"
+    />
+  </ng-template>
 </div>
+
+<ng-template #toolbarColumns>
+  <div class="ignt-table__toolbar-columns">
+    <ignt-table-columns
+      [appliedHiddenColumnIds]="appliedHiddenColumnIds()"
+      [columns]="managedColumns()"
+      [disabled]="toolbar().columnsDisabled"
+      [resizable]="resizableColumns()"
+      [(columnWidths)]="columnWidths"
+      [(hiddenColumnIds)]="hiddenColumnIds"
+    />
+  </div>
+</ng-template>

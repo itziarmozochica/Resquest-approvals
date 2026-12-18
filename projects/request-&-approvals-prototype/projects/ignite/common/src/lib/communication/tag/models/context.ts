@@ -3,10 +3,10 @@ import { InjectionToken, type Signal } from '@angular/core';
 /**
  * Sentiment palette applied to a tag's colour intent.
  *
- * The modern `@ignite/common` Tag component doesn't ship yet — this type lives
- * here as its future home. The legacy `IgntTagComponent` re-exports it, so all
- * existing consumers importing `TagSentiment` from the legacy path keep working
- * unchanged.
+ * Vocabulary of the legacy `ignt-tag`, including `sharp` and `disable`. The legacy
+ * `IgntTagComponent` re-exports it, so existing consumers importing `TagSentiment`
+ * from the legacy path keep working. The `@ignite/common` `IgntTagComponent` uses
+ * `IgntTagSentiment` instead and does not read `IGNT_TAG_CONTEXT`.
  */
 export type TagSentiment = 'positive' | 'danger' | 'warning' | 'accent' | 'info' | 'disable' | 'sharp';
 

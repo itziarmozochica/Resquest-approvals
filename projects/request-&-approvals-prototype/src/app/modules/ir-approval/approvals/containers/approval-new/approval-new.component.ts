@@ -1279,7 +1279,7 @@ const LAUNCH_APPROVAL_TYPES: Readonly<Record<string, ReadonlyArray<string> | nul
   // Lisbon Rooftop Sessions: the event plan and its landing only.
   '33333333-3333-3333-3333-333333333333': ['event', 'marketing_landings'],
 };
-const NOT_LINKED_APPROVAL_TYPES: ReadonlyArray<string> = ['marketing_landings', 'marketing_copy', 'marketing_asset', 'marketing_secret_media'];
+const NOT_LINKED_APPROVAL_TYPES: ReadonlyArray<string> = ['event', 'marketing_landings', 'marketing_copy', 'marketing_asset', 'marketing_secret_media'];
 
 function approvalTypesForLaunch(launchId: string | null): ReadonlyArray<string> | null {
   return launchId ? (LAUNCH_APPROVAL_TYPES[launchId] ?? null) : NOT_LINKED_APPROVAL_TYPES;

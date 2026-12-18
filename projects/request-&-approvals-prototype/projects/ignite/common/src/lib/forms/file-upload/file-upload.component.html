@@ -1,17 +1,31 @@
+@if (label()) {
+  <ignt-form-field-label
+    class="ignt-file-upload-field__label"
+    [class.ignt-file-upload-field__visually-hidden]="!showLabel()"
+    [infoButtonLabel]="infoButtonLabel()"
+    [infoTooltip]="labelInfoTooltip()"
+    [label]="label()"
+    [textId]="labelId"
+  />
+}
+
 <div
   class="ignt-file-upload"
-  [class.ignt-file-upload--drag-over]="isDragOver()"
   [class.ignt-file-upload--disabled]="disabled()"
+  [class.ignt-file-upload--drag-over]="isDragOver()"
+  [class.ignt-file-upload--invalid]="hasError()"
   (dragenter)="onDragEnter($event)"
-  (dragover)="onDragOver($event)"
   (dragleave)="onDragLeave()"
+  (dragover)="onDragOver($event)"
   (drop)="onDrop($event)"
 >
-  <ignt-icon aria-hidden="true" class="ignt-file-upload__icon" name="arrow-up-from-bracket" size="h2" variant="solid" />
+  <div class="ignt-file-upload__content">
+    <ignt-icon aria-hidden="true" class="ignt-file-upload__icon" name="arrow-up-from-bracket" size="h2" variant="solid" />
 
-  @if (label()) {
-    <p class="ignt-file-upload__label">{{ label() }}</p>
-  }
+    @if (placeholder()) {
+      <p class="ignt-file-upload__placeholder">{{ placeholder() }}</p>
+    }
+  </div>
 
   <ignt-button
     class="ignt-file-upload__action"
@@ -21,10 +35,6 @@
     [label]="actionLabel()"
     (click)="onBrowseClick()"
   />
-
-  @if (hint()) {
-    <p class="ignt-file-upload__hint">{{ hint() }}</p>
-  }
 
   <input
     #fileInput
@@ -38,18 +48,35 @@
   />
 </div>
 
-@if (filePills().length > 0) {
-  <ul class="ignt-file-upload__files">
-    @for (pill of filePills(); track pill.file) {
-      <li class="ignt-file-upload__file">
-        <ignt-pill-button
-          showCloseButton
-          [disabled]="disabled()"
-          [label]="pill.label"
-          [value]="$index"
-          (closed)="onFileRemoved(pill.file)"
-        />
-      </li>
-    }
-  </ul>
+<ignt-form-field-footer class="ignt-file-upload-field__footer" [errorText]="errorText()" [hintText]="hintText()" [ids]="ids" />
+
+@if (fileViews().length > 0) {
+  <div class="ignt-file-upload__lists">
+    <ul class="ignt-file-upload__files ignt-file-upload__files--rows">
+      @for (view of rowViews(); track view.trackKey) {
+        <li class="ignt-file-upload__file ignt-file-upload__file--row">
+          <ignt-file-upload-row
+            [disabled]="disabled()"
+            [view]="view"
+            (cancelled)="onUploadCancelled(view.file)"
+            (removed)="onFileRemoved(view.file)"
+            (retried)="onUploadRetried(view.file)"
+          />
+        </li>
+      }
+    </ul>
+    <ul class="ignt-file-upload__files">
+      @for (view of pillViews(); track view.trackKey) {
+        <li class="ignt-file-upload__file">
+          <ignt-pill-button
+            showCloseButton
+            [disabled]="disabled()"
+            [label]="view.label"
+            [value]="$index"
+            (closed)="onFileRemoved(view.file)"
+          />
+        </li>
+      }
+    </ul>
+  </div>
 }

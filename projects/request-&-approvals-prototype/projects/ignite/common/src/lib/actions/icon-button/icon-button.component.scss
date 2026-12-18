@@ -1,0 +1,245 @@
+@use 'foundations/text-styles' as text-styles;
+@use '../../communication/badge/badge-slot' as badge-slot;
+
+// Secondary and tertiary states paint their tint as an image layer, so it sits on top of whatever surface the button has
+// (transparent for the tertiary, the primary surface for the secondary) instead of replacing it.
+@mixin tint($surface) {
+  background-image: linear-gradient($surface, $surface);
+}
+
+@mixin ai-edge($tint) {
+  background:
+    linear-gradient($tint, $tint) padding-box,
+    linear-gradient(var(--fv-color-surface-static-primary), var(--fv-color-surface-static-primary)) padding-box,
+    var(--fv-gradient-ai-pulse) border-box;
+}
+
+:host {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.ignt-icon-button {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: var(--fv-border-width-sm) solid transparent;
+  cursor: pointer;
+
+  @include text-styles.fv-font-label-lg-strong;
+
+  &:focus-visible {
+    outline: var(--fv-focus-ring-outline);
+    outline-offset: var(--fv-focus-ring-outline-offset);
+    box-shadow: var(--fv-focus-ring-shadow);
+  }
+
+  &--large {
+    width: var(--fv-size-xl);
+    height: var(--fv-size-xl);
+    border-radius: var(--fv-border-radius-button-lg);
+  }
+
+  &--medium {
+    width: var(--fv-size-lg);
+    height: var(--fv-size-lg);
+    border-radius: var(--fv-border-radius-button-md);
+  }
+
+  &--small {
+    width: var(--fv-size-md);
+    height: var(--fv-size-md);
+    border-radius: var(--fv-border-radius-button-sm);
+  }
+
+  &--xsmall {
+    width: var(--fv-size-sm);
+    height: var(--fv-size-sm);
+    border-radius: var(--fv-border-radius-button-sm);
+  }
+
+  &--medium,
+  &--small,
+  &--xsmall {
+    &::before {
+      content: '';
+      position: absolute;
+      inset: calc(50% - var(--fv-size-touch-target-recommended) / 2);
+    }
+  }
+
+  &--fab {
+    box-shadow: var(--fv-elevation-floating);
+
+    &:focus-visible {
+      box-shadow: var(--fv-focus-ring-shadow), var(--fv-elevation-floating);
+    }
+  }
+
+  &--disabled {
+    opacity: var(--fv-opacity-disabled);
+    cursor: not-allowed;
+    box-shadow: none;
+
+    &:focus-visible {
+      box-shadow: var(--fv-focus-ring-shadow);
+    }
+  }
+
+  &--primary {
+    color: var(--fv-button-color-content-primary);
+    background: var(--fv-button-color-surface-primary-default);
+
+    &:not(.ignt-icon-button--disabled):hover {
+      background: var(--fv-button-color-surface-primary-hover);
+    }
+
+    &.ignt-icon-button--danger {
+      color: var(--fv-color-content-static-fixed-white);
+      background: var(--fv-color-surface-interactive-danger-strong-default);
+
+      &:not(.ignt-icon-button--disabled):hover {
+        background: var(--fv-color-surface-interactive-danger-strong-hover);
+      }
+    }
+
+    &.ignt-icon-button--neutral {
+      color: var(--fv-color-content-static-on-inverse);
+      background: var(--fv-color-surface-interactive-neutral-strong-default);
+
+      &:not(.ignt-icon-button--disabled):hover {
+        background: var(--fv-color-surface-interactive-neutral-strong-hover);
+      }
+    }
+
+    // The gradient starts at the border edge, so the transparent border does not show its first tile repeated.
+    &.ignt-icon-button--ai {
+      color: var(--fv-color-content-static-fixed-white);
+      background: var(--fv-gradient-ai-strong) border-box;
+
+      &:not(.ignt-icon-button--disabled):hover {
+        background: var(--fv-gradient-ai-strong-hover) border-box;
+      }
+    }
+  }
+
+  &--secondary,
+  &--tertiary {
+    color: var(--fv-color-content-static-brand);
+    background-color: transparent;
+
+    &:not(.ignt-icon-button--disabled):hover {
+      @include tint(var(--fv-color-surface-interactive-brand-weak-hover));
+    }
+
+    &.ignt-icon-button--selected {
+      color: var(--fv-color-content-interactive-brand-selected);
+
+      @include tint(var(--fv-color-surface-interactive-brand-weak-selected));
+
+      &:not(.ignt-icon-button--disabled):hover {
+        @include tint(var(--fv-color-surface-interactive-brand-weak-selected-hover));
+      }
+    }
+
+    &.ignt-icon-button--danger {
+      color: var(--fv-color-content-static-danger);
+
+      &:not(.ignt-icon-button--disabled):hover {
+        @include tint(var(--fv-color-surface-interactive-danger-weak-hover));
+      }
+
+      &.ignt-icon-button--selected {
+        color: var(--fv-color-content-interactive-danger-selected);
+
+        @include tint(var(--fv-color-surface-interactive-danger-weak-selected));
+
+        &:not(.ignt-icon-button--disabled):hover {
+          @include tint(var(--fv-color-surface-interactive-danger-weak-selected-hover));
+        }
+      }
+    }
+
+    &.ignt-icon-button--neutral {
+      color: var(--fv-color-content-static-primary);
+
+      &:not(.ignt-icon-button--disabled):hover {
+        @include tint(var(--fv-color-surface-interactive-neutral-weak-hover));
+      }
+
+      &.ignt-icon-button--selected {
+        @include tint(var(--fv-color-surface-interactive-neutral-weak-selected));
+
+        &:not(.ignt-icon-button--disabled):hover {
+          @include tint(var(--fv-color-surface-interactive-neutral-weak-selected-hover));
+        }
+      }
+    }
+
+    &.ignt-icon-button--ai {
+      color: var(--fv-color-content-static-ai);
+
+      &:not(.ignt-icon-button--disabled):hover {
+        @include tint(var(--fv-color-surface-interactive-ai-weak-hover));
+      }
+
+      &.ignt-icon-button--selected {
+        @include tint(var(--fv-color-surface-interactive-ai-weak-selected));
+
+        &:not(.ignt-icon-button--disabled):hover {
+          @include tint(var(--fv-color-surface-interactive-ai-weak-selected-hover));
+        }
+      }
+    }
+  }
+
+  &--secondary {
+    border-color: var(--fv-color-border-static-primary);
+    background-color: var(--fv-color-surface-static-primary);
+
+    // A border cannot take a gradient and keep its radius, so the Pulse hairline is the border-box layer under the surface.
+    &.ignt-icon-button--ai {
+      border-color: transparent;
+      color: var(--fv-color-content-static-primary);
+
+      @include ai-edge(transparent);
+
+      &:not(.ignt-icon-button--disabled):hover {
+        @include ai-edge(var(--fv-color-surface-interactive-ai-weak-hover));
+      }
+
+      &.ignt-icon-button--selected {
+        @include ai-edge(var(--fv-color-surface-interactive-ai-weak-selected));
+
+        &:not(.ignt-icon-button--disabled):hover {
+          @include ai-edge(var(--fv-color-surface-interactive-ai-weak-selected-hover));
+        }
+      }
+
+      // Forced colours drop the gradient: the solid AI edge takes its place.
+      @media (forced-colors: active) {
+        border-color: var(--fv-color-border-static-ai);
+      }
+    }
+  }
+
+  &__icon {
+    flex: 0 0 auto;
+    color: currentcolor;
+  }
+
+  &__icon--loading {
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+
+  &__badge {
+    @include badge-slot.slot(var(--fv-spacing-sm), var(--fv-spacing-2xs));
+  }
+}

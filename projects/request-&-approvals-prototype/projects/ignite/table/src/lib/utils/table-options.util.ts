@@ -1,5 +1,5 @@
 import { getCoreRowModel, getPaginationRowModel, getSortedRowModel } from '@tanstack/angular-table';
-import type { ColumnDef, ExpandedState, PaginationState, SortingState, TableOptions, Updater } from '@tanstack/table-core';
+import type { ColumnDef, ExpandedState, PaginationState, SortingState, TableOptions, Updater, VisibilityState } from '@tanstack/table-core';
 
 import type { IgntTableRowData } from '../models';
 import { igntTableNestedRowsOptions } from './table-parent-row-view.util';
@@ -8,6 +8,7 @@ import { igntTableNestedRowsOptions } from './table-parent-row-view.util';
 export interface IgntTableOptionsParams<TData extends IgntTableRowData> {
   clientPageIndex: number;
   columns: ColumnDef<TData>[];
+  columnVisibility: VisibilityState;
   data: TData[];
   expanded: ExpandedState;
   expandedRowIds: ReadonlySet<string> | undefined;
@@ -29,19 +30,52 @@ export interface IgntTableOptionsParams<TData extends IgntTableRowData> {
   onSortingChange: (updater: Updater<SortingState>) => void;
 }
 
+interface IgntTableControlledState {
+  columnVisibility?: VisibilityState;
+  expanded?: ExpandedState;
+  pagination?: PaginationState;
+  sorting?: SortingState;
+}
+
 /** Controlled state TanStack should read, holding only the slices the enabled features own. */
 function igntTableControlledState<TData extends IgntTableRowData>(
   params: IgntTableOptionsParams<TData>,
-): { expanded?: ExpandedState; pagination?: PaginationState; sorting?: SortingState } | undefined {
-  const { clientPageIndex, expanded, nested, pageIndex, pageSize, pagination, serverSidePagination, sorting, sortingEnabled } = params;
-  const state: { expanded?: ExpandedState; pagination?: PaginationState; sorting?: SortingState } = {};
+): IgntTableControlledState | undefined {
+  const {
+    clientPageIndex,
+    columnVisibility,
+    expanded,
+    nested,
+    pageIndex,
+    pageSize,
+    pagination,
+    serverSidePagination,
+    sorting,
+    sortingEnabled,
+  } = params;
+  const state: IgntTableControlledState = {};
 
+  if (Object.keys(columnVisibility).length > 0) state.columnVisibility = columnVisibility;
   if (nested) state.expanded = expanded;
   if (serverSidePagination) state.pagination = { pageIndex, pageSize };
   else if (pagination) state.pagination = { pageIndex: clientPageIndex, pageSize };
   if (sortingEnabled) state.sorting = sorting;
 
   return Object.keys(state).length > 0 ? state : undefined;
+}
+
+export function igntTableServerSidePageCount(params: { pageSize: number; total: number | undefined }): number {
+  const { pageSize, total } = params;
+  if (pageSize <= 0 || total === undefined || total < 0) return 1;
+
+  return Math.max(1, Math.ceil(total / pageSize));
+}
+
+export function igntTablePageIndexFromUpdater(params: { current: number; pageSize: number; updater: Updater<PaginationState> }): number {
+  const { current, pageSize, updater } = params;
+  const state: PaginationState = { pageIndex: current, pageSize };
+
+  return (typeof updater === 'function' ? updater(state) : updater).pageIndex;
 }
 
 /** TanStack options assembled from the table's inputs: every feature contributes only while its input turns it on. */
@@ -56,6 +90,7 @@ export function buildIgntTableOptions<TData extends IgntTableRowData>(params: Ig
     getCoreRowModel: getCoreRowModel(),
     ...(sortingEnabled && !serverSideSorting && { getSortedRowModel: getSortedRowModel() }),
     ...(clientSidePagination && { getPaginationRowModel: getPaginationRowModel() }),
+    ...(!nested && params.getRowId !== undefined && { getRowId: params.getRowId }),
     ...(nested &&
       subRowsKey !== undefined &&
       igntTableNestedRowsOptions<TData>({

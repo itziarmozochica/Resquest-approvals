@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 
-import { IgntPillComponent } from '@ignite/common';
+import { IgntPillComponent } from '@ignite/common/pill';
 
 import type { IgntTableAppliedFilter } from '../models/ignt-table-filter.model';
 import { IgntTableTranslationsDirective } from '../table-translations.directive';

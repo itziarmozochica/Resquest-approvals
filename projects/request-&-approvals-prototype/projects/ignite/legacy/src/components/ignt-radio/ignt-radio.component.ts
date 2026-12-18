@@ -2,10 +2,13 @@ import { NgIf } from '@angular/common';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, inject, Input, Output } from '@angular/core';
 
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { IgntTooltipDirective } from '@ignite/common';
+import { IgntTooltipDirective } from '@ignite/common/tooltip';
 
 import { RadioInputChange } from './types/radio-input-change.type';
 
+/**
+ * @deprecated Use `IgntRadioComponent` from `@ignite/common` instead.
+ */
 @Component({
   selector: 'ignt-radio',
   templateUrl: './ignt-radio.component.html',

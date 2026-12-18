@@ -8,14 +8,16 @@
 // number, and opacity keeps Tokens Studio's opacity type (resolve.mjs has
 // already turned it into a 0-1 decimal); z-index.* and motion-duration.* are
 // numbers too, a unitless stacking order and a duration in milliseconds. This
-// collapses all of that into the seven kinds the emitters actually
+// collapses all of that into the eight kinds the emitters actually
 // distinguish. An unknown $type throws: a new token type must be classified
 // here before any emitter can be trusted with it, rather than silently
 // falling into "length".
 export function kindOf(token) {
   switch (token.type) {
     case 'color':
-      return 'color';
+      // A gradient is a colour token in Tokens Studio, so Figma exports it as a
+      // paint style; only the gradient-style set holds them.
+      return token.path.startsWith('gradient.') ? 'gradient' : 'color';
     case 'typography':
       return 'typography';
     case 'shadow':
@@ -55,6 +57,27 @@ export function hexChannels(value, tokenPath) {
 
 export function assertHex(value, tokenPath) {
   hexChannels(value, tokenPath);
+  return value;
+}
+
+const LINEAR_GRADIENT = /^linear-gradient\((?<angle>\d+deg), (?<stops>.+)\)$/u;
+const GRADIENT_STOP = /^(?<color>#[0-9a-f]+) (?<position>\d+%)$/iu;
+
+// A resolved gradient: linear-gradient(<angle>deg, <hex> <n>%, …), every stop
+// a hex assertHex accepts. Anything else (a radial gradient, a stop left as a
+// {ref}) fails the build rather than reaching a stylesheet half-resolved.
+export function assertGradient(value, tokenPath) {
+  const match = typeof value === 'string' && LINEAR_GRADIENT.exec(value);
+  if (!match) {
+    throw new Error(`${tokenPath}: expected linear-gradient(<angle>deg, <stops>) in the resolved output, got ${JSON.stringify(value)}`);
+  }
+  for (const stop of match.groups.stops.split(', ')) {
+    const parts = GRADIENT_STOP.exec(stop);
+    if (!parts) {
+      throw new Error(`${tokenPath}: a gradient stop is "<hex> <n>%", got ${JSON.stringify(stop)}`);
+    }
+    assertHex(parts.groups.color, tokenPath);
+  }
   return value;
 }
 

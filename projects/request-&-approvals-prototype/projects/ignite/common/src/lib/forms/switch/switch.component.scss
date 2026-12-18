@@ -1,33 +1,34 @@
 @use 'foundations' as foundations;
+@use 'foundations/text-styles' as text-styles;
 
-$thumb-shadow: 0 foundations.$size-px2 foundations.$size-px2 0 rgba(foundations.$color-background-main-contrast, 0.16);
-$thumb-shadow-contrast: 0 foundations.$size-px2 foundations.$size-px2 0 rgba(foundations.$color-background-main-contrast, 0.24);
-$focus-ring: 0 0 0 foundations.$space-2 rgba(foundations.$color-action-background-primary, 0.4);
-$focus-ring-contrast: 0 0 0 foundations.$space-2 rgba(foundations.$color-action-background-primary, 0.64);
-
-// The halo is decoration: at 40% it scores 1.20:1 against the "on" track and 1.39:1 against the "off"
-// one, and raising the alpha does not save it — opaque $color-action-background-primary is still
-// 1.50:1 on the green. No brand colour in the theme clears 1.4.11's 3:1 against all four track fills,
-// so an opaque edge carries the contrast and the halo stays for the look. Worst case 5.34:1 light,
-// 3.06:1 contrast, both on the green track.
-$focus-edge: 0 0 0 foundations.$size-px2 foundations.$color-action-border-main;
-$focus-edge-contrast: 0 0 0 foundations.$size-px2 foundations.$color-action-border-main-hover-contrast;
+%focus-ring {
+  outline: var(--fv-focus-ring-outline);
+  outline-offset: var(--fv-focus-ring-outline-offset);
+  box-shadow: var(--fv-focus-ring-shadow);
+}
 
 :host {
   display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
   vertical-align: middle;
 }
 
 :host(.ignt-switch--row) {
   display: flex;
+  align-items: stretch;
   width: 100%;
+}
+
+// Disabled keeps the resting tokens and fades the whole switch once.
+:host(.ignt-switch--disabled) {
+  opacity: var(--fv-opacity-disabled);
 }
 
 .ignt-switch {
   display: flex;
-  flex: 1;
   align-items: center;
-  gap: foundations.$space-4;
+  gap: var(--fv-spacing-md);
   min-width: 0;
   margin: 0;
   cursor: pointer;
@@ -40,22 +41,20 @@ $focus-edge-contrast: 0 0 0 foundations.$size-px2 foundations.$color-action-bord
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: foundations.$size-px2;
+    gap: var(--fv-spacing-3xs);
     min-width: 0;
   }
 
   &__label {
-    font: foundations.$font-small-bold;
-    color: foundations.$color-text-main;
-  }
+    color: var(--fv-color-content-static-primary);
 
-  &--disabled &__label {
-    color: foundations.$color-text-subtle;
+    @include text-styles.fv-font-label-md-strong;
   }
 
   &__description {
-    font: foundations.$font-caption-regular;
-    color: foundations.$color-text-subtle;
+    color: var(--fv-color-content-static-secondary);
+
+    @include text-styles.fv-font-body-sm-default;
   }
 
   &__control {
@@ -64,34 +63,47 @@ $focus-edge-contrast: 0 0 0 foundations.$size-px2 foundations.$color-action-bord
     align-items: center;
     justify-content: flex-start;
     box-sizing: border-box;
+
+    // No step of the new size scale is 56px (48 / 64).
     width: foundations.$size-14;
-    height: foundations.$size-8;
+    height: var(--fv-size-md);
     margin: 0;
-    padding-block: foundations.$space-1;
-    padding-inline: foundations.$space-2 foundations.$space-1;
-    border: foundations.$size-px solid foundations.$color-border-main;
-    border-radius: foundations.$radii-full;
-    background-color: foundations.$color-background-subtle-medium;
+    padding-block: var(--fv-spacing-2xs);
+    padding-inline: var(--fv-spacing-xs) var(--fv-spacing-2xs);
+    border: var(--fv-border-width-sm) solid var(--fv-color-border-static-primary);
+    border-radius: var(--fv-border-radius-full);
+    background-color: var(--fv-color-surface-interactive-neutral-weak-default);
     cursor: pointer;
 
     &:focus-visible {
-      outline: none;
+      @extend %focus-ring;
+    }
 
-      .ignt-switch__thumb {
-        box-shadow: $focus-edge, $focus-ring, $thumb-shadow;
-      }
+    &:hover:not(:disabled) {
+      background-color: var(--fv-color-surface-interactive-neutral-weak-hover);
     }
 
     &--checked {
       justify-content: flex-end;
-      background-color: foundations.$color-background-positive-base;
+      background-color: var(--fv-color-surface-interactive-positive-strong-default);
+
+      &:hover:not(:disabled) {
+        background-color: var(--fv-color-surface-interactive-positive-strong-hover);
+      }
     }
 
     &--disabled {
-      border-color: transparent;
-      background-color: foundations.$color-action-background-disable;
       cursor: not-allowed;
     }
+  }
+
+  // Labelled row: paint the track hover when the pointer is over the text too.
+  &:hover:not(.ignt-switch--disabled) &__control:not(:disabled) {
+    background-color: var(--fv-color-surface-interactive-neutral-weak-hover);
+  }
+
+  &:hover:not(.ignt-switch--disabled) &__control--checked:not(:disabled) {
+    background-color: var(--fv-color-surface-interactive-positive-strong-hover);
   }
 
   &__thumb {
@@ -99,82 +111,73 @@ $focus-edge-contrast: 0 0 0 foundations.$size-px2 foundations.$color-action-bord
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: foundations.$size-4;
-    height: foundations.$size-4;
-    border-radius: foundations.$radii-full;
-    background-color: foundations.$color-background-main;
-    box-shadow: $thumb-shadow;
+    width: var(--fv-size-xs);
+    height: var(--fv-size-xs);
+    border-radius: var(--fv-border-radius-full);
+    background-color: var(--fv-color-content-static-fixed-white);
+    box-shadow: var(--fv-elevation-raised);
   }
 
   &__control--checked &__thumb {
-    width: foundations.$size-6;
-    height: foundations.$size-6;
+    width: var(--fv-size-sm);
+    height: var(--fv-size-sm);
   }
 
   &__icon {
-    color: foundations.$color-text-positive;
+    color: var(--fv-color-content-static-positive);
+  }
+
+  &__footer {
+    padding-inline-start: var(--fv-spacing-2xs);
   }
 }
 
-:host(.ignt-switch--contrast) {
-  .ignt-switch__label {
-    color: foundations.$color-text-main-contrast;
-  }
+:host(.ignt-switch--danger) .ignt-switch__control {
+  border-color: var(--fv-color-border-interactive-danger-default);
+}
 
-  .ignt-switch--disabled .ignt-switch__label,
-  .ignt-switch__description {
-    color: foundations.$color-text-subtle-contrast;
-  }
+:host(.ignt-switch--danger) .ignt-switch__control:hover:not(:disabled),
+:host(.ignt-switch--danger) .ignt-switch:hover .ignt-switch__control:not(:disabled) {
+  border-color: var(--fv-color-border-interactive-danger-hover);
+}
 
+// Read-only keeps full contrast, so the value stays readable, but drops the interactive colours, the hover and the
+// pointer, so it does not read as editable. The thumb position and the check glyph still tell on from off.
+:host(.ignt-switch--readonly) {
+  .ignt-switch,
   .ignt-switch__control {
-    border-color: foundations.$color-border-main-contrast;
-    background-color: foundations.$color-background-subtle-base;
-
-    &:focus-visible .ignt-switch__thumb {
-      box-shadow: $focus-edge-contrast, $focus-ring-contrast, $thumb-shadow-contrast;
-    }
-
-    &--checked {
-      background-color: foundations.$color-background-positive-base-contrast;
-    }
-
-    &--disabled {
-      border-color: transparent;
-      background-color: foundations.$color-action-background-disable-contrast;
-
-      .ignt-switch__thumb {
-        background-color: foundations.$color-background-subtle-base-contrast;
-      }
-    }
+    cursor: default;
   }
 
-  .ignt-switch__thumb {
-    box-shadow: $thumb-shadow-contrast;
+  .ignt-switch__control,
+  .ignt-switch__control:hover:not(:disabled),
+  .ignt-switch:hover .ignt-switch__control:not(:disabled) {
+    border-color: var(--fv-color-border-static-primary);
+    background-color: var(--fv-color-surface-static-secondary);
   }
 
   .ignt-switch__icon {
-    color: foundations.$color-text-positive-contrast;
+    color: var(--fv-color-content-static-secondary);
   }
 }
 
-// `box-shadow` is not painted under forced colours, and the rule above removes the native outline, so
-// without this a focused switch is pixel-identical to an unfocused one there — no indicator at all.
+// `box-shadow` is not painted under forced colours, and focus uses outline + shadow, so keep a
+// Highlight outline here — without it a focused switch is pixel-identical to an unfocused one.
 @media (forced-colors: active) {
   .ignt-switch__control:focus-visible {
-    outline: foundations.$size-px2 solid Highlight;
-    outline-offset: foundations.$size-px2;
+    outline: var(--fv-border-width-md) solid Highlight;
+    outline-offset: var(--fv-border-width-md);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .ignt-switch__control {
-    transition: background-color 120ms ease-out;
+    transition: background-color var(--fv-motion-duration-fast) ease-out;
   }
 
   .ignt-switch__thumb {
     transition:
-      width 120ms ease-out,
-      height 120ms ease-out,
-      box-shadow 120ms ease-out;
+      width var(--fv-motion-duration-fast) ease-out,
+      height var(--fv-motion-duration-fast) ease-out;
   }
 }

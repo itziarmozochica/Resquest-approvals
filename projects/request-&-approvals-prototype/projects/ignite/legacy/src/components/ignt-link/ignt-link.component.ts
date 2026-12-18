@@ -18,6 +18,9 @@ import { IconsModule } from '@fz-original/app/shared/icons/icons.module';
 type LinkSentiment = 'primary' | 'danger';
 type LinkSize = 'base' | 'small' | 'caption';
 
+/**
+ * @deprecated Use `IgntLinkComponent` from `@ignite/common` instead.
+ */
 @Component({
   selector: '[igntLink]',
   templateUrl: './ignt-link.component.html',

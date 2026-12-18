@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, inject, I
 
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { IconsModule } from '@fz-original/app/shared/icons/icons.module';
+import { IgntRippleDirective } from '@ignite/common/ripple';
 
 import { ButtonSentiment, ButtonSize, ButtonVariant, IgntButtonComponent } from '../ignt-button/ignt-button.component';
 import { IgntWrapperCardComponent } from '../ignt-wrapper-card/ignt-wrapper-card.component';
@@ -19,12 +20,16 @@ export interface IgntButtonDropdownOption<T> {
   variant?: ButtonVariant | null;
 }
 
+/**
+ * Should be rebuilt on the new Ignite pieces: an `ignt-button` (`@ignite/common`) as the trigger,
+ * opening an `ignt-menu` (`@ignite/common`) for the options. Its look already matches both.
+ */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:click)': 'documentClicked($event)',
   },
-  imports: [IconsModule, IgntButtonComponent, IgntWrapperCardComponent],
+  imports: [IconsModule, IgntButtonComponent, IgntRippleDirective, IgntWrapperCardComponent],
   selector: 'ignt-button-dropdown',
   standalone: true,
   styleUrl: './ignt-button-dropdown.component.scss',

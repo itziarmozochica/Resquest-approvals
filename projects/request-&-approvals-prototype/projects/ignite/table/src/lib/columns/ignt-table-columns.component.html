@@ -1,0 +1,99 @@
+<ignt-button
+  data-testid="ignt-table-columns"
+  size="small"
+  variant="tertiary"
+  [disabled]="disabled()"
+  [label]="translations().columnsLabel"
+  [leadingIcon]="columnsIcon"
+  (click)="open()"
+/>
+
+<ng-template #columnsSidePanel>
+  <ignt-dialog-header focusCloseButton>{{ translations().columnsPanelTitle }}</ignt-dialog-header>
+
+  <ignt-dialog-content>
+    <ignt-form-field
+      class="ignt-table-columns__search"
+      size="medium"
+      [label]="translations().columnsSearchLabel"
+      [leadingIcon]="searchIcon"
+      [showLabel]="false"
+    >
+      <input
+        #searchInput
+        igntInput
+        data-testid="ignt-table-columns-search"
+        type="search"
+        [placeholder]="translations().columnsSearchLabel"
+        [value]="searchTerm()"
+        (input)="search(searchInput.value)"
+      />
+    </ignt-form-field>
+
+    @if (fixedColumns().length > 0) {
+      <section class="ignt-table-columns__section" data-testid="ignt-table-columns-fixed">
+        <h3 class="ignt-table-columns__heading">{{ translations().columnsFixedTitle }}</h3>
+        <ul class="ignt-table-columns__list">
+          @for (column of fixedColumns(); track column.id) {
+            <li class="ignt-table-columns__item">
+              <span class="ignt-table-columns__label">{{ column.label }}</span>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    <section class="ignt-table-columns__section" data-testid="ignt-table-columns-toggleable">
+      <div class="ignt-table-columns__section-head">
+        <h3 class="ignt-table-columns__heading">{{ translations().columnsFlexibleTitle }}</h3>
+        <div class="ignt-table-columns__section-actions">
+          <ignt-button
+            data-testid="ignt-table-columns-toggle-all"
+            size="small"
+            variant="tertiary"
+            [label]="toggleAllLabel()"
+            (click)="toggleAll()"
+          />
+          <ignt-tag color="brand" data-testid="ignt-table-columns-count" role="status" [label]="countLabel()" />
+        </div>
+      </div>
+      <ul class="ignt-table-columns__list">
+        @for (column of matchingColumns(); track column.id) {
+          <li class="ignt-table-columns__item" data-testid="ignt-table-columns-column">
+            <span class="ignt-table-columns__label">{{ column.label }}</span>
+            <ignt-switch
+              [ariaLabel]="column.label"
+              [checked]="draftVisibleIds().has(column.id)"
+              (checkedChange)="setColumnVisible(column.id, $event)"
+            />
+          </li>
+        }
+      </ul>
+      <p class="ignt-table-columns__status" role="status">
+        @for (message of statusMessages(); track message.id) {
+          <span class="ignt-table-columns__empty" [attr.data-testid]="`ignt-table-columns-${message.id}`">{{ message.text }}</span>
+        }
+      </p>
+    </section>
+  </ignt-dialog-content>
+
+  <ignt-dialog-footer [hideCancelButton]="true">
+    @if (canResetWidths()) {
+      <ignt-button
+        data-testid="ignt-table-columns-reset-widths"
+        fill
+        variant="tertiary"
+        [disabled]="!hasCustomWidths()"
+        [label]="translations().columnsResetWidthsLabel"
+        (click)="resetWidths()"
+      />
+    }
+    <ignt-button
+      data-testid="ignt-table-columns-apply"
+      fill
+      [disabled]="!canApply()"
+      [label]="translations().columnsApplyLabel"
+      (click)="apply()"
+    />
+  </ignt-dialog-footer>
+</ng-template>

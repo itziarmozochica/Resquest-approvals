@@ -69,6 +69,8 @@ import {
   IGNT_DIALOG_DATA,
   IGNT_DIALOG_REF,
   IgntAlertComponent,
+  IgntBreadcrumbComponent,
+  type IgntBreadcrumbItem,
   IgntButtonComponent,
   IgntDialogModule,
   IgntDialogService,
@@ -163,12 +165,15 @@ const VENUE_CREATED_TOAST_ID = 'create-event-quick-setup-venue-created';
   host: {
     '[class.create-event-quick-setup-wizard--resize-masked]': 'hasScheduleStepToggled()',
     '[class.create-event-quick-setup-wizard--schedule-step]': 'isExpandedShellStep()',
+    // DESIGN SHORTCUT, NOT PART OF THE TASK: full screen when opened from a Project management request.
+    '[class.create-event-quick-setup-wizard--fullscreen]': 'breadcrumbItems() !== null',
   },
   imports: [
     CdkScrollable,
     ContentQuestionsComponent,
     CreateVenueFormComponent,
     IgntAlertComponent,
+    IgntBreadcrumbComponent,
     IgntButtonComponent,
     IgntDialogModule,
     IgntIconButtonComponent,
@@ -194,6 +199,24 @@ export class CreateEventQuickSetupWizardComponent {
   static readonly titleMaxLength = 65;
 
   readonly #data = inject<CreateEventQuickSetupWizardData>(IGNT_DIALOG_DATA);
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: Project management > request title > Quick setup.
+  protected readonly breadcrumbItems = signal<IgntBreadcrumbItem[] | null>(
+    this.#data.breadcrumbTitle
+      ? [
+          { id: 'project-management', label: 'Project management', type: 'action' },
+          { id: 'detail', label: this.#data.breadcrumbTitle, type: 'action' },
+          { label: 'Quick setup', type: 'label' },
+        ]
+      : null,
+  );
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: the breadcrumb steps close the flow and go to Project management or to the
+  // request detail.
+  protected onBreadcrumbItem(id: string): void {
+    const target = id === 'detail' && this.#data.breadcrumbDetailLink ? [...this.#data.breadcrumbDetailLink] : ['/project-management/projects'];
+    this.#dialogRef.close(null);
+    void this.#router.navigate(target);
+  }
+
   readonly #destroyRef = inject(DestroyRef);
   readonly #dialogRef = inject(IGNT_DIALOG_REF) as IgntDialogRef<CreateEventQuickSetupWizardCloseResult | null>;
   readonly #dialogClose = this.#dialogRef.close.bind(this.#dialogRef);

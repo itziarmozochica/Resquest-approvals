@@ -11,6 +11,22 @@ import { Step } from './ignt.stepper.model';
  * Each step can show a number, label, title and description, and can be in different states
  * like completed, active, disabled or inactive.
  *
+ * ### When to use
+ * - A flow with ordered steps where the user must see the label of every step
+ * - A flow where the user can go to another step with a click (`allowStepSelection`)
+ * - A flow where each step has its own status: completed, started, active, inactive or disabled
+ *
+ * ### When NOT to use
+ * - A flow that shows one step at a time with Back and Next buttons → use [Progress Stepper](?path=/docs/components-progress-stepper--docs)
+ * - Views that the user can open in any order → use [Tabs](?path=/docs/components-tabs--docs)
+ * - The position of a page in a hierarchy → use [Breadcrumb](?path=/docs/components-breadcrumb--docs)
+ * - The progress of one task as an amount → use [Progress Bar](?path=/docs/components-progress-bar--docs)
+ *
+ * ### Related
+ * - [Progress Stepper](?path=/docs/components-progress-stepper--docs) — one step at a time, with a track that shows the position in the flow
+ * - [Tabs](?path=/docs/components-tabs--docs) — views with no order
+ * - [Breadcrumb](?path=/docs/components-breadcrumb--docs) — the path to the current page
+ *
  * @example
  * <ignt-stepper
  *   [steps]="steps"

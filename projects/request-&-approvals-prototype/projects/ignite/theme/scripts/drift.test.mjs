@@ -1,7 +1,7 @@
 // The drift guard: the committed generated files are the contract, so this
 // test renders the platforms tokens:build builds (its --platforms flag, read
 // by selection.mjs) from tokens/** in memory and compares each with its
-// dist/<platform>/: a two-way compare, so changed, stale and untracked files
+// dist/<platform>/, and the docs file with dist/docs/: a two-way compare, so changed, stale and untracked files
 // all fail (the holes a `git diff --exit-code` would leave). dist/ holds
 // nothing else, and the code syntax the generator writes into tokens/** must
 // be up to date for the same platforms. The committed web files are also
@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import * as sass from 'sass';
 
 import { codeSyntaxUpdates } from './code-syntax.mjs';
-import { renderPlatforms } from './emit.mjs';
+import { renderDocs, renderPlatforms } from './emit.mjs';
 import { reachesCode } from './model/publishing.mjs';
 import { docLines } from './platforms/shared/docs.mjs';
 import { cssVar } from './platforms/shared/names.mjs';
@@ -35,7 +35,8 @@ const webDir = path.join(distDir, 'web');
 const platforms = buildPlatforms();
 const built = platform => ({ skip: !platforms.includes(platform) && `${platform} is not in tokens:build --platforms` });
 const resolved = await resolveCombinations({ platforms });
-const rendered = renderPlatforms({ resolved, platforms });
+const rendered = renderPlatforms({ resolved, platforms }).set('docs', renderDocs({ resolved }));
+const DOCS = 'docs';
 
 function filesIn(root) {
   const out = new Map();
@@ -51,7 +52,7 @@ function filesIn(root) {
   return out;
 }
 
-for (const name of platforms) {
+for (const name of [...platforms, DOCS]) {
   test(`dist/${name} matches tokens/** + generator (no drift, no stale, no untracked)`, () => {
     const fresh = new Map(rendered.get(name).map(file => [file.destination, file.contents]));
     const committed = filesIn(path.join(distDir, name));
@@ -65,8 +66,8 @@ for (const name of platforms) {
   });
 }
 
-test('dist/ holds only the platforms tokens:build builds', () => {
-  const extra = readdirSync(distDir).filter(entry => !platforms.includes(entry));
+test('dist/ holds only the platforms tokens:build builds, and docs/', () => {
+  const extra = readdirSync(distDir).filter(entry => entry !== DOCS && !platforms.includes(entry));
   assert.deepEqual(extra, [], `not built by tokens:build (--platforms=${platforms}): delete dist/${extra}`);
 });
 
@@ -141,7 +142,7 @@ test('brand files document each token with their own brand description', built('
     }
   };
 
-  const documented = ([, node]) => reachesCode(node) && typeof node.$description === 'string';
+  const documented = ([tokenPath, node]) => reachesCode(node, tokenPath) && typeof node.$description === 'string';
   // Each top-level declaration's doc: the first line of the comment run right
   // above it (null when there is none).
   const docsAbove = lines => {

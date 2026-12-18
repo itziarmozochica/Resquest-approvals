@@ -8,6 +8,9 @@ import { IgntDividerComponent } from '../ignt-divider/ignt-divider.component';
 import type { WrapperCardVariant } from '../ignt-wrapper-card/ignt-wrapper-card.component';
 import { IgntWrapperCardComponent } from '../ignt-wrapper-card/ignt-wrapper-card.component';
 
+/**
+ * @deprecated Use `IgntListItemComponent` from `@ignite/common` instead.
+ */
 @Component({
   selector: 'ignt-list-item',
   templateUrl: './ignt-list-item.component.html',

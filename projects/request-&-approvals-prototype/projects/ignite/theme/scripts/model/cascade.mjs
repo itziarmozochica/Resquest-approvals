@@ -4,6 +4,9 @@
 // viewports, per brand.
 export const VIEWPORT_ORDER = ['mobile', 'tablet', 'desktop'];
 export const BASE_VIEWPORT = 'mobile';
+// The min-width each viewport above the base starts at. No breakpoint token
+// exists yet, so these are the generator's assumption.
+export const BREAKPOINTS = { tablet: 768, desktop: 1024 };
 export const BASE_THEME = 'light';
 export const DARK_THEME = 'dark';
 

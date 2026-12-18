@@ -12,6 +12,7 @@ import type {
 } from '../models';
 import type { IgntTableParentCellComponent } from '../parent-row/table-parent-cell.component';
 import { getIgntTableColumnMeta } from './table-card-cells.util';
+import { igntTableApplyColSpans, igntTableNormalizeColSpan, igntTableTargetColumnId } from './table-column-span.util';
 
 /** Child rows held under a runtime-named key, which no static type can describe. */
 function subRowsOf<TData extends IgntTableRowData>(item: TData, subRowsKey: string): TData[] | undefined {
@@ -29,6 +30,25 @@ export function igntTableHasUnsupportedNesting(params: { data: readonly IgntTabl
   const { data, subRowsKey } = params;
 
   return data.some(item => subRowsOf(item, subRowsKey)?.some(child => (subRowsOf(child, subRowsKey)?.length ?? 0) > 0) ?? false);
+}
+
+export function resolveIgntTableParentCellSpans<TData extends IgntTableRowData>(params: {
+  cells: readonly IgntTableParentCellComponent[];
+  columnDefs: ColumnDef<TData>[];
+}): Map<string, number> {
+  const { cells, columnDefs } = params;
+  const spans = new Map<string, number>();
+
+  for (const cell of cells) {
+    const columnId = igntTableTargetColumnId({ columnDefs, columnType: cell.columnType(), key: cell.key() });
+    const colSpan = igntTableNormalizeColSpan(cell.colSpan());
+
+    if (cell.cellTemplate() !== undefined && columnId !== undefined && colSpan > 1) {
+      spans.set(columnId, colSpan);
+    }
+  }
+
+  return spans;
 }
 
 /** Column id → parent cell template, resolved from each parent cell's key or columnType. A cell naming no resolvable target is dropped. */
@@ -88,11 +108,12 @@ export function buildIgntTableParentCellViews<TData extends IgntTableRowData>(pa
   labelTemplate: TemplateRef<IgntTableParentRowContext<TData>> | undefined;
   row: Row<TData>;
   templates: Map<string, TemplateRef<IgntTableParentRowContext<TData>>>;
+  spans?: ReadonlyMap<string, number>;
   widthStyleFromColumnSize: (size: number | undefined) => string | null;
 }): IgntTableParentCellView<TData>[] {
-  const { labelColumnId, labelTemplate, row, templates, widthStyleFromColumnSize } = params;
+  const { labelColumnId, labelTemplate, row, spans = new Map<string, number>(), templates, widthStyleFromColumnSize } = params;
 
-  return row.getVisibleCells().map(cell => {
+  const views = row.getVisibleCells().map(cell => {
     const meta = getIgntTableColumnMeta(cell.column);
     const columnId = cell.column.id;
 
@@ -102,10 +123,13 @@ export function buildIgntTableParentCellViews<TData extends IgntTableRowData>(pa
       isAction: meta?.columnType === 'action',
       isLabel: columnId === labelColumnId,
       isPrimary: meta?.columnType === 'primary',
+      pinned: meta?.pinned ?? null,
       template: templates.get(columnId) ?? (columnId === labelColumnId ? labelTemplate : undefined),
       widthStyle: widthStyleFromColumnSize(cell.column.columnDef.size),
     };
   });
+
+  return igntTableApplyColSpans({ columnOrder: row.getAllCells().map(cell => cell.column.id), spans, views });
 }
 
 /**
@@ -259,4 +283,25 @@ export function igntTableExpandedIdsFromState(params: { current: ReadonlySet<str
   if (state === true) return current;
 
   return new Set(Object.keys(state).filter(id => state[id]));
+}
+
+export function igntTableExpandedStateExcept(params: {
+  collapsedIds: ReadonlySet<string>;
+  ids: readonly string[];
+}): Record<string, boolean> {
+  const { collapsedIds, ids } = params;
+
+  return Object.fromEntries(ids.filter(id => !collapsedIds.has(id)).map(id => [id, true]));
+}
+
+export function igntTableCollapsedIdsFromState(params: {
+  collapsedIds: ReadonlySet<string>;
+  ids: readonly string[];
+  state: ExpandedState;
+}): ReadonlySet<string> {
+  const { collapsedIds, ids, state } = params;
+  const present = new Set(ids);
+  const kept = [...collapsedIds].filter(id => !present.has(id));
+
+  return new Set(state === true ? kept : [...kept, ...ids.filter(id => state[id] !== true)]);
 }

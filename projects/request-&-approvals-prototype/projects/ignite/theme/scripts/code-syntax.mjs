@@ -65,7 +65,7 @@ export function withCodeSyntax(raw, ctx) {
       return;
     }
     const id = tokenPath.join('.');
-    const expected = reachesCode(node) ? codeSyntaxOf({ path: id, type: ctx.types.get(id) }, ctx) : undefined;
+    const expected = reachesCode(node, id) ? codeSyntaxOf({ path: id, type: ctx.types.get(id) }, ctx) : undefined;
     if (expected) {
       node.$extensions[CODE_SYNTAX] = expected;
     } else if (node.$extensions) {

@@ -26,12 +26,12 @@ const FIRST_COLLAPSIBLE_INDEX = 1;
  * - The page has a clear single-parent chain (dashboard → section → subsection → current).
  *
  * ### When NOT to use
- * - Flat navigation between sibling views → use [Tabs](?path=/docs/components-navigation-tabs--docs) instead.
- * - Step-by-step linear flows (checkout, wizard) → use [Progress Stepper](?path=/docs/components-navigation-progress-stepper--docs)
+ * - Flat navigation between sibling views → use [Tabs](?path=/docs/components-tabs--docs) instead.
+ * - Step-by-step linear flows (checkout, wizard) → use [Progress Stepper](?path=/docs/components-progress-stepper--docs)
  *
  * ### Related
- * - [Progress Stepper](?path=/docs/components-navigation-progress-stepper--docs) — linear wizard flows
- * - [Tabs](?path=/docs/components-navigation-tabs--docs) — unordered sibling views
+ * - [Progress Stepper](?path=/docs/components-progress-stepper--docs) — linear wizard flows
+ * - [Tabs](?path=/docs/components-tabs--docs) — unordered sibling views
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,

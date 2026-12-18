@@ -6,6 +6,10 @@ import type { RecordStatusMode, RecordTypeFilter } from './records-list.componen
 export interface HomeRecordsState {
   type: RecordTypeFilter;
   status: RecordStatusMode;
+  turns?: ('partner' | 'fever')[];
+  extras?: ('completed' | 'cancelled')[];
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: filters belong to the viewer role; switching role starts from its defaults.
+  role?: string;
   launches: string[];
   cities: string[];
   title: string;

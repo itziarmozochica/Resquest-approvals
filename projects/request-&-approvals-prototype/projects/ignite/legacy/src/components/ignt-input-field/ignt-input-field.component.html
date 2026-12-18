@@ -9,6 +9,8 @@
     [readonly]="readonly()"
     [disabled]="disabled"
     [id]="id()"
+    [attr.aria-describedby]="shouldShowErrorLabels() ? errorId() : null"
+    [attr.aria-invalid]="shouldAddHasErrorCSSClass() || null"
     [attr.maxlength]="maxlength()"
     [attr.min]="minValue()"
     [placeholder]="placeholder || ''"
@@ -45,13 +47,17 @@
     <span class="field__label" [class.field__label--readonly]="readonly()"><ng-content select="[field-label-prefix]" />{{ label }}</span>
   }
   @if (shouldShowErrorLabels()) {
-    <ignt-field-error *ngFor="let error of igntErrors()" [formControlValue]="formControl" [errorName]="error.type">
-      {{ error.message }}
-    </ignt-field-error>
+    <div class="field__errors" aria-live="polite" [id]="errorId()">
+      @for (error of igntErrors(); track error.type) {
+        <ignt-field-error [formControlValue]="formControl" [errorName]="error.type">
+          {{ error.message }}
+        </ignt-field-error>
+      }
+    </div>
   }
   @if (helperText.length > 0 && !hasErrors() && warning()) {
     <span class="field__helper field__helper--warning">
-      <fa-icon [icon]="['far', 'triangle-exclamation']" />
+      <fa-icon [icon]="['fas', 'triangle-exclamation']" />
       {{ helperText }}
     </span>
   } @else if (helperText.length > 0 && !hasErrors()) {

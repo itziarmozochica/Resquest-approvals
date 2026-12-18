@@ -42,3 +42,24 @@ function focusDeclarations(token) {
 // Elevation values are already the box-shadow shorthand (shadow/css/shorthand).
 export const render = (tokens, ctx) =>
   cssBlock(tokens, ctx, token => (token.path.startsWith('focus.') ? focusDeclarations(token) : [[cssVar(token.path), token.value]]));
+
+// A focus ring's three custom properties, keyed by the CSS property each is for.
+function propertiesOf(token) {
+  if (!token.path.startsWith('focus.')) {
+    return { value: cssVar(token.path) };
+  }
+  const [[outline], [outlineOffset], [shadow]] = focusDeclarations(token);
+  return { outline, 'outline-offset': outlineOffset, 'box-shadow': shadow };
+}
+
+export const webDocs = token => ({ variant: null, properties: propertiesOf(token) });
+
+// A focus ring copies all three declarations: its outline alone draws no ring.
+export function snippet(token) {
+  if (!token.path.startsWith('focus.')) {
+    return `var(${cssVar(token.path)})`;
+  }
+  return Object.entries(propertiesOf(token))
+    .map(([property, name]) => `${property}: var(${name});`)
+    .join(' ');
+}

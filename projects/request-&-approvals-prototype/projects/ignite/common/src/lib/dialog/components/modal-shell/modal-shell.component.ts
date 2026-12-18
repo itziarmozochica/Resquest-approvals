@@ -2,6 +2,7 @@ import { CdkPortalOutlet } from '@angular/cdk/portal';
 import { ChangeDetectionStrategy, Component, inject, signal, viewChild, ViewEncapsulation } from '@angular/core';
 
 import { IgntDialogRef, withIgntDialogRef } from '../../directives/dialog-ref.directive';
+import { IgntDialogResizeAnimationDirective } from '../../directives/dialog-resize-animation.directive';
 import { IGNT_DIALOG_HOST, IgntDialogHost } from '../../models/dialog-host';
 import { IGNT_DIALOG_CONFIG } from '../../models/dialog-options';
 
@@ -28,7 +29,7 @@ import { IGNT_DIALOG_CONFIG } from '../../models/dialog-options';
     '[class.ignt-dialog-modal-shell--opening]': 'dialogState() === "opening"',
     '[class.ignt-dialog-modal-shell--sm]': 'dialogOptions.size === "sm"',
   },
-  hostDirectives: [withIgntDialogRef()],
+  hostDirectives: [withIgntDialogRef(), IgntDialogResizeAnimationDirective],
   imports: [CdkPortalOutlet],
   providers: [{ provide: IGNT_DIALOG_HOST, useExisting: IgntDialogModalShellComponent }],
   selector: 'ignt-dialog-modal-shell',

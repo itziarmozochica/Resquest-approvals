@@ -2,12 +2,9 @@
 // :root block carries descriptions: the dark and breakpoint layers repeat
 // paths already declared there, and repeating the prose per override would
 // bury the handful of values that actually change.
-import { BASE_THEME, baseTokens, darkTokens, delta, viewportLayers } from '../../model/cascade.mjs';
+import { BASE_THEME, baseTokens, BREAKPOINTS, darkTokens, delta, viewportLayers } from '../../model/cascade.mjs';
 import { byCategory } from '../../model/kinds.mjs';
 import { docLines, GENERATED } from '../shared/docs.mjs';
-
-// No breakpoint token exists yet, so these are the generator's assumption.
-const BREAKPOINTS = { tablet: 768, desktop: 1024 };
 
 const cssComment = text => `/* ${text.replace(/\*\//gu, '* /')} */`;
 

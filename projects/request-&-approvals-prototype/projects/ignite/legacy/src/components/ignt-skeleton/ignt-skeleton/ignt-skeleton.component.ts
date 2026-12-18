@@ -5,6 +5,9 @@ import { SkeletonAlignmentET, SkeletonTypeET } from '@ignite/legacy/enums/ignt-s
 
 import { IgntSkeletonBaseComponent } from '../ignt-skeleton-base/ignt-skeleton-base.component';
 
+/**
+ * @deprecated Use `IgntSkeletonComponent` from `@ignite/common` instead.
+ */
 @Component({
   selector: 'ignt-skeleton',
   templateUrl: './ignt-skeleton.component.html',
@@ -17,7 +20,6 @@ export class IgntSkeletonComponent {
   @Input() alignment: SkeletonAlignmentET = 'start';
   @Input() animation = false;
   @Input() cardImageOnTop = false;
-  @Input() contrast = false;
   @Input() height: number | null = null;
   @Input() isBordered = false;
   @Input() isCardSubtitleVisible = false;

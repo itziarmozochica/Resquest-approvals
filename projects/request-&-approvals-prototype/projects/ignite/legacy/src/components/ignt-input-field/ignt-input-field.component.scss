@@ -1,10 +1,13 @@
-@use 'foundations' as foundations;
-@use 'abstracts/functions/all';
-@use 'components/fields/textfield/tokens' as tokens;
+@use 'foundations/text-styles' as text-styles;
 
 /*
   Styles copied and pated from src/theme/components/fields/textfield/textfield.scss
 */
+
+// The field is as tall as its padding plus one line of its value text.
+$field-height: calc(var(--fv-spacing-lg) + var(--fv-font-label-lg-default-line-height) + var(--fv-spacing-xs));
+// Open typeaheads and their label sit just above the dropdown panel of the field.
+$z-index-above-dropdown: calc(var(--fv-z-index-dropdown) + 1);
 
 %text-ellipsis {
   white-space: nowrap;
@@ -13,71 +16,83 @@
 }
 
 %field-error-state {
-  border-color: tokens.$input-color-border-danger;
-  box-shadow: inset 0 0 0 foundations.$size-px tokens.$input-color-border-danger;
+  border-color: var(--fv-color-border-interactive-danger-default);
+}
+
+%field-hover-state {
+  border-color: var(--fv-color-border-interactive-neutral-hover);
 }
 
 %field-focus-state {
-  border-color: tokens.$input-color-border-focus;
-  box-shadow: inset 0 0 0 foundations.$size-px tokens.$input-color-border-focus;
-  outline: foundations.$size-1 solid tokens.$input-color-accessibility-outline;
-  outline-offset: 0;
+  border-color: var(--fv-color-border-interactive-neutral-selected);
+  box-shadow: var(--fv-focus-ring-shadow);
+  outline: var(--fv-focus-ring-outline);
+  outline-offset: var(--fv-focus-ring-outline-offset);
 }
 
 %field-warning-state {
-  border-color: tokens.$input-color-border-warning;
-  box-shadow: inset 0 0 0 foundations.$size-px tokens.$input-color-border-warning;
+  border-color: var(--fv-color-border-interactive-warning-default);
+}
+
+%field-error-state-hover {
+  border-color: var(--fv-color-border-interactive-danger-hover);
+}
+
+%field-warning-state-hover {
+  border-color: var(--fv-color-border-interactive-warning-hover);
+}
+
+%field-warning-state-focus {
+  border-color: var(--fv-color-border-interactive-warning-selected);
+  box-shadow: var(--fv-focus-ring-shadow);
+  outline: var(--fv-focus-ring-outline);
+  outline-offset: var(--fv-focus-ring-outline-offset);
 }
 
 %field-error-state-focus {
-  border-color: tokens.$input-color-border-danger-focus;
-  box-shadow: inset 0 0 0 foundations.$size-px tokens.$input-color-border-danger-focus;
-  outline: foundations.$size-1 solid tokens.$input-color-accessibility-outline-danger;
+  border-color: var(--fv-color-border-interactive-danger-selected);
+  box-shadow: var(--fv-focus-ring-shadow);
+  outline: var(--fv-focus-ring-outline);
+  outline-offset: var(--fv-focus-ring-outline-offset);
+}
+
+%field-label-floating {
+  transform: translateY(calc(-1 * var(--fv-spacing-xs)));
+
+  @include text-styles.fv-font-caption-strong;
 }
 
 @mixin field-label {
   position: absolute;
-  font: foundations.$font-base-regular;
-  top: foundations.$size-4;
-  left: tokens.$input-dimensions-padding-inline;
-  right: tokens.$input-dimensions-padding-inline;
+  top: var(--fv-spacing-md);
+  left: var(--fv-spacing-sm);
+  right: var(--fv-spacing-sm);
   margin-block-end: 0;
   transition:
-    transform 120ms ease-in-out,
-    font 120ms ease-in-out,
-    color 120ms ease-in-out;
-  color: foundations.$color-text-subtle;
-  cursor: text;
+    transform var(--fv-motion-duration-fast) ease-in-out,
+    font var(--fv-motion-duration-fast) ease-in-out,
+    color var(--fv-motion-duration-fast) ease-in-out;
+  color: var(--fv-color-content-static-secondary);
+  // The label sits over the input, so the pointer passes through to it and the input keeps its hover.
+  pointer-events: none;
   text-align: start;
   @extend %text-ellipsis;
 
+  @include text-styles.fv-font-label-lg-default;
+
   &--readonly {
-    color: tokens.$input-label-color-readonly;
     overflow-wrap: break-word;
   }
 }
 
+// Disabled keeps the resting tokens and fades the whole field once, from its root.
 @mixin field-disabled {
-  border-color: tokens.$input-color-border-disable;
-  color: tokens.$input-value-color-disable;
-  background-color: tokens.$input-color-background-disable;
   cursor: not-allowed;
 
   ~ .field__label,
   ~ .field__icon,
   ~ .field__helper {
-    color: tokens.$input-label-color-disable;
     cursor: not-allowed;
-  }
-
-  &::placeholder {
-    color: tokens.$input-placeholder-color-disable;
-  }
-
-  &[data-placeholder-as-empty-value='true'] {
-    &:disabled::placeholder {
-      color: tokens.$input-value-color-disable;
-    }
   }
 }
 
@@ -86,29 +101,31 @@
   display: block;
   margin: 0;
 
-  .error-message {
-    display: flex;
-    align-items: center;
-    height: 20px;
-    margin-top: 7px;
+  &:has(> .field__input[disabled], > .field__select[disabled]) {
+    opacity: var(--fv-opacity-disabled);
 
-    &__icon {
-      margin-right: 3px;
-      color: tokens.$input-helper-color-danger;
+    .field__icon--action ::ng-deep .icon-button__icon {
+      opacity: 1;
     }
   }
 
   &:has(.field__icon--trail) :is(.field__input:not([type='date'], [type='time']), .field__select) {
-    padding-inline-end: tokens.$input-dimensions-padding-inline-icon;
+    padding-inline-end: var(--fv-size-touch-target-recommended);
+  }
+
+  @supports (-moz-appearance: none) {
+    &:has(.field__icon--trail) .field__input[type='datetime-local'] {
+      padding-inline-end: var(--fv-spacing-sm);
+    }
   }
 
   &:has(.field__icon--lead) :is(.field__input, .field__select) {
-    padding-inline-start: tokens.$input-dimensions-padding-inline-icon;
+    padding-inline-start: var(--fv-size-touch-target-recommended);
   }
 
   &:has(.field__icon--lead) {
     .field__label {
-      left: tokens.$input-dimensions-padding-inline-icon;
+      left: var(--fv-size-touch-target-recommended);
     }
   }
 
@@ -116,52 +133,58 @@
     &::before {
       content: '';
       position: absolute;
-      inset: rem-calc(-11) 0 auto 0;
+      inset: calc(var(--fv-border-width-sm) - var(--fv-spacing-sm)) 0 auto;
       display: block;
-      height: foundations.$size-10;
-      background-color: foundations.$color-background-main;
-      z-index: 2;
+      height: var(--fv-size-lg);
+      background-color: var(--fv-color-surface-static-primary);
+      z-index: $z-index-above-dropdown;
     }
   }
 
   &.show.dropdown {
     > *:not(.dropdown-menu, .field-dropdown) {
-      z-index: 2;
+      z-index: $z-index-above-dropdown;
     }
   }
 
   &__input,
   &__select {
     position: relative;
-    height: tokens.$input-dimensions-height;
-    border-radius: tokens.$input-dimensions-radii;
-    background-color: tokens.$input-color-background;
+    height: $field-height;
+    border-radius: var(--input-dimensions-radii, var(--fv-border-radius-input-md));
+    background-color: var(--fv-color-surface-static-primary);
     appearance: none;
-    border: foundations.$size-px solid tokens.$input-color-border;
-    padding-block: tokens.$input-dimensions-padding-block-start tokens.$input-dimensions-padding-block-end;
-    padding-inline: tokens.$input-dimensions-padding-inline;
-    font: foundations.$font-base-regular;
+    border: var(--fv-border-width-sm) solid var(--input-color-border, var(--fv-color-border-interactive-neutral-default));
+    padding-block: var(--fv-spacing-lg) var(--fv-spacing-xs);
+    padding-inline: var(--fv-spacing-sm);
     width: 100%;
-    color: tokens.$input-value-color;
+    color: var(--fv-color-content-static-primary);
     box-shadow: none;
+
+    @include text-styles.fv-font-label-lg-default;
 
     &::placeholder {
       opacity: 0;
-      transition: opacity 120ms ease-in-out;
-      color: tokens.$input-placeholder-color;
+      transition: opacity var(--fv-motion-duration-fast) ease-in-out;
+      color: var(--fv-color-content-static-tertiary);
       @extend %text-ellipsis;
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+    }
+
+    &:hover:not(:focus, [disabled], [readonly]) {
+      @extend %field-hover-state;
     }
 
     &:focus {
-      border-color: tokens.$input-color-border-focus;
-      box-shadow: inset 0 0 0 foundations.$size-px tokens.$input-color-border-focus;
-      outline: foundations.$size-1 solid tokens.$input-color-accessibility-outline;
-      outline-offset: 0;
+      @extend %field-focus-state;
     }
 
     &:not(:focus)[data-placeholder-as-empty-value='true'] {
       &::placeholder {
-        color: var(--ignt-placeholder-color-empty, tokens.$input-value-color);
+        color: var(--ignt-placeholder-color-empty, var(--fv-color-content-static-tertiary));
       }
     }
 
@@ -173,8 +196,7 @@
       }
 
       ~ .field__label {
-        transform: translateY(-#{foundations.$size-2});
-        font: foundations.$font-caption-bold;
+        @extend %field-label-floating;
       }
     }
 
@@ -182,7 +204,7 @@
       &.open,
       &.open ~ .field__icon,
       &.open ~ .field__label {
-        z-index: 2;
+        z-index: $z-index-above-dropdown;
       }
     }
 
@@ -197,7 +219,8 @@
 
   &__input {
     &[type='date'],
-    &[type='time'] {
+    &[type='time'],
+    &[type='datetime-local'] {
       min-width: 100%;
       appearance: none;
 
@@ -211,22 +234,16 @@
       }
 
       ~ .field__icon--trail {
-        background-color: tokens.$input-color-background;
-        border-radius: foundations.$size-10;
-        right: foundations.$size-px2;
-      }
-
-      &[disabled] {
-        ~ .field__icon--trail {
-          background-color: tokens.$input-color-background-disable;
-        }
+        background-color: var(--fv-color-surface-static-primary);
+        border-radius: var(--fv-border-radius-full);
+        right: var(--fv-spacing-3xs);
       }
     }
 
     &[readonly] {
-      border-color: tokens.$input-color-border-readonly;
-      color: tokens.$input-value-color-readonly;
-      background-color: tokens.$input-color-background-readonly;
+      border-color: var(--fv-color-border-static-tertiary);
+      color: var(--fv-color-content-static-primary);
+      background-color: var(--fv-color-surface-static-secondary);
       outline: none;
       cursor: not-allowed;
 
@@ -249,7 +266,7 @@
     }
 
     ~ .field__label {
-      right: foundations.$size-toucharea;
+      right: var(--fv-size-touch-target-recommended);
     }
 
     &--custom {
@@ -259,6 +276,10 @@
 
   &__label {
     @include field-label;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
   }
 
   &__icon {
@@ -267,19 +288,21 @@
     align-items: center;
     justify-content: center;
     // Centred against the input box, not against the field, which also holds the helper and error labels.
-    top: calc((var(--ignt-input-field-height, #{tokens.$input-dimensions-height}) - #{foundations.$size-toucharea}) / 2);
-    width: foundations.$size-toucharea;
-    height: foundations.$size-toucharea;
+    top: calc((var(--ignt-input-field-height, #{$field-height}) - var(--fv-size-touch-target-recommended)) / 2);
+    width: var(--fv-size-touch-target-recommended);
+    height: var(--fv-size-touch-target-recommended);
     cursor: pointer;
 
     &--lead {
       left: 0;
-      font: foundations.$font-h3;
+      font-size: var(--fv-size-sm);
+      // Decorative and over the input: let the pointer reach the input so its hover applies.
+      pointer-events: none;
     }
 
     &--trail {
       right: 0;
-      font-size: var(--ignt-input-trail-icon-size, #{foundations.$size-base});
+      font-size: var(--ignt-input-trail-icon-size, var(--fv-size-xs));
     }
 
     &--action {
@@ -310,42 +333,44 @@
 
     &--loading {
       cursor: default;
-      color: foundations.$color-text-subtle;
+      color: var(--fv-color-content-static-secondary);
 
       // The icon sizes itself from a non-inheriting custom property, so font-size cannot reach it.
       ignt-icon {
-        --ignt-icon-size: var(--ignt-input-trail-icon-size, #{foundations.$size-base});
+        --ignt-icon-size: var(--ignt-input-trail-icon-size, var(--fv-size-xs));
       }
     }
   }
 
   &__helper {
     display: flex;
-    gap: tokens.$input-helper-dimensions-gap;
-    font: foundations.$font-caption-regular;
-    padding-block-start: tokens.$input-helper-dimensions-padding-block-start;
-    padding-inline-start: tokens.$input-helper-dimensions-padding-inline-start;
+    gap: var(--fv-spacing-2xs);
+    padding-block-start: var(--fv-spacing-xs);
+    padding-inline-start: var(--fv-spacing-sm);
+    color: var(--fv-color-content-static-primary);
+
+    @include text-styles.fv-font-caption-default;
 
     &--danger {
-      color: tokens.$input-helper-color-danger;
+      color: var(--fv-color-content-static-danger);
     }
 
     &--positive {
-      color: tokens.$input-helper-color-positive;
+      color: var(--fv-color-content-static-positive);
     }
 
     &--warning {
-      color: tokens.$input-helper-color-warning;
+      color: var(--fv-color-content-static-warning);
     }
   }
 
   input.no-label {
-    padding-block: foundations.$size-2;
-    height: var(--ignt-input-no-label-height, foundations.$size-8);
+    padding-block: var(--fv-spacing-xs);
+    height: var(--ignt-input-no-label-height, var(--fv-size-md));
   }
 
   &:has(input.no-label) .field__icon {
-    --ignt-input-field-height: var(--ignt-input-no-label-height, #{foundations.$size-8});
+    --ignt-input-field-height: var(--ignt-input-no-label-height, var(--fv-size-md));
   }
 
   &:has(input.has-error),
@@ -361,19 +386,23 @@
           opacity: 1;
         }
 
+        &:hover:not(:focus, [disabled], [readonly]) {
+          @extend %field-error-state-hover;
+        }
+
         &:focus {
           @extend %field-error-state-focus;
         }
       }
 
       &__label {
-        transform: translateY(-#{foundations.$size-2});
-        font: foundations.$font-caption-bold;
-        color: tokens.$input-label-color-danger;
+        color: var(--fv-color-content-static-danger);
+
+        @extend %field-label-floating;
       }
 
       &__helper {
-        color: tokens.$input-helper-color-danger;
+        color: var(--fv-color-content-static-danger);
       }
     }
   }
@@ -384,35 +413,44 @@
       &__select {
         @extend %field-warning-state;
 
+        &::placeholder {
+          opacity: 1;
+        }
+
+        &:hover:not(:focus, [disabled], [readonly]) {
+          @extend %field-warning-state-hover;
+        }
+
         &:focus {
-          @extend %field-focus-state;
+          @extend %field-warning-state-focus;
         }
       }
 
       &__label {
-        color: tokens.$input-label-color-warning;
+        color: var(--fv-color-content-static-warning);
+
+        @extend %field-label-floating;
       }
 
-      &__input[readonly] ~ .field__helper--warning,
-      &__input[disabled] ~ .field__helper--warning,
-      &__select[disabled] ~ .field__helper--warning {
-        color: tokens.$input-helper-color-warning;
+      &__helper {
+        color: var(--fv-color-content-static-warning);
       }
     }
   }
 
   .dropdown-menu,
   .field-dropdown {
-    z-index: 1;
+    z-index: var(--fv-z-index-dropdown);
     flex-direction: column;
-    padding: rem-calc(72) foundations.$space-3 foundations.$space-3 foundations.$space-3;
-    border-radius: foundations.$radii-2;
-    border: foundations.$size-px solid foundations.$color-border-main;
+    padding: calc(#{$field-height} + var(--fv-spacing-md)) var(--fv-spacing-sm) var(--fv-spacing-sm) var(--fv-spacing-sm);
+    border-radius: var(--fv-border-radius-container-md);
+    border: var(--fv-border-width-sm) solid var(--fv-color-border-static-secondary);
+    background-color: var(--fv-color-surface-static-primary);
     transform: none !important;
-    inset: -14px -12px auto !important;
-    box-shadow: 0 12px 12px 0 rgba(0, 70, 121, 0.2);
-    max-height: rem-calc(330);
-    width: calc(100% + #{foundations.$size-6});
+    inset: calc(-1 * (var(--fv-spacing-sm) + var(--fv-spacing-3xs))) calc(-1 * var(--fv-spacing-sm)) auto !important;
+    box-shadow: var(--fv-elevation-floating);
+    max-height: calc(var(--fv-size-7xl) + var(--fv-size-6xl));
+    width: calc(100% + var(--fv-spacing-lg));
 
     &.show {
       display: flex;
@@ -428,8 +466,8 @@
 
     &__footer {
       flex: 0 0 auto;
-      padding-block-start: foundations.$space-3;
-      border-block-start: foundations.$size-px solid foundations.$color-border-main;
+      padding-block-start: var(--fv-spacing-sm);
+      border-block-start: var(--fv-border-width-sm) solid var(--fv-color-border-static-secondary);
     }
   }
 }

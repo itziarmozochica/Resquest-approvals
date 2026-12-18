@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, Input, input } fr
 
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { IconsModule } from '@fz-original/app/shared/icons/icons.module';
-import { IGNT_TAG_CONTEXT, type TagSentiment } from '@ignite/common';
+import { IGNT_TAG_CONTEXT, type TagSentiment } from '@ignite/common/tag';
 
 // Re-exported so existing consumers importing `TagSentiment` from this legacy
 // path keep working. The canonical home is `@ignite/common`.
@@ -11,6 +11,9 @@ export type { TagSentiment };
 
 export type TagVariant = 'solid' | 'outline';
 
+/**
+ * @deprecated Use `IgntTagComponent` from `@ignite/common` instead.
+ */
 @Component({
   selector: 'ignt-tag',
   templateUrl: './ignt-tag.component.html',
