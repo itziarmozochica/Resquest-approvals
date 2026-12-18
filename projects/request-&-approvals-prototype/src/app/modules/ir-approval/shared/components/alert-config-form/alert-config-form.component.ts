@@ -564,11 +564,12 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
     const partners: NotifyPeopleGroup = {
       kind: 'partner',
       labelKey: 'alertConfigForm.people.groupPartner',
-      required: false,
+      // At least one partner user is always needed (its own error sits under the list).
+      required: true,
       missing: false,
       people: this.people().filter(person => person.kind === 'partner'),
     };
-    return [...owners, ...(partners.people.length > 0 ? [partners] : [])];
+    return [...owners, partners];
   });
 
   /** First required launch owner role with nobody notified: blocks the step. */

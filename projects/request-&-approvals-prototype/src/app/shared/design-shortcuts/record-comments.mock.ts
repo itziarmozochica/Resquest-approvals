@@ -22,3 +22,11 @@ export const RECORD_COMMENTS: Readonly<Record<string, RecordCommentsSummary>> = 
   // Main event request: Fever left a note for the partner.
   'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee': { total: 1, unreadForPartner: 1, unreadForFever: 0 },
 };
+
+/** Items (assets and URLs) with comments the other side has not opened yet: 'fever' means new for Fever, 'partner' new for the partner. */
+export const NEW_ITEM_COMMENTS: Readonly<Record<string, 'fever' | 'partner'>> = {
+  'asset-1': 'fever',
+  'asset-5': 'fever',
+  'asset-hero': 'partner',
+  'url-0': 'fever',
+};

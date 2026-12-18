@@ -33,6 +33,8 @@ import { ApprovalAssetsService, DriveFileValidation } from '../../services/appro
 import { ApprovalsService } from '../../services/approvals.service';
 import { uploadedAssetRelativePaths } from '../../utils/approval-asset-relative-paths.util';
 import { ApprovalDriveFileTreeComponent } from '../approval-drive-file-tree/approval-drive-file-tree.component';
+import { SubtypePayloadEditorComponent } from '../subtype-payload-editor/subtype-payload-editor.component';
+import { buildSubtypePayloadForm, resetSubtypePayloadForm } from '../subtype-payload-editor/subtype-payload-form.util';
 
 /** Kind of item a sent approval accepts more of. */
 export type ApprovalAddItemsKind = 'url' | 'asset';
@@ -47,7 +49,7 @@ interface DrivePreflightSummary extends DriveFileValidation {
   selector: 'app-approval-add-items',
   templateUrl: './approval-add-items.component.html',
   styleUrls: ['./approval-add-items.component.scss'],
-  imports: [ReactiveFormsModule, TranslateModule, IgntButtonComponent, FzUploadComponent, ApprovalDriveFileTreeComponent],
+  imports: [ReactiveFormsModule, TranslateModule, IgntButtonComponent, FzUploadComponent, ApprovalDriveFileTreeComponent, SubtypePayloadEditorComponent],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -57,6 +59,8 @@ export class ApprovalAddItemsComponent implements OnInit {
   readonly approvalId = input<string>('');
   readonly description = input<string>('');
   readonly kind = input<ApprovalAddItemsKind>('url');
+  /** Approval subtype: the URL editor is the same one as in the creation flow. */
+  readonly subtype = input<string>('marketing_landings');
   readonly disabled = input<boolean>(false);
   /** When false the host renders its own entry point and calls `toggle()`; only the open panel is shown. */
   readonly showHeader = input<boolean>(true);
@@ -75,6 +79,8 @@ export class ApprovalAddItemsComponent implements OnInit {
   // URL approvals: URLs are added one at a time and collected here before sending.
   readonly urlInput = new FormControl<string>('', { nonNullable: true });
   readonly addedUrls = signal<string[]>([]);
+  /** Same URL editor and form as the creation flow (one tile per URL, edit, remove, bulk add). */
+  readonly urlPayloadForm = buildSubtypePayloadForm();
 
   readonly mediaMimeTypes = APPROVAL_UPLOAD_MIME_TYPES;
   readonly mediaAccept = APPROVAL_UPLOAD_ACCEPT;
@@ -153,6 +159,12 @@ export class ApprovalAddItemsComponent implements OnInit {
     }
     this.error.set(false);
     this.open.set(true);
+  }
+
+  constructor() {
+    this.urlPayloadForm.controls.urlEntries.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.addedUrls.set(this.urlPayloadForm.controls.urlEntries.getRawValue().map(entry => entry.url));
+    });
   }
 
   ngOnInit(): void {
@@ -319,6 +331,7 @@ export class ApprovalAddItemsComponent implements OnInit {
         }
         this.addedUrls.set([]);
         this.urlInput.setValue('');
+        resetSubtypePayloadForm(this.urlPayloadForm);
         this.close();
         this.added.emit();
       });

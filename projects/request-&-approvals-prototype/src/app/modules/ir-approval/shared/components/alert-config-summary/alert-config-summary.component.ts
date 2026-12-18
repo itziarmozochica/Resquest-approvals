@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 
 import { AlertConfigPayload, RecipientDeliveryPayload } from '@fz-original/app/modules/ir-approval/shared/models/alert-config.model';
 import { IgntButtonComponent } from '@ignite/common';
+import { IgntIconComponent } from '@ignite/icon';
 import { TranslateModule } from '@ngx-translate/core';
 
 interface SummaryContact {
@@ -12,7 +13,7 @@ interface SummaryContact {
 /** Read-only summary of an alert config: reminders, partner contacts and PM contacts. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslateModule, IgntButtonComponent],
+  imports: [TranslateModule, IgntButtonComponent, IgntIconComponent],
   selector: 'app-alert-config-summary',
   standalone: true,
   styleUrl: './alert-config-summary.component.scss',
@@ -21,6 +22,13 @@ interface SummaryContact {
 export class AlertConfigSummaryComponent {
   readonly config = input<AlertConfigPayload | null | undefined>(null);
   readonly canEdit = input<boolean>(false);
+  /** Folds the blocks under a chevron in the header (closed until opened). */
+  readonly collapsible = input<boolean>(false);
+  readonly expanded = signal<boolean>(false);
+
+  toggle(): void {
+    this.expanded.update(open => !open);
+  }
   readonly edit = output<void>();
 
   protected readonly remindersOn = computed<boolean>(() => this.config()?.alerts_enabled !== false);
