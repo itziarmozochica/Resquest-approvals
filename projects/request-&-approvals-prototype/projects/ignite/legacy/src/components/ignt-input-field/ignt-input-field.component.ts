@@ -1,4 +1,5 @@
-import { NgClass, NgFor } from '@angular/common';
+import { _IdGenerator } from '@angular/cdk/a11y';
+import { NgClass } from '@angular/common';
 import {
   AfterViewInit,
   booleanAttribute,
@@ -47,9 +48,12 @@ import { IgntFieldErrorComponent } from '@ignite/legacy/components/ignt-field-er
 import { IgntIconButtonComponent } from '@ignite/legacy/components/ignt-icon-button/ignt-icon-button.component';
 import { IgntInputFieldType, IngtFormError } from '@ignite/legacy/models/ignt-input.model';
 
+/**
+ * @deprecated Use `IgntInputDirective` on an `<input>` in an `IgntFormFieldComponent` from `@ignite/common` instead.
+ */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NgClass, NgFor, IconsModule, IgntFieldErrorComponent, IgntIconButtonComponent, IgntIconComponent],
+  imports: [FormsModule, NgClass, IconsModule, IgntFieldErrorComponent, IgntIconButtonComponent, IgntIconComponent],
   providers: [
     {
       provide: NG_VALUE_ACCESSOR,
@@ -69,6 +73,7 @@ export class IgntInputFieldComponent implements ControlValueAccessor, OnInit, Af
   #formErrors: WritableSignal<ValidationErrors | null> = signal<ValidationErrors | null>(null);
   #injector = inject(Injector);
   #inputValue: FormInputFieldValue | null = null;
+  #viewValue: FormInputFieldValue | null = null;
   #ngControl: NgControl | null = null;
 
   #onChange: (value: FormInputFieldValue | null) => void = () => {};
@@ -92,6 +97,7 @@ export class IgntInputFieldComponent implements ControlValueAccessor, OnInit, Af
   }
 
   set inputValue(value: FormInputFieldValue) {
+    this.#viewValue = value;
     this.#inputValue = this.pipe !== null ? this.pipe.transform(value, ...this.pipeArgs) : value;
     this.#onChange(value);
     this.#onTouch(value);
@@ -105,9 +111,20 @@ export class IgntInputFieldComponent implements ControlValueAccessor, OnInit, Af
 
   @Output() blurred = new EventEmitter<void>();
   @Input() class = '';
-  @Input() customFormErrors: IngtFormError[] = [];
+  readonly #customFormErrors: WritableSignal<IngtFormError[]> = signal<IngtFormError[]>([]);
+  /** Read through a signal so a new set of messages (a language change) repaints the error already shown. */
+  @Input()
+  get customFormErrors(): IngtFormError[] {
+    return this.#customFormErrors();
+  }
+  set customFormErrors(value: IngtFormError[]) {
+    this.#customFormErrors.set(value);
+  }
   id: InputSignal<string> = input<string>('');
   dataTestId: Signal<string> = computed<string>(() => `text-field__${this.id()}`);
+  readonly #fallbackId = inject(_IdGenerator).getId('ignt-input-field-');
+  /** Id of the error labels, which the input names in `aria-describedby` while they show. */
+  readonly errorId = computed<string>(() => `${this.id() || this.#fallbackId}-errors`);
   @Input()
   get disabled(): boolean {
     return this.#disabled();
@@ -124,12 +141,14 @@ export class IgntInputFieldComponent implements ControlValueAccessor, OnInit, Af
   minValue: InputSignal<number | null> = input<number | null>(null);
   warning: InputSignalWithTransform<boolean, unknown> = input(false, { transform: booleanAttribute });
   igntErrors: Signal<IngtFormError[]> = computed<IngtFormError[]>(() => {
-    const igntErrors: ValidationErrors | null = this.#formErrors();
+    const formErrors: ValidationErrors | null = this.#formErrors();
 
-    if (igntErrors === null) {
+    if (formErrors === null) {
       return [];
     }
-    this.customFormErrors.forEach((igntFormError: IngtFormError) => {
+    /** A copy, because `formErrors` is the control's own `errors` and a replaced message must not outlive its input. */
+    const igntErrors: ValidationErrors = { ...formErrors };
+    this.#customFormErrors().forEach((igntFormError: IngtFormError) => {
       const igntError = igntErrors[igntFormError.type];
       if (igntError) {
         igntErrors[igntFormError.type] = igntFormError;
@@ -157,7 +176,15 @@ export class IgntInputFieldComponent implements ControlValueAccessor, OnInit, Af
      * A form control can be defined as part of a form group
      * or an independent new FormControl().
      */
-    this.formControl = (this.#ngControl as FormControlDirective).form ?? (this.#ngControl as FormControlName).control;
+    const control: unknown = (this.#ngControl as FormControlDirective).form ?? (this.#ngControl as FormControlName).control;
+    /**
+     * A Signal Form field (`[formField]`) binds through an interop control that has no `valueChanges` or
+     * `statusChanges`. Its value still arrives through `writeValue`, and the consumer renders its errors.
+     */
+    if (!(control instanceof FormControl)) {
+      return;
+    }
+    this.formControl = control;
     this.formControl.valueChanges.pipe(takeUntilDestroyed(this.#destroyRef)).subscribe(() => this.#changeDetectorRef.markForCheck());
     this.formControl.statusChanges.pipe(takeUntilDestroyed(this.#destroyRef)).subscribe((formControlStatus: FormControlStatus) => {
       if (formControlStatus === 'INVALID') {
@@ -208,6 +235,20 @@ export class IgntInputFieldComponent implements ControlValueAccessor, OnInit, Af
 
   writeValue(value: FormInputFieldValue): void {
     this.#inputValue = this.pipe !== null ? this.pipe.transform(value, ...this.pipeArgs) : value;
+    this.#repaintInput();
     this.#changeDetectorRef.markForCheck();
+  }
+
+  /**
+   * `ngModel` repaints only when its binding changes. A value written back during the keystroke that typed
+   * it (a consumer cutting `45.555` to `45.55`) equals the value bound before that keystroke, so the
+   * binding does not change and the input would keep showing what was typed.
+   */
+  #repaintInput(): void {
+    const input: unknown = this.inputElement?.nativeElement;
+    if (input instanceof HTMLInputElement && !Object.is(this.#viewValue, this.#inputValue)) {
+      input.value = this.#inputValue == null ? '' : String(this.#inputValue);
+    }
+    this.#viewValue = this.#inputValue;
   }
 }

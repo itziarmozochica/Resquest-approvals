@@ -18,14 +18,25 @@ import { IGNT_ACCORDION, type IgntAccordionContext } from './tokens/accordion.to
  * - Nested disclosure: an item's body may contain another `ignt-accordion`
  *
  * ### When NOT to use
- * - Switching between mutually exclusive views → use Tabs
- * - Temporary content over the page → use Dialog
- * - A dropdown trigger for actions or filters → use Menu
+ * - Switching between mutually exclusive views → use [Tabs](?path=/docs/components-tabs--docs)
+ * - Temporary content over the page → use [Modal](?path=/docs/components-dialog-modal--docs)
+ * - A dropdown trigger for actions or filters → use [Menu](?path=/docs/components-menu--docs)
+ *
+ * ### Not covered
+ * The legacy `ignt-expansion-panel` is still the option for its `menu` variant, `chevronPosition`,
+ * always-visible content and `elevation`, none of which this component covers.
+ *
+ * ### Accessibility
+ * The header of each item is a native `button` with `aria-expanded`, and with `aria-controls` pointing at the body
+ * while it is open. The open body is a `region` named by its header. The chevron is hidden from assistive technology.
+ * With `prefers-reduced-motion: reduce` the body opens and closes at once.
  *
  * ### Related
- * - [Expansion panel](?path=/docs/components-containment-expansion-panel--docs) — the legacy panel; still the
- *   option for its `menu` variant, `chevronPosition`, always-visible content and `elevation`, none of which
- *   this component covers
+ * **Alternatives**
+ * - [Tabs](?path=/docs/components-tabs--docs): switches between mutually exclusive views
+ * - [Card](?path=/docs/components-card--docs): a titled surface whose content stays visible
+ * **Composes**
+ * - [Icon](?path=/docs/components-icon--docs): the chevron of each item
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,

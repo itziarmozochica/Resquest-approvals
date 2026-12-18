@@ -174,7 +174,11 @@ export async function styleDictionary(input) {
 // A token list as plain JSON ({ path, value, type }), only the tokens that reach code.
 const published = allTokens =>
   JSON.parse(
-    JSON.stringify(allTokens.filter(reachesCode).map(token => ({ path: token.path.join('.'), value: token.$value, type: token.$type }))),
+    JSON.stringify(
+      allTokens
+        .filter(token => reachesCode(token, token.path.join('.')))
+        .map(token => ({ path: token.path.join('.'), value: token.$value, type: token.$type })),
+    ),
   );
 
 async function resolveCombination(combo, selected) {
@@ -209,6 +213,7 @@ async function resolveCombination(combo, selected) {
 // tokens, the paths a viewport/ set defines, and each token's description. No
 // selection: every platform.
 export function resolveCombinations({ platforms = PLATFORMS.map(platform => platform.name) } = {}) {
-  const selected = PLATFORMS.filter(platform => platforms.includes(platform.name));
+  // Web is always resolved: dist/docs/tokens.json reads it, whatever is selected.
+  const selected = PLATFORMS.filter(platform => platform.name === 'web' || platforms.includes(platform.name));
   return Promise.all(combinations.map(combo => resolveCombination(combo, selected)));
 }

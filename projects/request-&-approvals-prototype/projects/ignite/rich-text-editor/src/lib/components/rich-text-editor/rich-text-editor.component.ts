@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import {
   afterNextRender,
   AfterViewInit,
+  booleanAttribute,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
@@ -17,9 +18,12 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { ControlValueAccessor, FormsModule, NG_VALUE_ACCESSOR } from '@angular/forms';
+import { ControlValueAccessor, FormsModule, NgControl } from '@angular/forms';
 
-import { IgntDialogService, IgntEmojiPickerComponent, IgntUUIDDirective } from '@ignite/common';
+import { IgntUUIDDirective } from '@ignite/common/core';
+import { IgntDialogService } from '@ignite/common/dialog';
+import { IgntEmojiPickerComponent } from '@ignite/common/emoji-picker';
+import { IgntFormFieldFooterComponent, IgntFormFieldTranslationsDirective } from '@ignite/common/form-field';
 import { Editor } from '@tiptap/core';
 import { Observable, Subject, take, takeUntil, timer } from 'rxjs';
 
@@ -41,26 +45,49 @@ import { applyImageAlign, imageAlignForFeature, isImageAlignFeature, toggleImage
 import { IgntRichTextEditorImageUploadQueue } from '../../utils/image-upload-queue.util';
 import { openImageFilePicker } from '../../utils/open-image-file-picker.util';
 import { resolveFeatures } from '../../utils/resolve-features.util';
+import { IgntRichTextEditorMessages } from '../../utils/rich-text-editor-messages.util';
+import { runIgntRichTextEditorFormatAction } from '../../utils/run-format-action.util';
 import { applySelectionAlign, IgntRichTextEditorSelectionAlign } from '../../utils/selection-align.util';
+import { syncIgntRichTextEditorCharacterLimit } from '../../utils/sync-character-limit.util';
 import { IgntRichTextEditorLinkModalComponent } from '../rich-text-editor-link-modal/rich-text-editor-link-modal.component';
 import { IgntRichTextEditorToolbarComponent } from '../rich-text-editor-toolbar/rich-text-editor-toolbar.component';
 
+/**
+ * Lets users write formatted text, such as bold, lists, links or images.
+ *
+ * ### When to use
+ * - Text that needs formatting, such as bold, lists or links
+ * - Text that includes images or emoji (the `Image` and `Emoji` features)
+ * - Formatted text with a maximum length, with `characterLimit`
+ *
+ * ### When NOT to use
+ * - Plain text on several lines → use [Textarea](?path=/docs/components-textarea--docs)
+ * - One line of plain text → use [Input Text](?path=/docs/components-input-text--docs)
+ * - Showing stored rich text on a screen that cannot edit it → use `ignt-rich-text-view`, shown in the View stories of this page
+ *
+ * The toolbar shows the buttons set by `features`: a preset (`IGNT_RICH_TEXT_EDITOR_PRESET_MINIMAL`,
+ * `IGNT_RICH_TEXT_EDITOR_PRESET_STANDARD` or `IGNT_RICH_TEXT_EDITOR_PRESET_EXTENDED`) or your own set. It is a form
+ * control: bind it with reactive forms or `ngModel`.
+ *
+ * ### Related
+ * **Alternatives**
+ * - [Textarea](?path=/docs/components-textarea--docs): plain text on several lines, with no toolbar
+ * - [Input Text](?path=/docs/components-input-text--docs): one line of plain text
+ *
+ * **Composes**
+ * - [Emoji Picker](?path=/docs/components-emoji-picker--docs): the picker the `Emoji` feature opens
+ */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[attr.aria-busy]': 'isBusy() || null',
     '[attr.aria-disabled]': 'isDisabled() || null',
     '[attr.aria-readonly]': 'readonly() || null',
+    '[class.ignt-rich-text-editor--danger]': 'messages.isDanger()',
+    '[class.ignt-rich-text-editor--warning]': 'messages.isWarning()',
   },
-  hostDirectives: [IgntRichTextEditorTranslationsDirective, IgntUUIDDirective],
-  imports: [FormsModule, IgntEmojiPickerComponent, IgntRichTextEditorToolbarComponent],
-  providers: [
-    {
-      multi: true,
-      provide: NG_VALUE_ACCESSOR,
-      useExisting: IgntRichTextEditorComponent,
-    },
-  ],
+  hostDirectives: [IgntFormFieldTranslationsDirective, IgntRichTextEditorTranslationsDirective, IgntUUIDDirective],
+  imports: [FormsModule, IgntEmojiPickerComponent, IgntFormFieldFooterComponent, IgntRichTextEditorToolbarComponent],
   selector: 'ignt-rich-text-editor',
   standalone: true,
   styleUrl: './rich-text-editor.component.scss',
@@ -75,6 +102,15 @@ export class IgntRichTextEditorComponent implements AfterViewInit, ControlValueA
   readonly blockElement = input<IgntRichTextEditorBlockElement>(DEFAULT_IGNT_RICH_TEXT_EDITOR_BLOCK_ELEMENT);
   /** Maximum number of characters allowed; `null` disables the limit. */
   readonly characterLimit = input<number | null>(null);
+  /** Error text that wins over the text carried by the control error and over the registered text for its key. */
+  readonly errorMessage = input<string>('');
+  /**
+   * Shows the error state for an editor bound to no form, where nothing else can report it. Shows `errorMessage`, or a
+   * generic text when it is empty.
+   */
+  readonly hasError = input(false, { transform: booleanAttribute });
+  /** Help text under the editor. An error or a warning replaces it in the same row. */
+  readonly hint = input<string>('');
   /** Callback that uploads an image file and returns an observable resolving to its public URL. */
   readonly imageUpload = input<((file: File) => Observable<string> | null) | null>(null);
   /** Placeholder text shown when the editor is empty. */
@@ -86,6 +122,8 @@ export class IgntRichTextEditorComponent implements AfterViewInit, ControlValueA
   readonly preserveWhitespace = input<boolean>(false);
   /** When true, the editor is non-editable and toolbar actions are disabled. */
   readonly readonly = input<boolean>(false);
+  /** Tells the user a valid value is unusual. Colours the editor border and keeps the control valid. */
+  readonly warningMessage = input<string>('');
 
   /** Emitted when the editor loses focus. */
   readonly blurred = output();
@@ -98,6 +136,7 @@ export class IgntRichTextEditorComponent implements AfterViewInit, ControlValueA
   readonly #document = inject(DOCUMENT);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
+  readonly #ngControl = inject(NgControl, { optional: true, self: true });
   readonly #translationsDirective = inject(IgntRichTextEditorTranslationsDirective);
   readonly #uuidDirective = inject(IgntUUIDDirective);
   protected readonly editorHost = viewChild<ElementRef<HTMLElement>>('editorHost');
@@ -123,7 +162,22 @@ export class IgntRichTextEditorComponent implements AfterViewInit, ControlValueA
   protected readonly showSourceView = signal<boolean>(false);
   protected readonly sourceContent = signal<string>('');
 
+  protected readonly messages = new IgntRichTextEditorMessages({
+    disabled: this.isDisabled.asReadonly(),
+    errorMessage: this.errorMessage,
+    hasError: this.hasError,
+    hint: this.hint,
+    idPrefix: `ignt-rich-text-editor-${this.#uuidDirective.uuid}`,
+    readonly: this.readonly,
+    value: this.sourceContent.asReadonly(),
+    warningMessage: this.warningMessage,
+  });
+
   constructor() {
+    if (this.#ngControl !== null) {
+      this.#ngControl.valueAccessor = this;
+    }
+
     effect(() => {
       const isLocked: boolean = this.isInteractionLocked();
       this.#editor?.setEditable(!isLocked, false);
@@ -145,17 +199,18 @@ export class IgntRichTextEditorComponent implements AfterViewInit, ControlValueA
     });
 
     effect(() => {
-      this.characterLimit();
-      this.#syncCharacterLimit();
+      syncIgntRichTextEditorCharacterLimit(this.#editor, this.characterLimit());
     });
 
     effect(() => {
       this.placeholder();
+      this.messages.editorAttributes();
       this.#editor?.view.dispatch(this.#editor.state.tr);
     });
   }
 
   ngAfterViewInit(): void {
+    this.messages.check(); // bugbot-ignore: no NG0100 and no lost render, the first dev-mode detectChanges already shows the danger state of a touched, invalid formControlName control
     this.#initEditor();
   }
 
@@ -182,6 +237,7 @@ export class IgntRichTextEditorComponent implements AfterViewInit, ControlValueA
 
   writeValue(value: string | null): void {
     const html = value ?? '';
+    this.messages.check(); // bugbot-ignore: the PR pins no ngDoCheck, which breaks sort-lifecycle-methods or perfectionist/sort-classes, so an emitEvent: false change shows on the next value or event
     this.sourceContent.set(html);
 
     if (!this.#editor) {
@@ -227,6 +283,10 @@ export class IgntRichTextEditorComponent implements AfterViewInit, ControlValueA
       return;
     }
 
+    if (runIgntRichTextEditorFormatAction(this.#editor, action)) {
+      return;
+    }
+
     switch (action) {
       case IgntRichTextEditorFeature.AlignCenter:
         this.#applySelectionAlign('center');
@@ -237,15 +297,6 @@ export class IgntRichTextEditorComponent implements AfterViewInit, ControlValueA
       case IgntRichTextEditorFeature.AlignRight:
         this.#applySelectionAlign('right');
         break;
-      case IgntRichTextEditorFeature.Bold:
-        this.#editor.chain().focus().toggleBold().run();
-        break;
-      case IgntRichTextEditorFeature.BulletList:
-        this.#editor.chain().focus().toggleBulletList().run();
-        break;
-      case IgntRichTextEditorFeature.Clean:
-        this.#editor.chain().focus().unsetAllMarks().clearNodes().run();
-        break;
       case IgntRichTextEditorFeature.Emoji:
         this.#toggleEmojiPanel();
         break;
@@ -255,20 +306,8 @@ export class IgntRichTextEditorComponent implements AfterViewInit, ControlValueA
       case IgntRichTextEditorFeature.ImageFullWidth:
         toggleImageFullWidth(this.#editor);
         break;
-      case IgntRichTextEditorFeature.Italic:
-        this.#editor.chain().focus().toggleItalic().run();
-        break;
       case IgntRichTextEditorFeature.Link:
         this.#setLink();
-        break;
-      case IgntRichTextEditorFeature.OrderedList:
-        this.#editor.chain().focus().toggleOrderedList().run();
-        break;
-      case IgntRichTextEditorFeature.Strike:
-        this.#editor.chain().focus().toggleStrike().run();
-        break;
-      case IgntRichTextEditorFeature.Underline:
-        this.#editor.chain().focus().toggleUnderline().run();
         break;
       default:
         break;
@@ -323,6 +362,7 @@ export class IgntRichTextEditorComponent implements AfterViewInit, ControlValueA
 
     const target = event.target as HTMLTextAreaElement;
     this.sourceContent.set(target.value);
+    this.messages.markDirty();
     this.#onChange?.(target.value);
   }
 
@@ -432,6 +472,9 @@ export class IgntRichTextEditorComponent implements AfterViewInit, ControlValueA
       autofocus: false,
       content: '',
       editable: !this.isInteractionLocked(),
+      editorProps: {
+        attributes: (): Record<string, string> => untracked(this.messages.editorAttributes),
+      },
       extensions: buildExtensionsFromFeatures(resolved, {
         allowBase64: this.allowBase64(),
         blockTag: toIgntRichTextEditorBlockTag(this.blockElement()),
@@ -460,6 +503,7 @@ export class IgntRichTextEditorComponent implements AfterViewInit, ControlValueA
         this.#cdr.markForCheck();
       },
       onUpdate: ({ editor }) => {
+        this.messages.markDirty();
         this.#onChange?.(getTiptapExportHtml(editor));
         this.#emitCharacterCount();
         this.#cdr.markForCheck();
@@ -603,22 +647,6 @@ export class IgntRichTextEditorComponent implements AfterViewInit, ControlValueA
 
       this.#editor.chain().focus().extendMarkRange('link').setLink({ href: result.url }).run();
     });
-  }
-
-  #syncCharacterLimit(): void {
-    if (!this.#editor) {
-      return;
-    }
-
-    const limit = this.characterLimit();
-    const characterCountExtension = this.#editor.extensionManager.extensions.find(extension => extension.name === 'characterCount');
-
-    if (!characterCountExtension) {
-      return;
-    }
-
-    const options = characterCountExtension.options as { limit?: number | null | undefined };
-    options.limit = limit ?? undefined;
   }
 
   #toggleEmojiPanel(): void {

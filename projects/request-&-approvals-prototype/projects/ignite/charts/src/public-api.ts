@@ -30,6 +30,7 @@ export type {
   IgntCalendarHeatmapDataItem,
   IgntCalendarHeatmapVisualMapConfig,
 } from './lib/models/calendar-heatmap-chart';
+export type { IgntChartDataHue } from './lib/models/chart-data-hue';
 export type { IgntChartLegendConfig, IgntChartLegendOption } from './lib/models/chart-legend';
 export type { IgntChartRadialRadiusPercent } from './lib/models/chart-radial-radius.model';
 export type { IgntChartTooltipTrigger } from './lib/models/chart-tooltip';

@@ -43,6 +43,7 @@ const MENU_ICONS = {
   impact: '<path d="M2.5 2.5v11h11M5 10.2l2.4-3 2 2L13 4.6"/>',
   gap: '<rect x="2.3" y="3" width="4.6" height="10" rx="1"/><path d="M9.1 3h3.6a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H9.1" stroke-dasharray="1.8 1.6"/>',
   iteration: '<path d="M3.5 14V2.5M3.5 3h8.2l-1.6 2.6 1.6 2.6H3.5"/>',
+  interviews: '<circle cx="6" cy="5" r="2.2"/><path d="M2 13c0-2.4 1.8-4 4-4s4 1.6 4 4"/><path d="M9.6 2.8h4.2a.7.7 0 0 1 .7.7v2.6a.7.7 0 0 1-.7.7h-1.6L11 8V6.8h-1.4"/>',
   feedback: '<path d="M3 3h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H8.6L6 13.6V11H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M5 6.2h6M5 8.4h4"/>',
   versions: '<circle cx="8" cy="8" r="5.7"/><path d="M8 4.8V8l2.2 1.5"/>'
 };
@@ -51,7 +52,7 @@ const PAGES = [
     { id: 'filters', label: 'Filters', href: 'filters.html', title: 'Filters', sections: [['form-type', 'Form type'], ['status', 'Status'], ['fields', 'Field filters']] },
     { id: 'header', label: 'Header', href: 'header.html', title: 'Header', sections: [['top-bar', 'Top bar']] },
     { id: 'home', label: 'Home', title: 'Requests & Approval handoff', href: 'index.html', sections: [] },
-    { id: 'interviews', label: 'Entrevistas', href: 'interviews.html', title: 'Entrevistas · Interviews', sections: [['who','Situation'],['top','Top pains'],['main','Main page'],['list','List'],['new','New request'],['schedule','Schedule'],['products','Products / Tickets'],['faqs','FAQs & venue'],['detail','Detail & approvals'],['partner','Partner-initiated & bulk'],['perm','Permissions'],['handoff','Event creation'],['next','Next steps']] },
+    { id: 'interviews', label: 'Entrevistas', href: 'interviews.html', title: 'Entrevistas · Interviews', sections: [['sessions','Sessions'],['pm-today','PMs · Today'],['pm-request','PMs · Sending'],['pm-form','PMs · Form'],['pm-loop','PMs · Follow-up'],['pm-after','PMs · After'],['mk-today','Mkt · Today'],['mk-create','Mkt · Creating'],['mk-loop','Mkt · Rounds'],['mk-status','Mkt · Status'],['mk-outside','Mkt · Outside'],['an-key','Key takeaways'],['an-diff','PMs vs Mkt'],['an-pm','PMs analysis'],['an-mk','Mkt analysis'],['an-actions','Action points'],['an-open','Open questions']] },
     { id: 'feedback', label: 'Feedback', href: 'feedback.html', title: 'Feedback', sections: [['support','Support channel'],['next','Next steps']] },
     { id: 'iteration', label: 'Iteration', href: 'iteration.html', title: 'Iteration', sections: [
       ['it1', '1st iteration'], ['it2', '2nd iteration'], ['it3', '3rd iteration'], ['how', 'How to add']] },
@@ -60,7 +61,7 @@ const PAGES = [
     { id: 'gap', label: 'Gap review', href: 'gap.html', title: 'Gap review', sections: [
       ['start', 'Start here'], ['archived', 'Archived']] },
     { id: 'versions', label: 'Versions', href: 'versions.html', sections: [
-      ['r6', 'Release 6'], ['r5', 'Release 5'], ['r4', 'Release 4'], ['r3', 'Release 3'], ['r2', 'Release 2'], ['r1', 'Release 1']] },
+      ['r7', 'Release 7'], ['r6', 'Release 6'], ['r5', 'Release 5'], ['r4', 'Release 4'], ['r3', 'Release 3'], ['r2', 'Release 2'], ['r1', 'Release 1']] },
   ];
   const curId = document.body.dataset.page || 'home';
   const cur = PAGES.find(p => p.id === curId) || PAGES[0];

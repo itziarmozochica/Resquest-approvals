@@ -1,4 +1,4 @@
-@use 'foundations' as foundations;
+@use 'foundations/text-styles' as text-styles;
 
 // Nested accordions share this component's emulated encapsulation attribute, so a descendant
 // combinator here would leak into inner instances through `__body`. Every rule below is
@@ -10,7 +10,58 @@
   display: block;
 }
 
+@keyframes ignt-accordion-item-expand {
+  from {
+    grid-template-rows: 0fr;
+    margin-block: 0;
+    padding-block: 0;
+    border-top-width: 0;
+    opacity: 0;
+  }
+}
+
 .ignt-accordion-item {
+  // The body is a grid only while it animates, so it can grow from a `0fr` row. At rest it is a
+  // plain block, which lets the first and last margins of projected content collapse through it
+  // as they did before the animation existed.
+  &__body {
+    &--entering,
+    &--leaving {
+      display: grid;
+      grid-template-rows: 1fr;
+    }
+
+    &--entering {
+      animation: ignt-accordion-item-expand var(--fv-motion-duration-normal) ease-out;
+    }
+
+    &--leaving {
+      animation: ignt-accordion-item-expand var(--fv-motion-duration-normal) ease-in reverse both;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      &--entering,
+      &--leaving {
+        animation: none;
+      }
+    }
+
+    &--leaving {
+      pointer-events: none;
+    }
+
+    &--entering,
+    &--leaving {
+      > .ignt-accordion-item__clip {
+        overflow: hidden;
+      }
+    }
+  }
+
+  &__clip {
+    min-height: 0;
+  }
+
   // Hairline between glued rows. The group draws the outer frame, so every row after the
   // first carries its own top border and the rows read as one continuous surface with no
   // gaps. `plain` is chrome-less, so it gets none.
@@ -18,41 +69,44 @@
   &--card,
   &--list,
   &--panel {
-    border-top: 1px solid foundations.$color-border-main;
+    border-top: var(--fv-border-width-sm) solid var(--fv-color-border-static-secondary);
   }
 
   &__header {
     display: flex;
     align-items: center;
-    gap: foundations.$space-2;
+    gap: var(--fv-spacing-xs);
     width: 100%;
     margin: 0;
     padding: 0;
     border: 0;
     background: transparent;
-    // Part of the button reset, and load-bearing: without it the header keeps the UA default
-    // `400 13.3333px Arial`, which is neither a token nor the system font stack. `__title`
-    // overrides it per variant, but the projected leading and trailing slots have no font of
-    // their own, so they would render consumer content in Arial at a size no token defines.
-    font: inherit;
+
+    // The baseline for whatever the leading and trailing slots project: they have no font or
+    // colour of their own, so without it they would take the button's UA default
+    // (`400 13.3333px Arial`) or the page's legacy text. `__title` and `__chevron` override it.
+    color: var(--fv-color-content-static-secondary);
     cursor: pointer;
     text-align: start;
     user-select: none;
 
-    // Inset outline: headers touch the group edge and `overflow: hidden` on the group's
-    // frame would clip an outset ring.
+    @include text-styles.fv-font-label-md-default;
+
+    // Inset outline: in the framed variants headers touch the group edge and `overflow: hidden`
+    // on the group's frame would clip an outset ring. `plain` overrides it below.
     &:focus-visible {
-      outline: foundations.$outline-accessibility;
-      outline-offset: calc(-1 * #{foundations.$size-1});
+      outline: var(--fv-focus-ring-inset-outline);
+      outline-offset: var(--fv-focus-ring-inset-outline-offset);
+      box-shadow: var(--fv-focus-ring-inset-shadow);
     }
   }
 
   &__chevron {
     flex-shrink: 0;
-    color: foundations.$color-text-subtle;
+    color: var(--fv-color-content-static-secondary);
 
     @media (prefers-reduced-motion: no-preference) {
-      transition: transform 0.2s ease;
+      transition: transform var(--fv-motion-duration-normal) ease;
     }
 
     // The angle comes from `chevronByVariant` through the custom property, so making the
@@ -63,104 +117,137 @@
   }
 
   &__title {
-    color: foundations.$color-text-main;
+    color: var(--fv-color-content-static-primary);
   }
 
   &__trailing {
     display: inline-flex;
     align-items: center;
-    gap: foundations.$space-2;
+    gap: var(--fv-spacing-xs);
     margin-inline-start: auto;
   }
 
+  // The padding sits on the header rather than the item, so the whole row is the hit area and
+  // the inset focus ring frames the row instead of hugging the title. The body takes the same
+  // inline inset, which keeps the divider where it was.
   &--card {
-    padding: foundations.$space-4;
-    background: foundations.$palette-neutral-100;
+    background: var(--fv-color-surface-static-secondary);
 
-    &.ignt-accordion-item--expanded {
-      background: foundations.$color-background-main;
+    @media (prefers-reduced-motion: no-preference) {
+      transition: background-color var(--fv-motion-duration-normal) ease;
     }
 
-    > .ignt-accordion-item__header > .ignt-accordion-item__title {
-      font: foundations.$font-base-bold;
+    &.ignt-accordion-item--expanded {
+      background: var(--fv-color-surface-static-primary);
+    }
+
+    // `expanded()` is already false while the body plays its leave animation, so the open look
+    // is kept for as long as the leaving body is on screen. Browsers without `:has()` keep the
+    // old snap.
+    @supports selector(:has(*)) {
+      &:has(> .ignt-accordion-item__body--leaving) {
+        background: var(--fv-color-surface-static-primary);
+      }
+    }
+
+    > .ignt-accordion-item__header {
+      padding: var(--fv-spacing-md);
+
+      > .ignt-accordion-item__title {
+        @include text-styles.fv-font-label-lg-strong;
+      }
     }
 
     > .ignt-accordion-item__body {
-      margin-top: foundations.$space-4;
-      padding-top: foundations.$space-4;
-      border-top: 1px solid foundations.$color-border-main;
+      margin-inline: var(--fv-spacing-md);
+      padding-block: var(--fv-spacing-md);
+      border-top: var(--fv-border-width-sm) solid var(--fv-color-border-static-secondary);
     }
   }
 
   &--plain {
-    > .ignt-accordion-item__header > .ignt-accordion-item__title {
-      font: foundations.$font-h3;
+    > .ignt-accordion-item__header {
+      // Plain has no padding, so the title line box is the whole hit area, and `heading-md`
+      // drops to a 20px leading on phones. The floor keeps the header a valid target there.
+      min-height: var(--fv-size-touch-target-minimum);
+
+      // Plain has no clipping frame around it, so it takes the outer ring rather than the inset
+      // one the framed variants need. It has no fill for the ring's halo to separate it from, so
+      // the halo is left out: on a tinted page it would read as a white band around the header.
+      &:focus-visible {
+        outline: var(--fv-focus-ring-outline);
+        outline-offset: var(--fv-focus-ring-outline-offset);
+        box-shadow: none;
+      }
+
+      > .ignt-accordion-item__title {
+        @include text-styles.fv-font-heading-md;
+      }
     }
 
     > .ignt-accordion-item__body {
-      margin-top: foundations.$space-4;
+      margin-top: var(--fv-spacing-md);
     }
   }
 
   &--band {
     > .ignt-accordion-item__header {
-      padding: foundations.$space-3 foundations.$space-4;
-      background: foundations.$palette-neutral-50;
+      padding: var(--fv-spacing-sm) var(--fv-spacing-md);
+      background: var(--fv-color-surface-interactive-neutral-weak-default);
 
       @media (prefers-reduced-motion: no-preference) {
-        transition: background-color 0.2s ease;
+        transition: background-color var(--fv-motion-duration-normal) ease;
       }
 
       &:hover {
-        background: foundations.$palette-neutral-100;
+        background: var(--fv-color-surface-interactive-neutral-weak-hover);
       }
 
-      // Compact by design, but still a header: `small-bold` keeps the 14px while restoring
+      // Compact by design, but still a header: `label-md-strong` keeps the 14px while restoring
       // the 600 the other variants carry. At `small-regular` this was the only title in the
       // system rendering at body-text weight, on an element that is a button.
       > .ignt-accordion-item__title {
-        font: foundations.$font-small-bold;
+        @include text-styles.fv-font-label-md-strong;
       }
     }
 
     > .ignt-accordion-item__body {
-      padding: foundations.$space-4;
-      border-top: 1px solid foundations.$color-border-main;
+      padding: var(--fv-spacing-md);
+      border-top: var(--fv-border-width-sm) solid var(--fv-color-border-static-secondary);
     }
   }
 
   // `size="base"` cannot carry this on its own: `@ignite/icon` binds an `ignt-icon--size-base`
   // class that its own stylesheet never defines, so base-sized icons fall through to the
-  // parent font size — here the header button's 13.33px UA default. Every variant asking for
+  // parent font size — here the header's 14px label text. Every variant asking for
   // `size: 'base'` in `chevronByVariant` therefore sets it here, until that is fixed.
   &--list,
   &--panel {
     > .ignt-accordion-item__header > .ignt-accordion-item__chevron {
-      font-size: foundations.$size-base;
+      font-size: var(--fv-size-xs);
     }
   }
 
   &--list {
     > .ignt-accordion-item__header {
-      padding: foundations.$space-3 foundations.$space-4;
-      background: foundations.$color-background-main;
+      padding: var(--fv-spacing-sm) var(--fv-spacing-md);
 
       @media (prefers-reduced-motion: no-preference) {
-        transition: background-color 0.2s ease;
+        transition: background-color var(--fv-motion-duration-normal) ease;
       }
 
       &:hover {
-        background: foundations.$palette-neutral-50;
+        background: var(--fv-color-surface-interactive-neutral-weak-default);
       }
 
       > .ignt-accordion-item__title {
-        font: foundations.$font-base-bold;
+        @include text-styles.fv-font-label-lg-strong;
       }
     }
 
     > .ignt-accordion-item__body {
-      padding: foundations.$space-6;
-      border-top: 1px solid foundations.$color-border-main;
+      padding: var(--fv-spacing-lg);
+      border-top: var(--fv-border-width-sm) solid var(--fv-color-border-static-secondary);
     }
   }
 
@@ -170,7 +257,7 @@
   // swapping glyphs instead of rotating (see `chevronByVariant`). Deliberately a separate
   // block rather than tweaks to `card`, so neither design bleeds into the other.
   &--panel {
-    padding: foundations.$space-4;
+    padding: var(--fv-spacing-md);
 
     > .ignt-accordion-item__header {
       // The trailing slot already carries `margin-inline-start: auto`, so ordering the
@@ -178,19 +265,20 @@
       // and trailing content still sits just before it.
       > .ignt-accordion-item__chevron {
         order: 1;
+
         // The legacy panel never tinted its chevron: it inherited the ambient text colour,
         // which in token terms is the title's own colour rather than the subtle grey the
         // other variants use.
-        color: foundations.$color-text-main;
+        color: var(--fv-color-content-static-primary);
       }
 
       > .ignt-accordion-item__title {
-        font: foundations.$font-base-bold;
+        @include text-styles.fv-font-label-lg-strong;
       }
     }
 
     > .ignt-accordion-item__body {
-      margin-top: foundations.$space-2;
+      margin-top: var(--fv-spacing-xs);
     }
   }
 }
@@ -200,4 +288,30 @@
 // accordion reset independently of the outer group.
 :host(:first-of-type) > .ignt-accordion-item {
   border-top: 0;
+}
+
+// Headers that sit in a corner of the group's rounded frame take the frame's inner radius, so
+// the inset focus ring follows the corner instead of being cut off by `overflow: hidden`.
+// Middle rows touch no corner and keep square headers, so a tinted `band` row stays flush.
+$_framed-with-header-edge: ('card', 'band', 'list');
+
+@each $variant in $_framed-with-header-edge {
+  :host(:first-of-type) > .ignt-accordion-item--#{$variant} > .ignt-accordion-item__header {
+    border-start-start-radius: calc(var(--fv-border-radius-container-md) - var(--fv-border-width-sm));
+    border-start-end-radius: calc(var(--fv-border-radius-container-md) - var(--fv-border-width-sm));
+  }
+
+  :host(:last-of-type) > .ignt-accordion-item--#{$variant}:not(.ignt-accordion-item--expanded) > .ignt-accordion-item__header {
+    border-end-start-radius: calc(var(--fv-border-radius-container-md) - var(--fv-border-width-sm));
+    border-end-end-radius: calc(var(--fv-border-radius-container-md) - var(--fv-border-width-sm));
+  }
+
+  // A closing last row keeps its square bottom corners until the leaving body is gone, so the
+  // header never rounds over a body that is still visible.
+  @supports selector(:has(*)) {
+    :host(:last-of-type) > .ignt-accordion-item--#{$variant}:has(> .ignt-accordion-item__body--leaving) > .ignt-accordion-item__header {
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+    }
+  }
 }

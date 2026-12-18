@@ -65,6 +65,41 @@
 
     <!-- Says in words what the table shows, so a filter that is on never goes unnoticed. -->
 
+    <!-- DESIGN SHORTCUT, NOT PART OF THE TASK: Ignite's table search is still the legacy input, so the table gets no
+         searchConfig and the toolbar fields (launch select + DS Input text search) are laid over the toolbar's left edge
+         (see the SCSS). Launch is the most used filter (interviews 2–17 Dec), at first level. -->
+    <div class="records-list__table-wrap">
+    <div class="records-list__toolbar-fields">
+    @if (showLaunchFilter()) {
+      <!-- Ignite select (multiple, with search), the same field family and height as the table search. -->
+      <ignt-form-field
+        class="records-list__launch-filter"
+        labelPosition="inside"
+        [label]="'projectManagement.records.launchesPlaceholder' | translate"
+        data-testid="records-list-filter-launch"
+      >
+        <ignt-select
+          multiple
+          searchable
+          clearable
+          [options]="launchSelectOptions()"
+          [value]="launchFilter()"
+          [searchPlaceholder]="'approvals.list.filters.launch' | translate"
+          (valueChange)="onLaunchValues($event)"
+        />
+      </ignt-form-field>
+    }
+      <!-- DS Input text (ignt-form-field + igntInput) with the search icon. -->
+      <ignt-form-field
+        class="records-list__search"
+        labelPosition="inside"
+        [label]="'projectManagement.records.searchLabel' | translate"
+        [leadingIcon]="searchIcon"
+        data-testid="records-list-search"
+      >
+        <input igntInput type="search" [value]="titleFilter()" (input)="setTitleFilter($any($event.target).value)" />
+      </ignt-form-field>
+    </div>
     <ignt-table
       class="records-list__table"
       data-testid="records-list-table"
@@ -72,12 +107,14 @@
       [filterConfig]="filterConfig()"
       [hasPagination]="true"
       [pageSize]="pageSize"
-      [searchConfig]="searchConfig()"
       [interactiveRows]="true"
+      [columnsConfig]="{ isVisible: true }"
+      [(hiddenColumnIds)]="hiddenColumnIds"
+      [resizableColumns]="true"
+      [(columnWidths)]="columnWidths"
       (filterClosed)="onFilterClosed()"
       (filterClearAll)="clearAllFilters()"
       (filterPillRemoved)="onFilterPillRemoved($event)"
-      (searchChanged)="setTitleFilter($event)"
       (rowInteraction)="openRecord($event.item)"
     >
       <ignt-table-column key="title" columnType="primary" [header]="'approvals.list.columns.title' | translate">
@@ -119,7 +156,10 @@
 
       <ignt-table-column key="recordType" [header]="'projectManagement.records.formTypeColumn' | translate">
         <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">
-          <span class="records-list__type" [attr.title]="row.recordType" data-testid="records-list-record-type">{{ row.recordType }}</span>
+          <span class="records-list__type-cell">
+            <span class="records-list__type" [attr.title]="row.recordType" data-testid="records-list-record-type">{{ row.recordType }}</span>
+            <span class="records-list__type-origin" data-testid="records-list-record-origin">{{ ('projectManagement.records.origin.' + row.recordOrigin) | translate }}</span>
+          </span>
         </ng-template>
       </ignt-table-column>
 
@@ -151,12 +191,43 @@
         </ng-template>
       </ignt-table-column>
 
+      <!-- Items of each approval: in review · approved · rejected, out of its total. Requests show "-". -->
+      <ignt-table-column key="summary" [header]="'projectManagement.records.summaryColumn' | translate">
+        <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">
+          @if (row.itemCounts; as counts) {
+            <span class="records-list__summary" data-testid="records-list-summary">
+              <span class="records-list__summary-figures">{{ 'projectManagement.records.summaryCell' | translate: counts }}</span>
+              <span class="records-list__summary-total">{{ 'projectManagement.records.summaryFrom' | translate: counts }}</span>
+            </span>
+          } @else {
+            <span>-</span>
+          }
+        </ng-template>
+      </ignt-table-column>
+
+      <!-- DESIGN SHORTCUT, NOT PART OF THE TASK: comments on the record's items: total, and a red dot when some are new for this viewer. -->
+      <ignt-table-column key="comments" [header]="'projectManagement.records.commentsColumn' | translate">
+        <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">
+          @if (row.comments; as comments) {
+            <!-- Total comments; a red dot when some are new for this viewer. -->
+            <span class="records-list__comments" data-testid="records-list-comments">
+              <ignt-icon name="message-dots" variant="light" size="sm" aria-hidden="true" />
+              <span class="records-list__comments-total">{{ comments.total }}</span>
+              @if (comments.hasUnread) {
+                <ignt-badge isDot color="red" variant="strong" [ariaLabel]="'projectManagement.records.commentsNewAria' | translate" data-testid="records-list-comments-unread" />
+              }
+            </span>
+          } @else {
+            <span>-</span>
+          }
+        </ng-template>
+      </ignt-table-column>
+
       <ignt-table-column key="status" columnType="secondary" [header]="'approvals.list.columns.status' | translate">
         <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">
             @if (row.kind === 'notification') {
-              <ignt-tag [sentiment]="row.pending ? 'info' : 'positive'" variant="outline" [attr.data-status]="row.pending ? 'unread' : 'read'">
-                {{ (row.pending ? 'projectManagement.notifications.status.unread' : 'projectManagement.notifications.status.read') | translate }}
-              </ignt-tag>
+              <!-- Notifications are only sent by Fever: they have no status. -->
+              <span data-status="none">-</span>
             } @else if (row.cancelled) {
               <ignt-tag sentiment="disable" variant="outline" data-status="cancelled">
                 {{ 'approvals.status.cancelled' | translate }}
@@ -165,9 +236,13 @@
               <ignt-tag sentiment="disable" variant="outline" data-status="draft">
                 {{ 'approvals.status.draft' | translate }}
               </ignt-tag>
-            } @else if (row.pending) {
-              <ignt-tag sentiment="warning" variant="outline" data-status="pending">
-                {{ 'approvals.status.pending' | translate }}
+            } @else if (row.turn === 'fever') {
+              <ignt-tag sentiment="warning" variant="outline" data-status="pending-fever">
+                {{ 'projectManagement.records.pendFeverShort' | translate }}
+              </ignt-tag>
+            } @else if (row.turn === 'partner' || row.pending) {
+              <ignt-tag [sentiment]="isPartnerViewer() ? 'warning' : 'sharp'" variant="outline" data-status="pending-partner">
+                {{ (isPartnerViewer() ? 'approvals.status.pending' : 'projectManagement.records.pendPartnerShort') | translate }}
               </ignt-tag>
             } @else if (row.requestStatus) {
               <ignt-tag
@@ -186,6 +261,8 @@
         </ng-template>
       </ignt-table-column>
 
+      <!-- The partner cannot create events, duplicate or remove: no Actions column. -->
+      @if (!isPartnerViewer()) {
       <ignt-table-column key="actions" columnType="action" [header]="'approvals.list.columns.actions' | translate" [width]="96">
         <ng-template [igntTableColumnTemplateType]="rowSample()" let-row="item">
           <div class="records-list__row-actions" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
@@ -240,7 +317,9 @@
           </div>
         </ng-template>
       </ignt-table-column>
+      }
     </ignt-table>
+    </div>
   }
 </div>
 
@@ -251,98 +330,55 @@
       @if (!typeLocked) {
       <section class="records-list__group">
         <h3 class="records-list__group-title">{{ 'projectManagement.records.typeFilterTitle' | translate }}</h3>
-        <div class="records-list__pills" data-testid="records-list-type-toggle">
-          <ignt-pill-button
-            [label]="'projectManagement.records.typeAll' | translate"
-            [value]="'all'"
-            [checked]="draftType() === 'all'"
-            (checkedChange)="draftType.set('all')"
-            data-testid="records-list-type-all"
-          />
-          <ignt-pill-button
-            [label]="'projectManagement.records.requests' | translate"
-            [value]="'request'"
-            [checked]="draftType() === 'request'"
-            (checkedChange)="draftType.set('request')"
-            data-testid="records-list-type-request"
-          />
-          <ignt-pill-button
-            [label]="'projectManagement.records.approvals' | translate"
-            [value]="'approval'"
-            [checked]="draftType() === 'approval'"
-            (checkedChange)="draftType.set('approval')"
-            data-testid="records-list-type-approval"
-          />
-          <ignt-pill-button
-            [label]="'projectManagement.records.notifications' | translate"
-            [value]="'notification'"
-            [checked]="draftType() === 'notification'"
-            (checkedChange)="draftType.set('notification')"
-            data-testid="records-list-type-notification"
-          />
-        </div>
+        <ignt-form-field [label]="'projectManagement.records.typeFilterTitle' | translate" [showLabel]="false" footerSizing="dynamic" data-testid="records-list-type-toggle">
+          <ignt-select [options]="typeSelectOptions()" [value]="draftType()" (valueChange)="onDraftTypeValue($event)" />
+        </ignt-form-field>
       </section>
       }
 
       <section class="records-list__group">
         <h3 class="records-list__group-title">{{ 'projectManagement.records.statusFilterTitle' | translate }}</h3>
-        <ignt-typeahead
-          [options]="statusOptions"
-          [selectedOption]="draftStatusOption()"
-          [editable]="false"
-          [isInDialog]="true"
-          (selected)="draftStatus.set($event.id)"
-          data-testid="records-list-status-select"
-        />
+        <ignt-form-field [label]="'projectManagement.records.statusFilterTitle' | translate" [showLabel]="false" footerSizing="dynamic" data-testid="records-list-status-toggle">
+          <ignt-select
+            multiple
+            clearable
+            [options]="statusSelectOptions()"
+            [value]="draftStatusValues()"
+            [placeholder]="'projectManagement.records.statusAll' | translate"
+            (valueChange)="onDraftStatusValues($event)"
+          />
+        </ignt-form-field>
       </section>
 
       <section class="records-list__group">
         <h3 class="records-list__group-title">{{ 'projectManagement.records.launchDetailsTitle' | translate }}</h3>
-        <!-- Searchable multi-select with checkboxes: partners can have hundreds of launches and filter by several. -->
-        <app-multi-select
-          class="records-list__multi-select"
-          [options]="launchOptions()"
-          [defaultOrdering]="false"
-          [selectedOptions]="draftLaunchOptions()"
-          [displayInPlaceMaximum]="1"
-          [placeholder]="'projectManagement.records.launchesPlaceholder' | translate"
-          [searchPlaceholder]="'approvals.list.filters.launch' | translate"
-          (selected)="onDraftLaunchesPicked($event)"
-          data-testid="records-list-filter-launch"
-        />
-        <app-multi-select
-          class="records-list__multi-select"
-          [options]="cityOptions()"
-          [selectedOptions]="draftCityOptions()"
-          [displayInPlaceMaximum]="2"
-          [placeholder]="'projectManagement.records.citiesPlaceholder' | translate"
-          (selected)="onDraftCitiesPicked($event)"
-          data-testid="records-list-filter-city"
-        />
+        <ignt-form-field [label]="'approvals.list.columns.city' | translate" [showLabel]="false" footerSizing="dynamic" data-testid="records-list-filter-city">
+          <ignt-select
+            multiple
+            searchable
+            clearable
+            [options]="citySelectOptions()"
+            [value]="draftCities()"
+            [placeholder]="'projectManagement.records.citiesPlaceholder' | translate"
+            (valueChange)="onDraftCityValues($event)"
+          />
+        </ignt-form-field>
       </section>
 
       <section class="records-list__group">
         <h3 class="records-list__group-title">{{ 'projectManagement.records.datesFilterTitle' | translate }}</h3>
-        <app-date-range
-          class="records-list__date-range"
-          data-testid="records-list-filter-created"
-          [class.records-list__date-range--empty]="!draftCreated()?.startDate && !draftCreated()?.endDate"
-          [initialDateShown]="false"
-          [queryDateRange]="draftCreated()"
-          [allowClearDate]="true"
-          [displayMonths]="1"
-          (selected)="draftCreated.set($event)"
-        />
-        <app-date-range
-          class="records-list__date-range"
-          data-testid="records-list-filter-due"
-          [class.records-list__date-range--empty]="!draftDue()?.startDate && !draftDue()?.endDate"
-          [initialDateShown]="false"
-          [queryDateRange]="draftDue()"
-          [allowClearDate]="true"
-          [displayMonths]="1"
-          (selected)="draftDue.set($event)"
-        />
+        <ignt-form-field [label]="'approvals.list.columns.created' | translate" [leadingIcon]="calendarIcon" footerSizing="dynamic" data-testid="records-list-filter-created">
+          <ignt-date-range-input [formGroup]="createdRangeForm" [months]="1" [presets]="[]">
+            <input formControlName="start" igntDateRangeStart type="date" />
+            <input formControlName="end" igntDateRangeEnd type="date" />
+          </ignt-date-range-input>
+        </ignt-form-field>
+        <ignt-form-field [label]="'approvals.list.columns.due' | translate" [leadingIcon]="calendarIcon" footerSizing="dynamic" data-testid="records-list-filter-due">
+          <ignt-date-range-input [formGroup]="dueRangeForm" [months]="1" [presets]="[]">
+            <input formControlName="start" igntDateRangeStart type="date" />
+            <input formControlName="end" igntDateRangeEnd type="date" />
+          </ignt-date-range-input>
+        </ignt-form-field>
       </section>
     </div>
   </ignt-dialog-content>

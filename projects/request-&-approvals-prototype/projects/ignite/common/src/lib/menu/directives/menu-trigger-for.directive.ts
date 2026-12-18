@@ -6,6 +6,9 @@ import { Directive, inject } from '@angular/core';
     {
       directive: CdkMenuTrigger,
       inputs: ['cdkMenuTriggerFor: igntMenuTriggerFor'],
+      // Lets a trigger that draws its own open state (a dropdown pill's angle and aria-expanded) follow the menu,
+      // however it opens: click, Enter, Space or an arrow key.
+      outputs: ['cdkMenuOpened: igntMenuOpened', 'cdkMenuClosed: igntMenuClosed'],
     },
   ],
   selector: '[igntMenuTriggerFor]',

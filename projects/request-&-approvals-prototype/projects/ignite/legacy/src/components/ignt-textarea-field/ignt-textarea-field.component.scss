@@ -1,47 +1,12 @@
-@use 'foundations' as foundations;
-@use 'abstracts/functions/all';
+@use 'foundations/text-styles' as text-styles;
 
 /*
   Styles copied and adapted from src/theme/components/fields/textfield/textfield.scss
   Modified for textarea usage
 */
 
-/* colors */
-$input-color-background: foundations.$color-background-main;
-$input-color-background-disable: foundations.$color-action-background-disable;
-$input-color-background-readonly: foundations.$color-action-background-disable;
-$input-color-border: var(--input-color-border, foundations.$color-border-main);
-$input-color-border-disable: foundations.$color-action-border-disable;
-$input-color-border-readonly: foundations.$color-action-border-disable;
-$input-color-border-focus: foundations.$color-action-border-primary-hover;
-$input-color-border-danger: foundations.$color-action-border-danger;
-$input-color-border-warning: foundations.$color-border-warning-base;
-$input-color-border-danger-focus: foundations.$color-action-border-danger-hover;
-$input-helper-color: foundations.$color-text-main;
-$input-helper-color-danger: foundations.$color-text-danger;
-$input-helper-color-positive: foundations.$color-text-positive;
-$input-label-color: foundations.$color-text-subtle;
-$input-placeholder-color: foundations.$color-action-text-disable;
-$input-value-color: foundations.$color-text-main;
-$input-value-color-disable: foundations.$color-action-text-disable;
-$input-value-color-readonly: foundations.$color-text-subtle;
-$input-label-color-disable: $input-value-color-disable;
-$input-label-color-readonly: $input-value-color-readonly;
-$input-label-color-danger: foundations.$color-action-text-danger;
-$input-label-color-warning: foundations.$color-text-warning;
-$input-placeholder-color-disable: $input-value-color-disable;
-$input-color-accessibility-outline: foundations.$color-accessibility-outline;
-$input-color-accessibility-outline-danger: foundations.$color-accessibility-outline-danger;
-/* numbers */
-$input-dimensions-radii: var(--input-dimensions-radii, foundations.$size-2);
-$input-dimensions-min-height: foundations.$size-14;
-$input-dimensions-padding-inline: foundations.$space-3;
-$input-dimensions-padding-inline-icon: foundations.$size-toucharea;
-$input-dimensions-padding-block-end: foundations.$space-2;
-$input-dimensions-padding-block-start: foundations.$space-6;
-$input-helper-dimensions-gap: foundations.$space-1;
-$input-helper-dimensions-padding-block-start: foundations.$space-2;
-$input-helper-dimensions-padding-inline-start: foundations.$space-0;
+// The textarea is at least as tall as the Input Field: its padding plus one line of its value text.
+$field-min-height: calc(var(--fv-spacing-lg) + var(--fv-font-label-lg-default-line-height) + var(--fv-spacing-xs));
 
 %text-ellipsis {
   white-space: nowrap;
@@ -49,60 +14,84 @@ $input-helper-dimensions-padding-inline-start: foundations.$space-0;
   overflow: hidden;
 }
 
+%field-focus-state {
+  border-color: var(--fv-color-border-interactive-neutral-selected);
+  box-shadow: var(--fv-focus-ring-shadow);
+  outline: var(--fv-focus-ring-outline);
+  outline-offset: var(--fv-focus-ring-outline-offset);
+}
+
 %field-error-state {
-  border-color: $input-color-border-danger;
-  box-shadow: inset 0 0 0 foundations.$size-px $input-color-border-danger;
+  border-color: var(--fv-color-border-interactive-danger-default);
+}
+
+%field-error-state-hover {
+  border-color: var(--fv-color-border-interactive-danger-hover);
 }
 
 %field-error-state-focus {
-  border-color: $input-color-border-danger-focus;
-  box-shadow: inset 0 0 0 foundations.$size-px $input-color-border-danger-focus;
-  outline: foundations.$size-1 solid $input-color-accessibility-outline-danger;
+  border-color: var(--fv-color-border-interactive-danger-selected);
+  box-shadow: var(--fv-focus-ring-shadow);
+  outline: var(--fv-focus-ring-outline);
+  outline-offset: var(--fv-focus-ring-outline-offset);
+}
+
+%field-warning-state {
+  border-color: var(--fv-color-border-interactive-warning-default);
+}
+
+%field-warning-state-hover {
+  border-color: var(--fv-color-border-interactive-warning-hover);
+}
+
+%field-warning-state-focus {
+  border-color: var(--fv-color-border-interactive-warning-selected);
+  box-shadow: var(--fv-focus-ring-shadow);
+  outline: var(--fv-focus-ring-outline);
+  outline-offset: var(--fv-focus-ring-outline-offset);
+}
+
+%field-label-floating {
+  transform: translateY(calc(-1 * var(--fv-spacing-xs)));
+
+  @include text-styles.fv-font-caption-strong;
 }
 
 @mixin field-label {
   position: absolute;
-  font: foundations.$font-base-regular;
-  top: foundations.$size-4;
-  left: $input-dimensions-padding-inline;
-  right: $input-dimensions-padding-inline;
+  top: var(--fv-spacing-md);
+  left: var(--fv-spacing-sm);
+  right: var(--fv-spacing-sm);
   margin-block-end: 0;
   transition:
-    transform 120ms ease-in-out,
-    font 120ms ease-in-out,
-    color 120ms ease-in-out;
-  color: foundations.$color-text-subtle;
+    transform var(--fv-motion-duration-fast) ease-in-out,
+    font var(--fv-motion-duration-fast) ease-in-out,
+    color var(--fv-motion-duration-fast) ease-in-out;
+  color: var(--fv-color-content-static-secondary);
   cursor: text;
   text-align: start;
   @extend %text-ellipsis;
 
+  @include text-styles.fv-font-label-lg-default;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   &--readonly {
-    font: foundations.$font-caption-bold;
     overflow-wrap: break-word;
+
+    @include text-styles.fv-font-caption-strong;
   }
 }
 
+// Disabled keeps the resting tokens and fades the whole field once, from its root.
 @mixin field-disabled {
-  border-color: $input-color-border-disable;
-  color: $input-value-color-disable;
-  background-color: $input-color-background-disable;
   cursor: not-allowed;
 
   ~ .field__label,
-  ~ .field__icon,
   ~ .field__helper {
-    color: $input-label-color-disable;
     cursor: not-allowed;
-  }
-
-  &::placeholder {
-    color: $input-placeholder-color-disable;
-  }
-
-  &[data-placeholder-as-empty-value='true'] {
-    &:disabled::placeholder {
-      color: $input-value-color-disable;
-    }
   }
 }
 
@@ -111,66 +100,44 @@ $input-helper-dimensions-padding-inline-start: foundations.$space-0;
   display: block;
   margin: 0;
 
-  .error-message {
-    display: flex;
-    align-items: center;
-    height: 20px;
-    margin-top: 7px;
-
-    &__icon {
-      margin-right: 3px;
-      color: $input-helper-color-danger;
-    }
-  }
-
-  &:has(.field__icon--trail) :is(.field__textarea, .field__select) {
-    padding-inline-end: $input-dimensions-padding-inline-icon;
-  }
-
-  &:has(.field__icon--lead) :is(.field__textarea, .field__select) {
-    padding-inline-start: $input-dimensions-padding-inline-icon;
-  }
-
-  &:has(.field__icon--lead) {
-    .field__label {
-      left: $input-dimensions-padding-inline-icon;
-    }
+  &:has(> .field__textarea[disabled]) {
+    opacity: var(--fv-opacity-disabled);
   }
 
   &__textarea {
     position: relative;
-    min-height: $input-dimensions-min-height;
-    border-radius: $input-dimensions-radii;
-    background-color: $input-color-background;
+    min-height: $field-min-height;
+    border-radius: var(--input-dimensions-radii, var(--fv-border-radius-input-md));
+    background-color: var(--fv-color-surface-static-primary);
     appearance: none;
-    border: foundations.$size-px solid $input-color-border;
-    padding-block: $input-dimensions-padding-block-start $input-dimensions-padding-block-end;
-    padding-inline: $input-dimensions-padding-inline;
-    font: foundations.$font-base-regular;
+    border: var(--fv-border-width-sm) solid var(--input-color-border, var(--fv-color-border-interactive-neutral-default));
+    padding-block: var(--fv-spacing-lg) var(--fv-spacing-xs);
+    padding-inline: var(--fv-spacing-sm);
     width: 100%;
-    color: $input-value-color;
+    color: var(--fv-color-content-static-primary);
     box-shadow: none;
     display: block;
     resize: vertical;
-    line-height: 1.5;
+
+    @include text-styles.fv-font-label-lg-default;
 
     &::placeholder {
       opacity: 0;
-      transition: opacity 120ms ease-in-out;
-      color: $input-placeholder-color;
+      transition: opacity var(--fv-motion-duration-fast) ease-in-out;
+      color: var(--fv-color-content-static-tertiary);
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+    }
+
+    // Declared in place, not extended: at the specificity of the rest border, only source order lets it win.
+    &:where(:hover:not(:focus, [disabled], [readonly])) {
+      border-color: var(--fv-color-border-interactive-neutral-hover);
     }
 
     &:focus:not([readonly]) {
-      border-color: $input-color-border-focus;
-      box-shadow: inset 0 0 0 foundations.$size-px $input-color-border-focus;
-      outline: foundations.$size-1 solid $input-color-accessibility-outline;
-      outline-offset: 0;
-    }
-
-    &:not(:focus)[data-placeholder-as-empty-value='true'] {
-      &::placeholder {
-        color: $input-value-color;
-      }
+      @extend %field-focus-state;
     }
 
     &:focus:not([readonly]),
@@ -181,16 +148,7 @@ $input-helper-dimensions-padding-inline-start: foundations.$space-0;
       }
 
       ~ .field__label {
-        transform: translateY(-#{foundations.$size-2});
-        font: foundations.$font-caption-bold;
-      }
-    }
-
-    &--typeahead {
-      &.open,
-      &.open ~ .field__icon,
-      &.open ~ .field__label {
-        z-index: 2;
+        @extend %field-label-floating;
       }
     }
 
@@ -199,9 +157,9 @@ $input-helper-dimensions-padding-inline-start: foundations.$space-0;
     }
 
     &[readonly] {
-      border-color: $input-color-border-readonly;
-      background-color: $input-color-background-readonly;
-      color: $input-value-color-readonly;
+      border-color: var(--fv-color-border-static-tertiary);
+      background-color: var(--fv-color-surface-static-secondary);
+      color: var(--fv-color-content-static-primary);
       outline: none;
       cursor: not-allowed;
       white-space: pre-wrap;
@@ -209,7 +167,7 @@ $input-helper-dimensions-padding-inline-start: foundations.$space-0;
 
       ~ .field__label,
       ~ .field__helper {
-        color: $input-label-color-readonly;
+        color: var(--fv-color-content-static-secondary);
         cursor: not-allowed;
       }
     }
@@ -219,45 +177,26 @@ $input-helper-dimensions-padding-inline-start: foundations.$space-0;
     @include field-label;
   }
 
-  &__icon {
-    position: absolute;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    top: 0.375rem;
-    width: foundations.$size-toucharea;
-    height: foundations.$size-toucharea;
-    cursor: pointer;
-
-    &--lead {
-      left: 0;
-      font: foundations.$font-h3;
-    }
-
-    &--trail {
-      right: 0;
-    }
-  }
-
   &__helper {
     display: flex;
-    gap: $input-helper-dimensions-gap;
-    font: foundations.$font-caption-regular;
-    padding-block-start: $input-helper-dimensions-padding-block-start;
-    padding-inline-start: $input-helper-dimensions-padding-inline-start;
+    gap: var(--fv-spacing-2xs);
+    padding-block-start: var(--fv-spacing-xs);
+    padding-inline-start: var(--fv-spacing-none);
+    color: var(--fv-color-content-static-primary);
+
+    @include text-styles.fv-font-caption-default;
 
     &--danger {
-      color: $input-helper-color-danger;
+      color: var(--fv-color-content-static-danger);
     }
 
     &--positive {
-      color: $input-helper-color-positive;
+      color: var(--fv-color-content-static-positive);
     }
   }
 
   &:has(textarea.has-error),
   &:has(textarea.ng-invalid.ng-dirty.ng-touched),
-  &:has(select.ng-invalid.ng-dirty.ng-touched),
   &--danger {
     .field {
       &__textarea {
@@ -267,19 +206,23 @@ $input-helper-dimensions-padding-inline-start: foundations.$space-0;
           opacity: 1;
         }
 
+        &:hover:not(:focus, [disabled], [readonly]) {
+          @extend %field-error-state-hover;
+        }
+
         &:focus {
           @extend %field-error-state-focus;
         }
       }
 
       &__label {
-        transform: translateY(-#{foundations.$size-2});
-        font: foundations.$font-caption-bold;
-        color: $input-label-color-danger;
+        color: var(--fv-color-content-static-danger);
+
+        @extend %field-label-floating;
       }
 
       &__helper {
-        color: $input-helper-color-danger;
+        color: var(--fv-color-content-static-danger);
       }
     }
   }
@@ -287,11 +230,29 @@ $input-helper-dimensions-padding-inline-start: foundations.$space-0;
   &--warning {
     .field {
       &__textarea {
-        border-color: $input-color-border-warning;
+        @extend %field-warning-state;
+
+        &::placeholder {
+          opacity: 1;
+        }
+
+        &:hover:not(:focus, [disabled], [readonly]) {
+          @extend %field-warning-state-hover;
+        }
+
+        &:focus {
+          @extend %field-warning-state-focus;
+        }
       }
 
       &__label {
-        color: $input-label-color-warning;
+        color: var(--fv-color-content-static-warning);
+
+        @extend %field-label-floating;
+      }
+
+      &__helper {
+        color: var(--fv-color-content-static-warning);
       }
     }
   }

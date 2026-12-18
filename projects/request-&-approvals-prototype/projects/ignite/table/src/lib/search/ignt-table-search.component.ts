@@ -3,14 +3,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 
 import { FormInputFieldType } from '@fz-original/app/app/enums/html-tag.enum';
+import { SEARCH_DEBOUNCE_MS } from '@ignite/common/core';
 import { IgntInputFieldComponent } from '@ignite/legacy/components/ignt-input-field/ignt-input-field.component';
 import type { IgntInputFieldType } from '@ignite/legacy/models/ignt-input.model';
 import { debounceTime, map } from 'rxjs/operators';
 
 import type { IgntTableSearchConfig } from '../models/ignt-table-search-field.model';
 import { IgntTableTranslationsDirective } from '../table-translations.directive';
-
-export const SEARCH_DEBOUNCE_MS = 800 as const;
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,

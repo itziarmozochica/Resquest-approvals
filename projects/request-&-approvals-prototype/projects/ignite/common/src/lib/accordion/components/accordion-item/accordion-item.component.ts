@@ -1,5 +1,17 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, contentChild, inject, input, model, type Signal } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  contentChild,
+  inject,
+  input,
+  model,
+  signal,
+  type Signal,
+  type WritableSignal,
+} from '@angular/core';
 
 import { IgntIconComponent, type IgntIconName } from '@ignite/icon';
 
@@ -21,13 +33,17 @@ import { requireIgntAccordionContext } from '../../utils/accordion-context.util'
  *
  * Items expand independently; opening one never closes another.
  *
+ * Expanding and collapsing animate the body's height and opacity, and the chevron rotates with
+ * them. An item that starts expanded shows its body at once on first render. With
+ * `prefers-reduced-motion: reduce` both happen at once.
+ *
  * ### When to use
  * - One collapsible section, alone or as one row of a group
  * - Controlled sections where the parent tracks open state via `[expanded]`/`(expandedChange)`
  *
  * ### When NOT to use
  * - Outside an `ignt-accordion` — the item throws, because the frame lives on the group
- * - Switching between mutually exclusive views → use Tabs
+ * - Switching between mutually exclusive views → use [Tabs](?path=/docs/components-tabs--docs)
  *
  * ### Testing
  * The header exposes a fixed `data-testid="ignt-accordion-item-header"`. To target one row
@@ -35,7 +51,7 @@ import { requireIgntAccordionContext } from '../../utils/accordion-context.util'
  * the query from it.
  *
  * ### Related
- * - [Accordion](?path=/docs/components-layout-accordion--docs) — the group that owns `variant`
+ * - [Accordion](?path=/docs/components-accordion--docs) — the group that owns `variant`
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -101,6 +117,12 @@ export class IgntAccordionItemComponent {
 
   protected readonly headerId = `ignt-accordion-item-header-${this.#uuidDirective.uuid}`;
 
+  /**
+   * Empty until the first render is on screen, so an item that starts expanded shows its body
+   * at once on page load and only later expansions play the enter animation.
+   */
+  protected readonly bodyEnterClass: WritableSignal<string> = signal('');
+
   protected readonly variant: Signal<IgntAccordionVariant> = this.#accordion.variant;
 
   protected readonly chevron: Signal<IgntAccordionChevron> = computed(() => IgntAccordionItemComponent.chevronByVariant[this.variant()]);
@@ -110,6 +132,12 @@ export class IgntAccordionItemComponent {
     const chevron: IgntAccordionChevron = this.chevron();
     return this.expanded() ? (chevron.expandedName ?? chevron.name) : chevron.name;
   });
+
+  constructor() {
+    afterNextRender(() => {
+      this.bodyEnterClass.set('ignt-accordion-item__body--entering');
+    });
+  }
 
   protected toggle(): void {
     this.expanded.update((expanded: boolean) => !expanded);

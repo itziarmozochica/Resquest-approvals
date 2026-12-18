@@ -279,7 +279,7 @@ export abstract class BaseListPlanComponent implements OnInit, OnDestroy {
     this.error = false;
   }
 
-  @HostListener('window:scroll', ['$event'])
+  @HostListener('window:scroll')
   loadMore(): void {
     if (this.loadingPlans) {
       return;
@@ -364,7 +364,7 @@ export abstract class BaseListPlanComponent implements OnInit, OnDestroy {
     });
   }
 
-  @HostListener('window:resize', ['$event'])
+  @HostListener('window:resize')
   onResize(): void {
     this.calculateResizeParams();
     this.updateTableHeaders();

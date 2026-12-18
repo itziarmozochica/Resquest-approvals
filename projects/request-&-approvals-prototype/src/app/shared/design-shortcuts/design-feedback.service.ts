@@ -9,7 +9,7 @@ import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
 
 /** Release the current build belongs to: bump it with each new release of the handoff (versions.html #rN). */
-export const DESIGN_FEEDBACK_RELEASE = 'r6';
+export const DESIGN_FEEDBACK_RELEASE = 'r7';
 /** Web app URL of the handoff's feedback/apps-script.gs (ends in /exec). Same value as the handoff's feedback-config.js. */
 export const DESIGN_FEEDBACK_ENDPOINT = 'https://script.google.com/macros/s/AKfycbx0z2fgwM6LLFSyPnpvX_rNACO-s_tpN4dnRx60AYeHFn8r2IOOeJA3XLpJriprGquw/exec';
 

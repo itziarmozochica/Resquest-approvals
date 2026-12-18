@@ -2,6 +2,9 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 
 import { SkeletonAlignmentET } from '../../../enums/ignt-skeleton.enum';
 
+/**
+ * @deprecated Use `IgntSkeletonComponent` from `@ignite/common` instead.
+ */
 @Component({
   selector: 'ignt-skeleton-base',
   templateUrl: './ignt-skeleton-base.component.html',
@@ -22,7 +25,10 @@ export class IgntSkeletonBaseComponent {
 
   @Input() alignment: SkeletonAlignmentET = 'start';
   @Input() animation = false;
-  @Input() contrast = false;
+  /**
+   * @deprecated The skeleton fill is translucent and reads on any surface. Kept only for `fzt-date-selector`,
+   * whose template the ticketing team still has to simplify before it can drop the binding.
+   */
   @Input() white = false;
   @Input() width = '100%';
 }

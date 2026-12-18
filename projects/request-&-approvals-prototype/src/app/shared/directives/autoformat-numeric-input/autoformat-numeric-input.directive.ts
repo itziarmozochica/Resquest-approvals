@@ -159,12 +159,12 @@ export class AutoformatNumericInputDirective implements OnInit, OnDestroy, OnCha
     this.#isDualScreen = this.#dualScreenStorageService.containsData();
   }
 
-  @HostListener('blur', ['$event'])
+  @HostListener('blur')
   onBlur(): void {
     this.onTouched?.();
   }
 
-  @HostListener('input', ['$event'])
+  @HostListener('input')
   onInput(): void {
     if (this.atmMode) {
       return;

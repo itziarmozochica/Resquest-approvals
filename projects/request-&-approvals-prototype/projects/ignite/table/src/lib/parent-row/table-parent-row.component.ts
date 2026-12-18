@@ -22,8 +22,8 @@ import { IgntTableParentCellComponent } from './table-parent-cell.component';
  * - A parent-row header that should scroll away → parent rows are ordinary body rows, not sticky headers.
  *
  * ### Related
- * - [Table](?path=/docs/components-data-visualization-table--docs) — the host table
- * - [Table](?path=/docs/components-data-visualization-table--docs) — nested rows in context
+ * - [Table](?path=/docs/components-table--docs) — the host table
+ * - [Table](?path=/docs/components-table--docs) — nested rows in context
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,

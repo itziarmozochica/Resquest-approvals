@@ -53,6 +53,7 @@ import { bookingOtokenInterceptor } from './modules/kiosk/services/booking/booki
 import { PartnerModule } from './modules/partner/partner.module';
 import { UserModule } from './modules/user/user.module';
 import { TAP_TO_PAY_DEVICE_TYPE, TapToPayDeviceType } from './payments/models/tap-to-pay.model';
+import { I18N_LOCALE } from '@ignite/common';
 import { provideAnnouncements } from './shared/announcements/announcements.providers';
 import { BookingQuestionsFormGroupModule } from './shared/booking-questions/modules/form-group/form-group.module';
 import { scopedOrganizationInterceptor } from './shared/interceptors/scoped-organization/scoped-organization.interceptor';
@@ -204,6 +205,9 @@ export function traceUnhandledRejectionEvents(): () => void {
     MarkdownModule.forRoot(),
   ],
   providers: [
+    // DESIGN SHORTCUT, NOT PART OF THE TASK: the prototype UI is always in English, so Ignite's calendars and dates
+    // too (by default they follow the browser's language).
+    { provide: I18N_LOCALE, useValue: 'en-US' },
     provideAnimationsAsync(),
     DeviceDetectorService,
     VersionCheckService,

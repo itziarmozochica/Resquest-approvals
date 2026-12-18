@@ -12,3 +12,13 @@ export type IgntTooltipPlacement = 'top' | 'bottom' | 'left' | 'right';
  *   click toggles. Useful on touch devices where hover is not available; preserves outside-click and Escape auto-close.
  */
 export type IgntTooltipTrigger = 'hover' | 'manual' | 'hover-focus-click';
+
+/**
+ * What the tooltip text is to its trigger.
+ *
+ * - `description`: default. Extra information about the trigger, exposed as its `aria-describedby`.
+ * - `label`: the trigger's own accessible name shown visually, such as the name of an icon-only button. The trigger
+ *   already carries that name, so the tooltip is not exposed again, and it opens for a mouse hover or keyboard focus
+ *   only: on touch it would repeat what the user just tapped.
+ */
+export type IgntTooltipType = 'description' | 'label';

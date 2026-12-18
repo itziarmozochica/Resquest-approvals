@@ -11,6 +11,9 @@ const DEFAULT_ICON: IgntPillIcon = {
 
 /**
  * Selectable pill component for showing contextual options with primary and secondary variants.
+ *
+ * @deprecated Use `IgntPillButtonComponent` from `@ignite/common` instead, with `[interactive]="false"` and
+ * `showCloseButton` for a removable chip.
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -24,12 +27,12 @@ export class IgntPillComponent {
   /**
    * Text label displayed inside the pill.
    */
-  label = input.required<string>();
+  readonly label = input.required<string>();
 
   /**
    * Whether the pill is disabled and cannot be interacted with.
    */
-  disabled = input(false, { transform: booleanAttribute });
+  readonly disabled = input(false, { transform: booleanAttribute });
 
   /**
    * Built-in trailing icon shown on the right side of the pill.
@@ -39,7 +42,7 @@ export class IgntPillComponent {
   /**
    * Visual variant for the pill.
    */
-  type = input<IgntPillType>('primary');
+  readonly type = input<IgntPillType>('primary');
 
   /**
    * Emitted when the user clicks the pill.

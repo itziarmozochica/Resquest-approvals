@@ -11,8 +11,6 @@ import {
   IgntMenuTriggerForDirective,
   type TagSentiment,
 } from '@ignite/common';
-// Ignite's own table pagination ("1 - 4 of 9" + arrows); documented as reusable standalone but not in the public API yet.
-import { IgntTablePaginationComponent } from '../../../../../../projects/ignite/table/src/lib/pagination/table-pagination.component';
 import { IgntTagComponent } from '@ignite/legacy/components/ignt-tag/ignt-tag.component';
 import { IgntWrapperCardComponent } from '@ignite/legacy/components/ignt-wrapper-card/ignt-wrapper-card.component';
 import { TranslateModule } from '@ngx-translate/core';
@@ -63,7 +61,6 @@ const DEMO_ACTIVE_LAUNCHES: Project[] = [
     IgntMenuTriggerForDirective,
     IgntTagComponent,
     RecordsListComponent,
-    IgntTablePaginationComponent,
     IgntWrapperCardComponent,
   ],
   standalone: true,
@@ -120,9 +117,8 @@ export class ProjectsListComponent {
     this.activePageIndex.update(index => index + (direction === 'next' ? 1 : -1));
   }
 
-  showPending(type: 'request' | 'approval'): void {
-    this.records()?.showPending(type);
-    (this.recordsEl()?.nativeElement as HTMLElement | undefined)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  showPending(type: 'request' | 'approval', side: 'pendingPartner' | 'pendingFever' = 'pendingPartner'): void {
+    this.records()?.showPending(type, side === 'pendingFever' ? 'fever' : 'partner');
   }
 
   readonly #destroyRef = inject(DestroyRef);
@@ -168,19 +164,27 @@ export class ProjectsListComponent {
   showAddMember = (): boolean => this.#viewerRole() === 'partner-manager';
   // One summary of the work in the viewer's court (not what they created or were sent): the partner's own pending
   // items, or what waits on Fever for Fever's side. Below it, everything they have ever had, pending or not.
+  readonly summarySides = ['pendingPartner', 'pendingFever'] as const;
+  /** The partner only sees their own pending items ("Pending"); Fever roles see both sides. */
+  readonly visibleSides = computed(() =>
+    this.#viewerRole() === 'partner' ? this.summarySides.filter(side => side === 'pendingPartner') : this.summarySides,
+  );
+  // Whose turn it is: what waits on the partner (to answer or review) and what waits on Fever (completed by the
+  // partner, to be checked). The viewer's own side is marked.
   readonly summary = computed(() => {
     const isPartner = this.#viewerRole() === 'partner';
-    const launches = this.launches();
-    const sum = (pick: (launch: Project) => number): number => launches.reduce((total, launch) => total + pick(launch), 0);
-    const pendingRequests = this.isMarketing() ? 0 : isPartner ? this.totalPendingInformationRequests() : this.totalPendingEvaluationInformationRequests();
-    const pendingApprovals = isPartner ? this.totalPendingApprovals() : this.totalPendingEvaluationApprovals();
+    // Counted from the table's own rows, so a figure here is always what the table lists when you click it.
+    const counts = this.records()?.pendingCounts();
+    // Marketing: approvals only. The partner manager sees both; its table starts filtered on requests (18 Dec).
+    const requests = this.#viewerRole() !== 'marketing-staff';
+    const approvals = true;
     return {
       isPartner,
-      pending: pendingRequests + pendingApprovals,
-      pendingRequests,
-      pendingApprovals,
-      requestsTotal: sum(launch => launch.totalInformationRequestsCount),
-      approvalsTotal: sum(launch => launch.totalApprovalsCount),
+      yourSide: isPartner ? ('pendingPartner' as const) : ('pendingFever' as const),
+      showRequests: requests,
+      showApprovals: approvals,
+      pendingPartner: { approvals: counts?.partner.approvals ?? 0, requests: counts?.partner.requests ?? 0 },
+      pendingFever: { approvals: counts?.fever.approvals ?? 0, requests: counts?.fever.requests ?? 0 },
     };
   });
   // Getters, not fields: permissions can arrive after the component is built, and the template must follow them.

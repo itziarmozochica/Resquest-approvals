@@ -1,7 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
-import { IgntIconComponent } from '@ignite/icon';
-
 import type { IgntProgressStepperItemState } from '../../models/progress-stepper.model';
 
 /**
@@ -11,7 +9,7 @@ import type { IgntProgressStepperItemState } from '../../models/progress-stepper
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IgntIconComponent],
+  imports: [],
   selector: 'ignt-progress-stepper-step-number-badge',
   standalone: true,
   styleUrl: './progress-stepper-step-number-badge.component.scss',
@@ -19,10 +17,8 @@ import type { IgntProgressStepperItemState } from '../../models/progress-stepper
 })
 export class IgntProgressStepperStepNumberBadgeComponent {
   /**
-   * Visual status of the current step.
-   * - `upcoming` — grey fill and border.
-   * - `active` — primary weak fill and primary border.
-   * - `completed` — same as active, plus a green check accent.
+   * Visual status of the current step. The header passes only `active` or `error`.
+   * - `active` — brand weak fill and brand border.
    * - `error` — same as active, plus a red exclamation accent.
    */
   readonly state = input.required<IgntProgressStepperItemState>();

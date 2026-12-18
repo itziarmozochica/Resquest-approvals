@@ -3,6 +3,9 @@ import { booleanAttribute, ChangeDetectionStrategy, Component, input } from '@an
 type DividerVariant = 'solid' | 'dotted' | 'dashed';
 type DividerOrientation = 'horizontal' | 'vertical';
 
+/**
+ * @deprecated Use `IgntDividerComponent` from `@ignite/common` instead.
+ */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {

@@ -83,3 +83,22 @@ export function textStyles(byKey, docs) {
     '',
   ].join('\n');
 }
+
+// font.<role>[.<size>][.<variant>]: font.heading.lg, font.caption.strong, font.body.md.numeric.
+const TEXT_STYLE_PATH = /^font\.[a-z-]+(?:\.(?:xs|sm|md|lg|\d*xl))?(?:\.(?<variant>[a-z-]+))?$/u;
+
+function textVariant(tokenPath) {
+  const match = TEXT_STYLE_PATH.exec(tokenPath);
+  if (!match) {
+    throw new Error(`${tokenPath}: a text style is font.<role>[.<size>][.<variant>]`);
+  }
+  return match.groups.variant ?? null;
+}
+
+// Keyed by the CSS property each custom property is meant for, so a preview can apply them as styles.
+export const webDocs = token => ({
+  variant: textVariant(token.path),
+  properties: Object.fromEntries(declarations(token).map(([name]) => [name.replace(`${cssVar(token.path)}-`, ''), name])),
+});
+
+export const snippet = token => `@include text-styles.${textStyleName(token.path)};`;

@@ -5,7 +5,7 @@
 //   publishing rule · dimension 4px grid · viewport set parity ·
 //   brand-locked values · component tokens in every brand ·
 //   translucent surfaces link their opacity token ·
-//   description refs resolve + color- prefix
+//   description refs resolve + color- prefix · one description per token across brands
 //
 // The rules' long-form source is becoming a repository skill (B2BP-1688).
 import assert from 'node:assert/strict';
@@ -14,7 +14,15 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { declaresPublishing, isAliasOnly, isPublished } from './model/publishing.mjs';
+import {
+  COMPONENT_TOKENS,
+  declaresPublishing,
+  isAliasOnly,
+  isComponentToken,
+  isFigmaOnly,
+  isGradientStop,
+  isPublished,
+} from './model/publishing.mjs';
 
 const tokensDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'tokens');
 
@@ -60,9 +68,7 @@ const ALL_PATHS = new Set(ALL_NODES.map(([, tokenPath]) => tokenPath));
 /* ------------------------------------------------------ publishing rule */
 
 // The composites become Figma styles, so the style sets always publish.
-const STYLE_SETS = new Set(['typography-style.json', 'elevation-style.json', 'focus-style.json']);
-// The component tier: brand-owned overrides a designer binds on the component.
-const COMPONENT_TOKENS = ['button.'];
+const STYLE_SETS = new Set(['typography-style.json', 'elevation-style.json', 'focus-style.json', 'gradient-style.json']);
 const PUBLISHED_IN_BRAND = ['border-radius.', 'border-width.', ...COMPONENT_TOKENS];
 const PUBLISHED_IN_CORE = ['border-width.focus', 'spacing.', 'size.'];
 // Published with empty scopes: no Figma property binds them, they exist for code and Dev Mode.
@@ -77,8 +83,20 @@ function isAliasOnlyByRule(file, tokenPath) {
   return ALIAS_ONLY_COLLECTIONS.has(collection) && tokenPath.startsWith('color.');
 }
 
+// Figma-only: booleans in viewport that a layer's visibility or an instance's
+// boolean property binds. Figma takes no scopes on a boolean variable.
+const FIGMA_ONLY_COLLECTION = 'viewport';
+
+function isFigmaOnlyByRule(file, tokenPath) {
+  const [collection] = file.split(path.sep);
+  return collection === FIGMA_ONLY_COLLECTION && isFigmaOnly(tokenPath);
+}
+
 function shouldPublish(file, tokenPath, node) {
   if (STYLE_SETS.has(path.basename(file))) {
+    return true;
+  }
+  if (isFigmaOnlyByRule(file, tokenPath)) {
     return true;
   }
   const [collection] = file.split(path.sep);
@@ -86,6 +104,12 @@ function shouldPublish(file, tokenPath, node) {
     return true;
   }
   if (isAliasOnlyByRule(file, tokenPath)) {
+    return true;
+  }
+  if (collection === 'brand' && isComponentToken(tokenPath)) {
+    return true;
+  }
+  if (collection === 'theme' && isGradientStop(tokenPath)) {
     return true;
   }
   if (!node.$extensions?.['com.figma.scopes']?.length) {
@@ -119,7 +143,27 @@ test('publishing: only directly-bound tokens are published', () => {
 // The empty scope list is what keeps them out of every picker and out of code
 // (isAliasOnly), so a missing key, which Figma reads as every scope, fails here.
 test('publishing: core and brand colours are alias-only', () => {
-  const problems = ALL_NODES.filter(([file, tokenPath, node]) => isAliasOnlyByRule(file, tokenPath) && !isAliasOnly(node)).map(
+  const problems = ALL_NODES.filter(([file, tokenPath, node]) => isAliasOnlyByRule(file, tokenPath) && !isAliasOnly(node, tokenPath)).map(
+    ([file, tokenPath]) => `${file}:${tokenPath}`,
+  );
+  assert.deepEqual(problems, []);
+});
+
+// The Figma-only tier is exactly the viewport booleans: a Figma-only path
+// anywhere else, or a boolean outside it, would reach code or be dropped from
+// it by accident.
+test('publishing: Figma-only tokens are exactly the viewport booleans', () => {
+  const problems = ALL_NODES.filter(([file, tokenPath, node]) => {
+    const boolean = node.$type === 'boolean';
+    return (isFigmaOnly(tokenPath) || boolean) && !(isFigmaOnlyByRule(file, tokenPath) && boolean);
+  }).map(([file, tokenPath]) => `${file}:${tokenPath}`);
+  assert.deepEqual(problems, []);
+});
+
+// Tokens Studio types a boolean's value as the string 'true' or 'false'; a
+// JSON boolean exports to Figma as false in every mode.
+test('booleans hold the string "true" or "false"', () => {
+  const problems = ALL_NODES.filter(([, , node]) => node.$type === 'boolean' && !['true', 'false'].includes(node.$value)).map(
     ([file, tokenPath]) => `${file}:${tokenPath}`,
   );
   assert.deepEqual(problems, []);
@@ -196,6 +240,30 @@ test('every brand file defines the same component tokens', () => {
   for (const file of rest) {
     assert.deepEqual(componentPaths(file), componentPaths(reference), `${file} differs from ${reference}`);
   }
+});
+
+// A token every brand defines means the same thing in every brand, so it carries
+// one description, in every brand file: the brand stylesheets document it, and a
+// reader (or an agent) on any brand reads the same rule. Only its value may differ.
+test('a published token defined in several brands carries the same description in each', () => {
+  const brandFiles = [...DATA.keys()].filter(file => file.startsWith(`brand${path.sep}`));
+  const byPath = new Map();
+  for (const file of brandFiles) {
+    for (const [tokenPath, node] of nodesOf(file)) {
+      if (isPublished(node) && !isAliasOnly(node, tokenPath)) {
+        byPath.set(tokenPath, [...(byPath.get(tokenPath) ?? []), [file, node.$description ?? '<missing>']]);
+      }
+    }
+  }
+  const ONE_DESCRIPTION = 1;
+  const disagrees = entries => new Set(entries.map(([, text]) => text)).size !== ONE_DESCRIPTION;
+  const problems = [...byPath]
+    .filter(([, entries]) => disagrees(entries))
+    .map(
+      ([tokenPath, entries]) =>
+        `${tokenPath}: ${entries.map(([file, text]) => `${file} ${text === '<missing>' ? 'has none' : 'differs'}`).join(', ')}`,
+    );
+  assert.deepEqual(problems, []);
 });
 
 // A brand's stroke scale picks a hairline raw from the dimension catalog; a
@@ -296,8 +364,8 @@ test('descriptions: every referenced token name resolves', () => {
 // studio.tokens.modify is set; a modifier, or a literal alpha, flattens it to a
 // hex. So every translucent surface takes its alpha from opacity.<role>, the
 // colour's last path segment (…weak.hover composites at opacity.hover), typed
-// opacity so Tokens Studio links it. Shadows keep a literal alpha: no opacity
-// token carries their amounts.
+// opacity so Tokens Studio links it. Shadows keep a literal alpha: no
+// opacity token carries their amounts.
 const RGBA_REF_RE = /^rgba\(\s*\{(?<color>[^}]+)\}\s*,\s*\{(?<alpha>[^}]+)\}\s*\)$/u;
 
 test('every translucent surface links its colour and its opacity token', () => {
@@ -312,11 +380,11 @@ test('every translucent surface links its colour and its opacity token', () => {
       }
       const translucentSurface =
         tokenPath.startsWith('color-surface.') && typeof node.$value === 'string' && node.$value.startsWith('rgba(');
-      const role = tokenPath.split('.').pop();
-      if (translucentSurface && RGBA_REF_RE.exec(node.$value)?.groups.alpha !== `opacity.${role}`) {
-        problems.push(`${file}:${tokenPath} is ${node.$value}, expected rgba({color}, {opacity.${role}})`);
-      } else if (translucentSurface && found.get(`opacity.${role}`)?.$type !== 'opacity') {
-        problems.push(`${file}:${tokenPath} composites at opacity.${role}, which must exist and be typed opacity`);
+      const alpha = `opacity.${tokenPath.split('.').pop()}`;
+      if (translucentSurface && RGBA_REF_RE.exec(node.$value)?.groups.alpha !== alpha) {
+        problems.push(`${file}:${tokenPath} is ${node.$value}, expected rgba({color}, {${alpha}})`);
+      } else if (translucentSurface && found.get(alpha)?.$type !== 'opacity') {
+        problems.push(`${file}:${tokenPath} composites at ${alpha}, which must exist and be typed opacity`);
       }
     }
   }

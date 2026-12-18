@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import { CODE_SYNTAX, withCodeSyntax } from './code-syntax.mjs';
 import { assertKnownAxesAndModes, delta, groupByBrand, viewportLayers } from './model/cascade.mjs';
-import { assertHex, byCategory, kindOf } from './model/kinds.mjs';
+import { assertGradient, assertHex, byCategory, kindOf } from './model/kinds.mjs';
 import { androidColor } from './platforms/android/colors.mjs';
 import { PLATFORMS } from './platforms/index.mjs';
 import { swiftColor } from './platforms/ios/colors.mjs';
@@ -27,7 +27,7 @@ import { buildPlatforms } from './selection.mjs';
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 
 const CATEGORIES = ['colors', 'dimensions', 'typography', 'elevation'];
-const KINDS = ['color', 'duration', 'length', 'opacity', 'shadow', 'stacking', 'typography'];
+const KINDS = ['color', 'duration', 'gradient', 'length', 'opacity', 'shadow', 'stacking', 'typography'];
 
 const platforms = buildPlatforms();
 const built = platform => ({ skip: !platforms.includes(platform) && `${platform} is not in tokens:build --platforms` });
@@ -111,7 +111,8 @@ test('withCodeSyntax: the built platforms name published atomic tokens only, not
     '  },',
     `  "color-surface": { "static": { "main": ${JSON.stringify(token('color', '{color.050}', { hidden: false }))} } },`,
     `  "spacing": { "layout": { "md": ${JSON.stringify(token('spacing', '16', { hidden: false }))} } },`,
-    `  "font": { "body": ${JSON.stringify(token('typography', {}, { hidden: false }))} }`,
+    `  "font": { "body": ${JSON.stringify(token('typography', {}, { hidden: false }))} },`,
+    `  "gradient": { "main": ${JSON.stringify(token('color', 'linear-gradient(90deg, {color.050} 0%, {color.100} 100%)', { hidden: false }))} }`,
     '}',
   ].join('\n');
   // The resolved (DTCG) types classify the token, not the Tokens Studio ones in the file.
@@ -119,6 +120,7 @@ test('withCodeSyntax: the built platforms name published atomic tokens only, not
     ['color-surface.static.main', 'color'],
     ['spacing.layout.md', 'dimension'],
     ['font.body', 'typography'],
+    ['gradient.main', 'color'],
   ]);
   const ctx = { platforms, viewportScoped: new Set(['spacing.layout.md']), types };
   const out = withCodeSyntax(raw, ctx);
@@ -133,6 +135,7 @@ test('withCodeSyntax: the built platforms name published atomic tokens only, not
     assert.equal(tree.spacing.layout.md.$extensions[CODE_SYNTAX].iOS, 'Fv.<Brand>.Dimensions.spacingLayoutMd(viewport)');
   }
   assert.equal(CODE_SYNTAX in tree.font.body.$extensions, false, 'a composite is a Figma style: no code syntax');
+  assert.equal(CODE_SYNTAX in tree.gradient.main.$extensions, false, 'a gradient is a Figma paint style: no code syntax');
   assert.equal(CODE_SYNTAX in tree.color['050'].$extensions, false, 'a stale entry on a hidden token is removed');
   assert.ok(out.indexOf('"050"') < out.indexOf('"100"'), 'number-like keys keep their order');
   assert.ok(out.endsWith('}'), 'no trailing newline is added');
@@ -157,6 +160,7 @@ test('kindOf: classifies every published kind, throws on a new one', () => {
   assert.equal(kindOf({ path: 'motion-duration.fast', type: 'number' }), 'duration');
   assert.equal(kindOf({ path: 'font.body.lg.default', type: 'typography' }), 'typography');
   assert.equal(kindOf({ path: 'elevation.raised', type: 'shadow' }), 'shadow');
+  assert.equal(kindOf({ path: 'gradient.ai.pulse', type: 'color' }), 'gradient');
   assert.throws(() => kindOf({ path: 'motion.duration.fast', type: 'duration' }), /unclassified/u);
   // Tokens Studio's own types never reach it: the tokens-studio preprocessor aligns them first.
   assert.throws(() => kindOf({ path: 'spacing.inset.md', type: 'spacing' }), /unclassified/u);
@@ -198,6 +202,14 @@ test('assertHex: accepts 6 and 8 digits, rejects keywords and refs', () => {
   assert.throws(() => assertHex('white', 't'), /expected a 6- or 8-digit hex/u);
   assert.throws(() => assertHex('{color.white}', 't'), /expected a 6- or 8-digit hex/u);
   assert.throws(() => assertHex('rgba(#FFFFFF, 0.5)', 't'), /expected a 6- or 8-digit hex/u);
+});
+
+test('assertGradient: accepts a resolved linear gradient, rejects unresolved stops and other shapes', () => {
+  const pulse = 'linear-gradient(110deg, #9DC1FB 0%, #1B6DF5 50%, #AC5DF7 100%)';
+  assert.equal(assertGradient(pulse, 't'), pulse);
+  assert.throws(() => assertGradient('linear-gradient(110deg, {color.blue.300} 0%, #1B6DF5 100%)', 't'), /a gradient stop is/u);
+  assert.throws(() => assertGradient('linear-gradient(110deg, white 0%, #1B6DF5 100%)', 't'), /a gradient stop is/u);
+  assert.throws(() => assertGradient('radial-gradient(#9DC1FB, #1B6DF5)', 't'), /expected linear-gradient/u);
 });
 
 test('androidColor: #RRGGBB gains FF, #RRGGBBAA reorders to #AARRGGBB', built('android'), () => {

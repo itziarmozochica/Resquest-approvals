@@ -1,15 +1,110 @@
-@use 'foundations' as foundations;
-@use '../ignt-button/tokens' as button;
+@use 'foundations/text-styles' as text-styles;
+
+// The trigger is the legacy `igntButton`, shared with 350+ templates. It takes the tokens of the
+// `ignt-button` brand variants through the knobs `igntButton` reads, set here so they reach only
+// this trigger. The host reads each knob from its ancestors first, so a consumer that sets one
+// above the dropdown still wins; `.ignt-dropdown` forwards it, which avoids a self-referencing var.
+$trigger-knobs: (
+  button-color-foreground-primary: var(--fv-button-color-content-primary),
+  button-color-foreground-primary-hover: var(--fv-button-color-content-primary),
+  button-color-foreground-primary-focus: var(--fv-button-color-content-primary),
+  button-color-background-primary: var(--fv-button-color-surface-primary-default),
+  button-color-background-primary-hover: var(--fv-button-color-surface-primary-hover),
+  button-color-background-primary-focus: var(--fv-button-color-surface-primary-default),
+  button-color-foreground-secondary: var(--fv-color-content-static-brand),
+  button-color-foreground-secondary-hover: var(--fv-color-content-static-brand),
+  button-color-foreground-secondary-focus: var(--fv-color-content-static-brand),
+  button-color-border-secondary: var(--fv-color-border-static-primary),
+  button-color-border-secondary-hover: var(--fv-color-border-static-primary),
+  button-color-border-secondary-focus: var(--fv-color-border-static-primary),
+  button-color-foreground-tertiary: var(--fv-color-content-static-brand),
+  button-color-foreground-tertiary-hover: var(--fv-color-content-static-brand),
+  button-color-foreground-tertiary-focus: var(--fv-color-content-static-brand),
+  button-color-background-tertiary-hover: var(--fv-color-surface-interactive-brand-weak-hover),
+  button-dimensions-border-radius: var(--fv-border-radius-button-lg),
+);
+
+:host {
+  @each $knob, $token in $trigger-knobs {
+    --ignt-dropdown-#{$knob}: var(--#{$knob}, #{$token});
+  }
+}
 
 .ignt-dropdown {
+  @each $knob, $token in $trigger-knobs {
+    --#{$knob}: var(--ignt-dropdown-#{$knob});
+  }
+
   position: relative;
   display: inline-block;
 
   &--fill {
     width: 100%;
   }
+
+  > .button {
+    position: relative;
+    gap: var(--fv-spacing-2xs);
+
+    &:focus-visible {
+      outline: var(--fv-focus-ring-outline);
+      outline-offset: var(--fv-focus-ring-outline-offset);
+      box-shadow: var(--fv-focus-ring-shadow);
+    }
+
+    // `:where()` keeps these at the specificity of `.ignt-dropdown > .button`, so the consumers that
+    // resize the trigger from an ancestor class still win.
+    &:where(.button--large) {
+      @include text-styles.fv-font-label-lg-strong;
+
+      height: auto;
+      min-height: var(--fv-size-xl);
+      padding-block: var(--fv-spacing-sm);
+      padding-inline: var(--fv-spacing-lg);
+    }
+
+    &:where(.button--small) {
+      @include text-styles.fv-font-label-md-strong;
+
+      height: auto;
+      min-height: var(--fv-size-md);
+      padding-block: var(--fv-spacing-2xs);
+      padding-inline: var(--fv-spacing-sm);
+    }
+
+    // Disabled keeps the rest look and dims it, as `ignt-button` does.
+    &:disabled {
+      opacity: var(--fv-opacity-disabled);
+
+      &.button--primary {
+        color: var(--fv-button-color-content-primary);
+        background-color: var(--fv-button-color-surface-primary-default);
+      }
+
+      &.button--secondary,
+      &.button--tertiary {
+        color: var(--fv-color-content-static-brand);
+        background-color: transparent;
+      }
+
+      &.button--secondary {
+        border-color: var(--fv-color-border-static-primary);
+      }
+    }
+  }
 }
 
+// Only the type selectors count here, (0,2,2) once scoped: above `igntButton`'s own rules, which
+// draw a 2px border, and below a consumer's `:host ::ng-deep .ignt-dropdown > .button`.
+div:where(.ignt-dropdown) > button:where(.button) {
+  border-width: var(--fv-border-width-sm);
+}
+
+div:where(.ignt-dropdown) > button:where(.button--secondary:not(:disabled):hover) {
+  background-color: var(--fv-color-surface-interactive-brand-weak-hover);
+}
+
+// The panel and its options take the `ignt-menu` tokens.
 .ignt-dropdown-content {
   position: absolute;
   top: 100%;
@@ -17,8 +112,9 @@
   z-index: 1000;
   display: flex;
   flex-direction: column;
-  width: foundations.$dimension-64;
-  margin-top: foundations.$space-1;
+  // No step of the size scale is 256px.
+  width: 16rem;
+  margin-top: var(--fv-spacing-2xs);
 
   &--align-right {
     left: auto;
@@ -30,88 +126,107 @@
     min-width: 0;
   }
 
+  // Options paint their hover and focus ring edge to edge, so the panel clips them to its corners.
+  ::ng-deep .wrapper-card {
+    overflow: hidden;
+    padding: var(--fv-spacing-2xs) 0;
+    background-color: var(--fv-color-surface-static-primary);
+    border-radius: var(--fv-border-radius-container-md);
+    box-shadow: var(--fv-elevation-floating);
+
+    &:not(.wrapper-card--borderless) {
+      border: var(--fv-border-width-sm) solid var(--fv-color-border-static-tertiary);
+    }
+  }
+
   &__container {
-    margin: foundations.$space-1-5 - foundations.$space-4;
     display: flex;
     flex-direction: column;
   }
 
   &__divider {
     align-self: stretch;
-    background-color: foundations.$color-border-main;
+    background-color: var(--fv-color-border-static-tertiary);
     flex-shrink: 0;
-    height: foundations.$size-px;
-    margin-block: foundations.$space-1;
-    margin-inline: foundations.$space-1-5;
+    height: var(--fv-border-width-sm);
+    margin-block: var(--fv-spacing-2xs);
   }
 
   .ignt-dropdown-option {
+    @include text-styles.fv-font-label-lg-default;
+
     display: flex;
-    gap: foundations.$space-2;
+    gap: var(--fv-spacing-2xs);
     align-items: center;
-    padding: foundations.$space-1-5;
-    background-color: transparent;
-    border: foundations.$size-px2 solid transparent;
+    padding: var(--fv-spacing-sm);
+    background-color: var(--fv-color-surface-static-primary);
+    border: 0;
+    cursor: pointer;
     text-decoration: none;
     white-space: nowrap;
     text-overflow: ellipsis;
     overflow: hidden;
 
-    &--hover-effect {
-      padding: foundations.$space-3 foundations.$space-1-5;
-      border-radius: foundations.$radii-2;
-      cursor: pointer;
-      transition: background-color 0.15s ease;
+    &:focus {
+      outline: none;
+    }
 
-      &:hover:not(:disabled) {
-        background-color: foundations.$color-background-primary-weak;
-      }
+    &:focus-visible,
+    &:hover {
+      background-color: var(--fv-color-surface-interactive-neutral-weak-hover);
+    }
+
+    // Options sit flush inside the panel, so the ring is drawn inside the edge.
+    &:focus-visible {
+      outline: var(--fv-focus-ring-inset-outline);
+      outline-offset: var(--fv-focus-ring-inset-outline-offset);
+      box-shadow: var(--fv-focus-ring-inset-shadow);
     }
 
     &__label {
       flex: 1;
-      color: foundations.$color-action-text-main;
-      font: foundations.$font-base-regular;
+      color: var(--fv-color-content-static-primary);
       text-align: left;
     }
 
     &--danger:not(:disabled) {
       .ignt-dropdown-option__label {
-        color: foundations.$color-action-text-danger;
+        color: var(--fv-color-content-static-danger);
+      }
+
+      &:focus-visible,
+      &:hover {
+        background-color: var(--fv-color-surface-interactive-danger-weak-hover);
       }
     }
 
+    // Disabled dims the rest look rather than repainting it.
     &--disabled {
       cursor: not-allowed;
-      opacity: 0.5;
+      opacity: var(--fv-opacity-disabled);
       pointer-events: none;
-
-      .ignt-dropdown-option__label {
-        color: foundations.$color-text-subtle;
-      }
     }
 
+    // Every glyph sits in the same box, so the labels line up whatever icon each option carries. The
+    // box is FontAwesome's fixed width (1.25em, 20px at the label size): the size scale has no 20px step.
     &__icon {
-      width: foundations.$dimension-5;
-      height: foundations.$dimension-5;
-      display: flex;
+      flex: none;
+      display: inline-flex;
       justify-content: center;
       align-items: center;
+      inline-size: 1.25em;
 
-      &--default {
-        color: foundations.$color-action-text-primary;
-      }
-
+      &--default,
       &--sharp {
-        color: foundations.$color-action-text-main;
+        color: var(--fv-color-content-static-primary);
       }
 
       &--danger {
-        color: foundations.$color-action-text-danger;
+        color: var(--fv-color-content-static-danger);
       }
 
       &--success {
-        color: foundations.$color-text-positive;
+        color: var(--fv-color-content-static-positive);
       }
     }
   }

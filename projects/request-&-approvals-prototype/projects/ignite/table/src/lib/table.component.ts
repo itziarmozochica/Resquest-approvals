@@ -7,107 +7,131 @@ import {
   contentChild,
   contentChildren,
   effect,
+  ElementRef,
   inject,
   input,
-  isDevMode,
   model,
   output,
   signal,
   TemplateRef,
 } from '@angular/core';
 
-import { IgntSkeletonBaseComponent } from '@ignite/legacy/components/ignt-skeleton/ignt-skeleton-base/ignt-skeleton-base.component';
-import { IgntSkeletonComponent } from '@ignite/legacy/components/ignt-skeleton/ignt-skeleton/ignt-skeleton.component';
-import { createAngularTable, flexRenderComponent, FlexRenderDirective } from '@tanstack/angular-table';
-import type {
-  ColumnDef,
-  ExpandedState,
-  Header,
-  PaginationState,
-  Row,
-  SortingState,
-  Table,
-  TableOptions,
-  Updater,
-} from '@tanstack/table-core';
+import { IgntPaginationComponent } from '@ignite/common/pagination';
+import { IgntSkeletonComponent } from '@ignite/common/skeleton';
+import { IgntTooltipDirective } from '@ignite/common/tooltip';
+import { createAngularTable, FlexRenderDirective } from '@tanstack/angular-table';
+import type { ColumnDef, ExpandedState, Header, Row, SortingState, Table, TableOptions } from '@tanstack/table-core';
 
 import { IgntMediaQueriesService } from '../../../common/src/lib/media-queries/media-queries.service';
 import { IgntTableActiveFiltersComponent } from './active-filters/table-active-filters.component';
+import { IgntTableColumnResizerComponent } from './column-resizer/ignt-table-column-resizer.component';
 import { IgntTableColumnComponent } from './column/table-column.component';
+import { IgntTableColumnsComponent } from './columns/ignt-table-columns.component';
 import { IgntTableFilterComponent } from './filter/ignt-table-filter.component';
+import { IgntTableFooterRowComponent } from './footer-row/table-footer-row.component';
+import { IgntTableLoadMoreComponent } from './load-more/table-load-more.component';
 import type {
   IgntTableCardRowView,
   IgntTableColumnMeta,
+  IgntTableColumnsConfig,
   IgntTableDesktopRowView,
   IgntTableFilterConfig,
   IgntTableHeaderGroupView,
   IgntTableHeaderView,
   IgntTableLayout,
+  IgntTableLoadMoreTrigger,
   IgntTablePageChangeEvent,
-  IgntTableParentCellView,
+  IgntTablePaginationMode,
   IgntTableParentRowContext,
   IgntTableRowData,
   IgntTableRowInteractionEvent,
   IgntTableSearchConfig,
   IgntTableSortChangeEvent,
 } from './models';
-import { IgntTablePaginationComponent } from './pagination/table-pagination.component';
 import { IgntTableParentRowLabelComponent } from './parent-row/table-parent-row-label.component';
 import { IgntTableParentRowComponent } from './parent-row/table-parent-row.component';
 import { IgntTableSearchComponent } from './search/ignt-table-search.component';
+import { IgntTableBulkActionComponent } from './selection/table-bulk-action.component';
+import { IgntTableBulkBarComponent } from './selection/table-bulk-bar.component';
+import { IgntTableSelectCheckboxComponent } from './selection/table-select-checkbox.component';
+import { createIgntTableSelection } from './selection/table-selection';
 import { IgntTableSortTriggerComponent } from './sort/ignt-table-sort-trigger.component';
-import { IgntTableCellOutletComponent } from './table-cell-outlet.component';
+import { tablePaginationTranslationsProvider } from './table-pagination-translations.provider';
+import { IgntTableRowActivationDirective } from './table-row-activation.directive';
+import { IgntTableScrollShadowDirective } from './table-scroll-shadow.directive';
 import { IgntTableTranslationsDirective } from './table-translations.directive';
-import { buildIgntTableCardRowView } from './utils/table-card-view.util';
+import { buildIgntTableCardRowViews } from './utils/table-card-view.util';
 import {
-  buildIgntTableCellContext,
   buildIgntTableDesktopCellView,
-  igntTableCellContent,
+  igntTableCachedTemplateCellRenderer,
   igntTableWidthStyleForColumnSize,
+  type IgntTableTemplateCellRendererCache,
 } from './utils/table-cell-view.util';
-import { buildIgntTableHeaderView } from './utils/table-header-view.util';
-import { buildIgntTableOptions } from './utils/table-options.util';
+import { igntTableColumnResizing } from './utils/table-column-resizing.util';
+import { igntTableColumnVisibility, igntTableManagedColumns } from './utils/table-column-visibility.util';
+import { igntTableColumnDefWithUserWidth } from './utils/table-column-width.util';
+import { registerIgntTableDevWarnings } from './utils/table-dev-warnings.util';
+import { createIgntTableFooter } from './utils/table-footer-view.util';
+import { buildIgntTableHeaderView, igntTableLinkLeadingResize } from './utils/table-header-view.util';
+import { countDataReplacements } from './utils/table-load-more.util';
+import { buildIgntTableOptions, igntTablePageIndexFromUpdater, igntTableServerSidePageCount } from './utils/table-options.util';
+import { igntTableEmitServerPageChange, igntTablePaginationState, igntTableResetPageOnSizeChange } from './utils/table-pagination.util';
 import {
   buildIgntTableDesktopRowViews,
   buildIgntTableParentCellViews,
+  igntTableCollapsedIdsFromState,
   igntTableExpandedIdsFromState,
+  igntTableExpandedStateExcept,
   igntTableExpandedStateFromIds,
   igntTableFlattenedRowIndex,
   igntTableFlattenedSubRowOffsets,
-  igntTableHasUnsupportedNesting,
   igntTableParentLabelColumnId,
   igntTableParentRowLabel,
+  resolveIgntTableParentCellSpans,
   resolveIgntTableParentCellTemplates,
   toggleIgntTableParentRow,
 } from './utils/table-parent-row-view.util';
-import { isSortingEqual, nextSortingFromUpdater } from './utils/table-sorting.util';
+import { focusIgntTableRow } from './utils/table-row-focus.util';
+import { igntTableDropHiddenSort, igntTableEmitServerSorting, isSortingEqual, nextSortingFromUpdater } from './utils/table-sorting.util';
+import { igntTableToolbarView } from './utils/table-toolbar.util';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[style.--ignt-table-min-width]': 'resizing.widths().minWidth', '[style.--ignt-table-width]': 'resizing.widths().width' },
   hostDirectives: [IgntTableTranslationsDirective],
   imports: [
     FlexRenderDirective,
     NgTemplateOutlet,
-    IgntSkeletonBaseComponent,
     IgntSkeletonComponent,
     IgntTableActiveFiltersComponent,
+    IgntTableBulkBarComponent,
+    IgntTableColumnResizerComponent,
+    IgntTableColumnsComponent,
     IgntTableFilterComponent,
-    IgntTablePaginationComponent,
+    IgntTableLoadMoreComponent,
+    IgntPaginationComponent,
     IgntTableParentRowLabelComponent,
     IgntTableSearchComponent,
+    IgntTableRowActivationDirective,
+    IgntTableScrollShadowDirective,
+    IgntTableSelectCheckboxComponent,
     IgntTableSortTriggerComponent,
+    IgntTooltipDirective,
   ],
+  providers: [tablePaginationTranslationsProvider],
   selector: 'ignt-table',
-  standalone: true,
   styleUrl: './table.component.scss',
   templateUrl: './table.component.html',
 })
 export class IgntTableComponent<TData extends IgntTableRowData> {
   readonly #translations = inject(IgntTableTranslationsDirective).translations;
   readonly #mediaQueriesService = inject(IgntMediaQueriesService);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** Table row data. With server-side pagination, this is the current page only. */
   readonly data = input.required<TData[]>();
+  /** Widths in pixels the user dragged columns to, by column id; owned by the host. Read only while `resizableColumns` is on. */
+  readonly columnWidths = model<Readonly<Record<string, number>>>({});
   /**
    * Ids of the expanded parents, owned by the host. Left unset, the table owns the expanded state:
    * parents start expanded and every new `data` reference expands them all again. Once set, parents
@@ -117,7 +141,21 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
    * or once they load empty.
    */
   readonly expandedRowIds = model<ReadonlySet<string> | undefined>(undefined);
+  /**
+   * Ids of the columns the user hid, owned by the host (persist it to keep the choice). The primary column, action
+   * columns and columns without a `key` are never hidden, and the table always keeps one column shown. The toolbar
+   * "Columns" button (`columnsConfig`) edits it.
+   */
+  readonly hiddenColumnIds = model<readonly string[]>([]);
   readonly pageIndex = model<number>(0);
+  /**
+   * Ids of the selected rows, keyed by `getRowId` (a nested child by `<parentId>.<index>`). Two-way bindable;
+   * left unbound, the table keeps its own selection.
+   */
+  readonly selectedRowIds = model<ReadonlySet<string> | undefined>(undefined);
+
+  /** Optional toolbar "Columns" button next to the filter; the user's choice lands in `hiddenColumnIds`. */
+  readonly columnsConfig = input<IgntTableColumnsConfig | null>(null);
 
   /** Optional toolbar filter: `sidePanelContent` / `sidePanelOptions` are passed to `ignt-table-filter`, which opens the side panel. */
   readonly filterConfig = input<IgntTableFilterConfig | null>(null);
@@ -129,10 +167,20 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
    */
   readonly getRowCanExpand = input<(item: TData) => boolean>();
 
-  /** Stable id of a top-level row, used to key its expanded state. Defaults to its position in `data`. */
+  /** Disables the selection checkbox of the rows it returns `false` for. On a nested table it is asked about child rows; a parent follows its children. */
+  readonly getRowCanSelect = input<(item: TData) => boolean>();
+
+  /**
+   * Stable id of a top-level row, keying a parent's expanded state and every custom cell's rendered
+   * view. Defaults to its position in `data`, where a `data` change rebuilds every custom cell; with it,
+   * a `data` change keeps the cells of the rows still present and only updates their inputs. On a nested
+   * table it names the parents: a child keeps its position under its parent as id.
+   */
   readonly getRowId = input<(item: TData, index: number) => string>();
   /** When true, the toolbar search grows to fill the row left of the actions instead of taking a fixed share of the grid. */
   readonly hasFullWidthSearch = input(false, { transform: booleanAttribute });
+  /** In `loadMore` mode, whether the host has another chunk to append: shows the "Load more" button. */
+  readonly hasMoreRows = input(false, { transform: booleanAttribute });
   /** Enable client-side pagination. On a table with nested rows a page holds `pageSize` parents with all their children, not `pageSize` rows. */
   readonly hasPagination = input(false, { transform: booleanAttribute });
   /** Enable server-side pagination; use with pageIndex, totalRowCount (for page count and "of Z"), and paginationChange. */
@@ -150,11 +198,36 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
   /** Responsive layout: auto (table, cards on mobile), table or card at every width. */
   readonly layout = input<IgntTableLayout>('auto');
 
+  /**
+   * What asks for the next chunk in `loadMore` mode.
+   * - `button` — only the "Load more" button (default).
+   * - `auto` — also the last row scrolling into view; the button stays as a fallback and shows the loading state.
+   */
+  readonly loadMoreTrigger = input<IgntTableLoadMoreTrigger>('button');
+
+  readonly maxBodyHeight = input<string>();
+
   /** Page size. */
   readonly pageSize = input<number>(10);
 
+  /**
+   * How rows are split.
+   * - `pages` — the pager of `hasPagination` / `hasServerSidePagination` (default).
+   * - `loadMore` — no pager: the host appends each chunk to `data`, sets `hasMoreRows` and handles `loadMore`.
+   *   `totalRowCount`, when set, turns "Showing N" into "Showing N of Z".
+   */
+  readonly paginationMode = input<IgntTablePaginationMode>('pages');
+  /** When true, the user widens or narrows a column by dragging its header edge. Table layout only. */
+  readonly resizableColumns = input(false, { transform: booleanAttribute });
+
   /** Optional toolbar search (`searchQuery` lives on this object; parent updates it from `searchChanged`). */
   readonly searchConfig = input<IgntTableSearchConfig | null>(null);
+
+  /**
+   * Adds a leading checkbox column. The header checkbox covers the rows of the current page, or the loaded rows
+   * in `loadMore` mode. Pair it with `getRowId`, which keys the selection and so keeps it across sort, search and paging.
+   */
+  readonly selectable = input(false, { transform: booleanAttribute });
 
   /** Controlled sorting state (TanStack: `[{ id, desc }]`). Empty = no sort. */
   readonly sorting = input<SortingState>([]);
@@ -171,29 +244,25 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
    */
   readonly subRows = input<Extract<keyof TData, string>>();
 
-  /** Total row count for "X - Y of Z" and server-side page count (`ceil(total / pageSize)`). Required when hasServerSidePagination is true. */
+  /**
+   * Total row count for "X - Y of Z" and server-side page count (`ceil(total / pageSize)`). Required when hasServerSidePagination is true.
+   * In `loadMore` mode, optional: it adds the total to the loaded count ("Showing 40 of 312").
+   */
   readonly totalRowCount = input<number | undefined>();
 
   /** Page count for TanStack manual pagination: `ceil(totalRowCount / pageSize)` (minimum 1). Client-side pagination uses TanStack built-in pagination row model instead. */
-  readonly #serverSidePageCount = computed(() => {
-    const total = this.totalRowCount();
-    const pageSize = this.pageSize();
-    if (pageSize <= 0) {
-      return 1;
-    }
-    if (total === undefined || total < 0) {
-      return 1;
-    }
-    return Math.max(1, Math.ceil(total / pageSize));
-  });
-  /** Emitted when the user clears all active filter pills. */
+  readonly #serverSidePageCount = computed(() => igntTableServerSidePageCount({ pageSize: this.pageSize(), total: this.totalRowCount() }));
+  /** Emitted when the user clears all active filter pills. The selection is cleared first, as the results change. */
   readonly filterClearAll = output();
 
-  /** Emitted when the filter side panel closes (re-emits `ignt-table-filter`’s close payload from `IgntDialogRef.closed$`). */
+  /** Emitted when the filter side panel closes (re-emits its close payload); a result, not a dismissal, clears the selection first. */
   readonly filterClosed = output<unknown>();
 
-  /** Emitted when the user removes one active filter pill. */
+  /** Emitted when the user removes one active filter pill. The selection is cleared first, as the results change. */
   readonly filterPillRemoved = output<{ id: string }>();
+
+  /** Emitted in `loadMore` mode once per "Load more" click, or once per loaded row count when `loadMoreTrigger` is `auto`: append the next chunk to `data`. */
+  readonly loadMore = output();
 
   /** Emitted when page changes (server-side). Payload pageIndex is 0-based. */
   readonly paginationChange = output<IgntTablePageChangeEvent>();
@@ -201,20 +270,33 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
   /** Emitted when a data row is activated (full row click / Enter / Space) while `interactiveRows` is true. */
   readonly rowInteraction = output<IgntTableRowInteractionEvent<TData>>();
 
-  /** Emitted after the search field value settles (debounced). */
+  /** Emitted after the search field value settles (debounced). The selection is cleared first, as the results change. */
   readonly searchChanged = output<string>();
 
   /** Emitted when sorting changes (server-side). Skip initial run like `paginationChange`. */
   readonly sortingChange = output<IgntTableSortChangeEvent>();
 
+  protected readonly bulkActions = contentChildren(IgntTableBulkActionComponent);
   protected readonly columnComponents = contentChildren(IgntTableColumnComponent);
   protected readonly parentRowComponent = contentChild(IgntTableParentRowComponent);
+  protected readonly footerRowComponent = contentChild(IgntTableFooterRowComponent);
   protected readonly parentRowTemplate = computed(() => this.parentRowComponent()?.rowTemplate());
+  protected readonly isLoadMoreMode = computed(() => this.paginationMode() === 'loadMore');
+  protected readonly dataReplacements = countDataReplacements(this.data);
   readonly #expandedState = signal<ExpandedState>(true);
+  readonly #collapsedRowIds = signal<ReadonlySet<string>>(new Set());
+  readonly #hasStableRowIds = computed(() => this.getRowId() !== undefined);
+  readonly #keepsExpansionOnAppend = computed(
+    () => this.isLoadMoreMode() && this.#hasStableRowIds() && this.expandedRowIds() === undefined,
+  );
+  readonly #parentRowIds = computed(() => this.data().map((item, index) => this.getRowId()?.(item, index) ?? String(index)));
   readonly #expanded = computed<ExpandedState>(() => {
     const expandedRowIds = this.expandedRowIds();
+    if (expandedRowIds !== undefined) return igntTableExpandedStateFromIds(expandedRowIds);
 
-    return expandedRowIds === undefined ? this.#expandedState() : igntTableExpandedStateFromIds(expandedRowIds);
+    return this.#keepsExpansionOnAppend()
+      ? igntTableExpandedStateExcept({ collapsedIds: this.#collapsedRowIds(), ids: this.#parentRowIds() })
+      : this.#expandedState();
   });
   /** Nested rows are active as soon as a sub-row key is given; the parent row template is optional. */
   readonly #hasNestedRows = computed(() => (this.subRows() ?? '') !== '');
@@ -225,43 +307,40 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
 
     return igntTableFlattenedSubRowOffsets({ data: this.data(), subRowsKey });
   });
+  readonly #templateCellRenderers: IgntTableTemplateCellRendererCache<TData> = new WeakMap();
   readonly #columnDefs = computed<ColumnDef<TData>[]>(() => {
-    const cols = this.columnComponents();
-    const defs = cols.map(col => {
-      const def = col.columnDef();
-      const meta = def.meta as IgntTableColumnMeta<TData> | undefined;
-      const cellTemplateRef = meta?.cellTemplateRef;
+    const columnWidths = this.columnWidths();
+    const resizable = this.resizableColumns();
+    const defs = this.columnComponents().map(col => {
+      const def = igntTableColumnDefWithUserWidth({ columnWidths, declared: col.columnDef(), resizable });
+      const cellTemplateRef = (def.meta as IgntTableColumnMeta<TData> | undefined)?.cellTemplateRef;
 
       if (cellTemplateRef) {
         return {
           ...def,
-          cell: (ctx: { row: Row<TData>; getValue: () => unknown }) =>
-            flexRenderComponent(IgntTableCellOutletComponent<TData>, {
-              inputs: {
-                context: buildIgntTableCellContext({
-                  getValue: ctx.getValue,
-                  index: this.#flattenedRowIndex(ctx.row),
-                  item: ctx.row.original,
-                }),
-                templateRef: cellTemplateRef,
-              },
-            }),
+          cell: igntTableCachedTemplateCellRenderer<TData>({
+            cache: this.#templateCellRenderers,
+            cellTemplateRef,
+            indexOf: row => igntTableFlattenedRowIndex({ offsets: this.#parentSubRowOffsets(), row }),
+          }),
         };
       }
       return def;
     });
     return defs as ColumnDef<TData>[];
   });
-  readonly #parentCellTemplates = computed(() =>
-    resolveIgntTableParentCellTemplates<TData>({ cells: this.parentRowComponent()?.cells() ?? [], columnDefs: this.#columnDefs() }),
-  );
   readonly #parentLabelColumnId = computed(() => igntTableParentLabelColumnId(this.#columnDefs()));
+  readonly #nestedLabelColumnId = computed(() => (this.#hasNestedRows() ? this.#parentLabelColumnId() : undefined));
+  protected readonly managedColumns = computed(() => igntTableManagedColumns(this.#columnDefs(), this.#nestedLabelColumnId()));
+  readonly #columnVisibility = computed(() =>
+    igntTableColumnVisibility({ columns: this.#columnDefs(), hiddenColumnIds: this.hiddenColumnIds() }, this.#nestedLabelColumnId()),
+  );
+  protected readonly appliedHiddenColumnIds = computed(() => Object.keys(this.#columnVisibility()));
+  readonly #parentCells = computed(() => {
+    const params = { cells: this.parentRowComponent()?.cells() ?? [], columnDefs: this.#columnDefs() };
+    return { spans: resolveIgntTableParentCellSpans<TData>(params), templates: resolveIgntTableParentCellTemplates<TData>(params) };
+  });
   readonly #clientPageIndex = signal(0);
-  /** Last page index (used to detect changes and skip emitting on initial run). */
-  readonly #lastPageIndex = signal<number | undefined>(undefined);
-  /** Last sorting state (used to detect changes and skip emitting on initial run). */
-  readonly #lastSorting = signal<SortingState | undefined>(undefined);
-  readonly #prevPageSize = signal<number | undefined>(undefined);
   readonly #sortingState = signal<SortingState>([]);
   readonly #hasSortableColumns = computed(() => this.#columnDefs().some(def => def.enableSorting === true));
   #cachedTableColumnSignature = '';
@@ -273,22 +352,47 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
 
     return this.#mediaQueriesService.isMobile();
   });
+  /** Table options for TanStack Table; recomputes when data, pagination, or sorting inputs change. */
+  readonly #tableOptions = computed<TableOptions<TData>>(() =>
+    buildIgntTableOptions<TData>({
+      clientPageIndex: this.#clientPageIndex(),
+      columns: this.#columnDefs(),
+      columnVisibility: this.#columnVisibility(),
+      data: this.data(),
+      expanded: this.#expanded(),
+      expandedRowIds: this.expandedRowIds(),
+      getRowCanExpand: this.getRowCanExpand(),
+      getRowId: this.getRowId(),
+      nested: this.#hasNestedRows(),
+      pageIndex: this.pageIndex(),
+      pageSize: this.pageSize(),
+      pagination: this.hasPagination() && !this.isLoadMoreMode(),
+      serverSidePageCount: this.#serverSidePageCount(),
+      serverSidePagination: this.hasServerSidePagination() && !this.isLoadMoreMode(),
+      serverSideSorting: this.hasServerSideSorting(),
+      sorting: this.#sortingState(),
+      sortingEnabled: this.#hasSortableColumns(),
+      subRowsKey: this.subRows(),
+      onClientPaginationChange: updater => {
+        this.#clientPageIndex.set(igntTablePageIndexFromUpdater({ current: this.#clientPageIndex(), pageSize: this.pageSize(), updater }));
+      },
+      onExpandedChange: updater => {
+        this.#applyExpanded(typeof updater === 'function' ? updater(this.#expanded()) : updater);
+      },
+      onServerPaginationChange: updater => {
+        this.pageIndex.set(igntTablePageIndexFromUpdater({ current: this.pageIndex(), pageSize: this.pageSize(), updater }));
+      },
+      onSortingChange: updater => {
+        this.#applySorting(nextSortingFromUpdater(this.#sortingState(), updater));
+      },
+    }),
+  );
+
   protected readonly table = computed<Table<TData> | null>(() => {
     const defs = this.#columnDefs();
-    this.data();
-    this.#sortingState();
+    this.#tableOptions();
     this.sorting();
-    this.pageIndex();
-    this.#clientPageIndex();
-    this.pageSize();
-    this.hasPagination();
-    this.hasServerSidePagination();
-    this.hasServerSideSorting();
     this.totalRowCount();
-    this.subRows();
-    this.getRowId();
-    this.getRowCanExpand();
-    this.#expanded();
     if (defs.length === 0) {
       this.#cachedTableInstance = null;
       this.#cachedTableColumnSignature = '';
@@ -306,24 +410,20 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
 
   /** Resolved translation: empty state message. */
   protected readonly emptyMessage = computed(() => this.#translations().emptyMessage);
-
   /** `role="button"` on rows when `interactiveRows` is enabled. */
   protected readonly rowInteractiveRole = computed(() => (this.interactiveRows() ? 'button' : null));
+
   /** `tabindex="0"` on rows when `interactiveRows` is enabled. */
   protected readonly rowInteractiveTabIndex = computed(() => (this.interactiveRows() ? 0 : null));
 
   /** Pagination state when table and pagination are active; null otherwise. */
-  protected readonly paginationState = computed<{
-    pageIndex: number;
-    pageSize: number;
-    totalRows: number;
-  } | null>(() => {
-    const table = this.table();
-    if (!table || (!this.hasPagination() && !this.hasServerSidePagination())) return null;
-    const pag = table.getState().pagination;
-    const totalRows = this.totalRowCount() ?? table.getRowCount();
-    return { pageIndex: pag.pageIndex, pageSize: pag.pageSize, totalRows };
-  });
+  protected readonly paginationState = computed(() =>
+    igntTablePaginationState({
+      paginated: !this.isLoadMoreMode() && (this.hasPagination() || this.hasServerSidePagination()),
+      table: this.table(),
+      totalRowCount: this.totalRowCount(),
+    }),
+  );
 
   /**
    * Pre-computed card row views for template (avoids method calls in card loop).
@@ -331,86 +431,63 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
    * whatever the desktop parent rows are collapsed to.
    */
   protected readonly cardRowsData = computed<IgntTableCardRowView<TData>[]>(() => {
+    this.#columnVisibility();
     const table = this.table();
     if (!table || !this.isCardView()) return [];
-    const nested = this.#hasNestedRows();
-    const rows = nested ? table.getPreExpandedRowModel().flatRows.filter(row => row.depth > 0) : table.getRowModel().rows;
-    const expandedRowIds = this.expandedCardRowIds();
-    const translations = this.#translations();
-
-    return rows.map((row, index) =>
-      buildIgntTableCardRowView({
-        dataRowIndex: nested ? index : row.index,
-        expandedRowIds,
-        row,
-        translations,
-        getCellContent: cell => igntTableCellContent(cell),
-      }),
-    );
+    return buildIgntTableCardRowViews({
+      expandedRowIds: this.expandedCardRowIds(),
+      keepCustomViews: this.#hasStableRowIds(),
+      nested: this.#hasNestedRows(),
+      table,
+      translations: this.#translations(),
+    });
   });
-
-  /** Pre-computed desktop header group views for template. */
+  /** Pre-computed desktop header group views for template, none in the card view. */
   protected readonly headerGroupViews = computed<IgntTableHeaderGroupView<TData>[]>(() => {
     this.#sortingState();
+    this.#columnVisibility();
     const table = this.table();
-    if (!table) return [];
+    // The card view renders no header, so it has none: a drag its handles started ends with them.
+    if (!table || this.isCardView()) return [];
     return table.getHeaderGroups().map(headerGroup => ({
-      headers: headerGroup.headers.map(header => this.#buildHeaderView(header)),
+      headers: igntTableLinkLeadingResize(headerGroup.headers.map(header => this.#buildHeaderView(header))),
       id: headerGroup.id,
     }));
   });
 
+  /** Header views of the first header group, for skeleton row cells (desktop loading). */
+  protected readonly skeletonDesktopHeaderViews = computed(() => this.headerGroupViews()[0]?.headers ?? []);
+
+  /** The drag in progress and the table widths that follow it. */
+  protected readonly resizing = igntTableColumnResizing({ headers: this.skeletonDesktopHeaderViews, resizable: this.resizableColumns });
+
   /** Pre-computed desktop table row views (body cells) for template. */
   protected readonly desktopRowsData = computed<IgntTableDesktopRowView<TData>[]>(() => {
     this.#sortingState();
+    this.#columnVisibility();
     const table = this.table();
     if (!table) return [];
-    const parentCellTemplates = this.#parentCellTemplates();
+    const { spans, templates } = this.#parentCells();
+    const keepCustomViews = this.#hasStableRowIds();
 
     return buildIgntTableDesktopRowViews({
-      hasParentCells: parentCellTemplates.size > 0,
+      hasParentCells: templates.size > 0,
       nested: this.#hasNestedRows(),
       rows: table.getRowModel().rows,
-      buildCellView: cell => buildIgntTableDesktopCellView(cell),
-      buildParentCellViews: row => this.#buildParentCellViews(row, parentCellTemplates),
+      buildCellView: cell => buildIgntTableDesktopCellView({ cell, keepCustomViews }),
+      buildParentCellViews: row =>
+        buildIgntTableParentCellViews({
+          labelColumnId: this.#parentLabelColumnId(),
+          // The projected parent row component is not generic, so its template is declared against the base row type.
+          labelTemplate: this.parentRowTemplate() as TemplateRef<IgntTableParentRowContext<TData>> | undefined,
+          row,
+          spans,
+          templates,
+          widthStyleFromColumnSize: igntTableWidthStyleForColumnSize,
+        }),
       parentLabelOf: row => igntTableParentRowLabel({ labelColumnId: this.#parentLabelColumnId(), row }),
     });
   });
-
-  /** Table options for TanStack Table; recomputes when data, pagination, or sorting inputs change. */
-  readonly #tableOptions = computed<TableOptions<TData>>(() =>
-    buildIgntTableOptions<TData>({
-      clientPageIndex: this.#clientPageIndex(),
-      columns: this.#columnDefs(),
-      data: this.data(),
-      expanded: this.#expanded(),
-      expandedRowIds: this.expandedRowIds(),
-      getRowCanExpand: this.getRowCanExpand(),
-      getRowId: this.getRowId(),
-      nested: this.#hasNestedRows(),
-      pageIndex: this.pageIndex(),
-      pageSize: this.pageSize(),
-      pagination: this.hasPagination(),
-      serverSidePageCount: this.#serverSidePageCount(),
-      serverSidePagination: this.hasServerSidePagination(),
-      serverSideSorting: this.hasServerSideSorting(),
-      sorting: this.#sortingState(),
-      sortingEnabled: this.#hasSortableColumns(),
-      subRowsKey: this.subRows(),
-      onClientPaginationChange: updater => {
-        this.#clientPageIndex.set(this.#nextPageIndexFromUpdater(this.#clientPageIndex(), updater));
-      },
-      onExpandedChange: updater => {
-        this.#applyExpanded(typeof updater === 'function' ? updater(this.#expanded()) : updater);
-      },
-      onServerPaginationChange: updater => {
-        this.pageIndex.set(this.#nextPageIndexFromUpdater(this.pageIndex(), updater));
-      },
-      onSortingChange: updater => {
-        this.#applySorting(nextSortingFromUpdater(this.#sortingState(), updater));
-      },
-    }),
-  );
 
   /** Desktop table rows from row model; empty when no table. */
   protected readonly tableRows = computed<Row<TData>[]>(() => this.table()?.getRowModel().rows ?? []);
@@ -422,10 +499,7 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
   protected readonly isEmptyCardList = computed(() => this.cardRowsData().length === 0);
 
   /** Colspan for the empty-state cell in desktop table. */
-  protected readonly emptyColSpan = computed(() => this.table()?.getHeaderGroups()[0]?.headers?.length ?? 1);
-
-  /** Header views of the first header group, for skeleton row cells (desktop loading). */
-  protected readonly skeletonDesktopHeaderViews = computed(() => this.headerGroupViews()[0]?.headers ?? []);
+  protected readonly emptyColSpan = computed(() => (this.headerGroupViews()[0]?.headers.length ?? 1) + (this.selectable() ? 1 : 0));
 
   /** Row indices for desktop skeleton (3 rows). */
   protected readonly skeletonDesktopRowIndices: readonly number[] = [0, 1, 2];
@@ -440,39 +514,51 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
    */
   protected readonly showPagination = computed(() => {
     const state = this.paginationState();
-    if (!state || state.totalRows <= 0) {
-      return false;
-    }
+    if (!state || state.totalRows <= 0) return false;
     return !(this.isCardView() && this.#hasNestedRows() && !this.hasServerSidePagination());
   });
 
   /** Pagination state when visible; null when hidden. */
   protected readonly visiblePaginationState = computed(() => (this.showPagination() ? this.paginationState() : null));
 
-  protected readonly searchVisible = computed(() => {
-    const config = this.searchConfig();
-    return Boolean(config && config.isVisible !== false);
+  protected readonly selection = createIgntTableSelection<TData>({
+    canSelect: this.getRowCanSelect,
+    cardRows: this.cardRowsData,
+    desktopRows: this.desktopRowsData,
+    isCardView: this.isCardView,
+    labelColumnId: this.#parentLabelColumnId,
+    selectable: this.selectable,
+    selected: this.selectedRowIds,
+    translations: this.#translations,
   });
 
-  protected readonly filterDisabled = computed(() => this.filterConfig()?.isDisabled ?? false);
-  protected readonly filterIsActive = computed(() => this.filterConfig()?.isActive ?? false);
-  protected readonly filterVisible = computed(() => {
-    const config = this.filterConfig();
-    return Boolean(config && config.isVisible !== false);
-  });
+  protected readonly toolbar = computed(() =>
+    igntTableToolbarView({
+      columnsConfig: this.columnsConfig(),
+      filterConfig: this.filterConfig(),
+      paginationVisible: this.visiblePaginationState() !== null,
+      searchConfig: this.searchConfig(),
+    }),
+  );
   protected readonly filterSidePanelContent = computed(() => this.filterConfig()?.sidePanelContent ?? null);
   protected readonly filterSidePanelOptions = computed(() => this.filterConfig()?.sidePanelOptions ?? null);
-  protected readonly selectedPills = computed(() => this.filterConfig()?.appliedFilters ?? []);
-  protected readonly showActiveFilters = computed(() => this.selectedPills().length > 0);
 
-  protected readonly toolbarActionsVisible = computed(() => this.visiblePaginationState() !== null || this.filterVisible());
+  /** Skeleton in place of the rows while loading, except under rows already loaded in `loadMore` mode, which stay put. */
+  protected readonly showsSkeleton = computed(() => this.isLoading() && !(this.isLoadMoreMode() && this.data().length > 0));
 
-  /** Toolbar: search, pagination, and/or filter. */
-  protected readonly showToolbar = computed(() => this.searchVisible() || this.toolbarActionsVisible());
+  protected readonly footer = createIgntTableFooter<TData>({
+    columnDefs: this.#columnDefs,
+    footerRow: this.footerRowComponent,
+    isCardListEmpty: this.isEmptyCardList,
+    isTableEmpty: this.isEmptyTable,
+    selectable: this.selectable,
+    showsSkeleton: this.showsSkeleton,
+    table: this.table,
+  });
 
   /** Desktop tbody state: skeleton rows, empty message, or data rows. */
   protected readonly desktopBodyMode = computed<'skeleton' | 'empty' | 'data'>(() => {
-    if (this.isLoading()) return 'skeleton';
+    if (this.showsSkeleton()) return 'skeleton';
     if (this.isEmptyTable()) return 'empty';
     return 'data';
   });
@@ -485,71 +571,40 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
       this.data();
       this.#expandedState.set(true);
     });
-    effect(() => {
-      const subRowsKey = this.subRows();
-      if (!isDevMode() || subRowsKey === undefined || !igntTableHasUnsupportedNesting({ data: this.data(), subRowsKey })) return;
-      console.warn(
-        `[ignt-table] "${subRowsKey}" nests more than one level deep. Only the first level renders as parent rows: deeper rows appear as siblings of their parent, with no toggle and no distinct index. Flatten the data to one level.`,
-      );
+    registerIgntTableDevWarnings<TData>({
+      columnComponents: this.columnComponents,
+      data: this.data,
+      hasNestedRows: this.#hasNestedRows,
+      hasStableRowIds: this.#hasStableRowIds,
+      isCardView: this.isCardView,
+      keysByPosition: this.#keysByPosition,
+      loadsChildrenOnDemand: computed(() => this.getRowCanExpand() !== undefined),
+      selectable: this.selectable,
+      subRows: this.subRows,
     });
-    effect(() => {
-      if (!isDevMode() || !this.#keysByPosition()) return;
-      console.warn(
-        '[ignt-table] [expandedRowIds] is set without [getRowId], so expanded parents are keyed by their position in `data`: a reload that reorders or inserts parents expands the wrong ones. Give each parent a stable id with [getRowId].',
-      );
-    });
-    effect(() => {
-      if (!isDevMode() || !this.#hasNestedRows() || this.getRowCanExpand() === undefined || !this.isCardView()) return;
-      console.warn(
-        '[ignt-table] [getRowCanExpand] is set on a table rendering cards. The card layout has no parent rows to expand, so children loaded on expand never arrive and the list stays empty. Set layout="table" on a table that loads its children on demand.',
-      );
-    });
-    effect(() => {
-      if (!isDevMode()) return;
-      const templatedSortable = this.columnComponents().filter(column => column.sortable() && column.headerTemplate() !== undefined);
-      if (templatedSortable.length === 0) return;
-      console.warn(
-        `[ignt-table] ${templatedSortable
-          .map(column => `"${column.header()}"`)
-          .join(
-            ', ',
-          )} declare both [sortable] and igntTableHeaderTemplate. The sort button renders the header string, and the template is ignored: focusable content inside a button is invalid HTML, and a click on it would also toggle the sort. Drop one of the two.`,
-      );
-    });
-    effect(() => {
-      const current = this.pageSize();
-      const prev = this.#prevPageSize();
-      this.#prevPageSize.set(current);
-      if (prev !== undefined && prev !== current) {
+    igntTableResetPageOnSizeChange({
+      pageSize: this.pageSize,
+      reset: () => {
         if (this.hasPagination()) this.#clientPageIndex.set(0);
         if (this.hasServerSidePagination()) this.pageIndex.set(0);
-      }
+      },
     });
-    effect(() => {
-      if (!this.hasServerSidePagination()) return;
-      const idx = this.pageIndex();
-      const last = this.#lastPageIndex();
-      if (last === undefined) {
-        this.#lastPageIndex.set(idx);
-        return;
-      }
-      if (idx === last) return;
-      this.#lastPageIndex.set(idx);
-      this.expandedCardRowIds.set(new Set());
-      this.paginationChange.emit({ pageIndex: idx });
+    igntTableEmitServerPageChange({
+      enabled: this.hasServerSidePagination,
+      pageIndex: this.pageIndex,
+      emit: pageIndex => {
+        this.expandedCardRowIds.set(new Set());
+        this.paginationChange.emit({ pageIndex });
+      },
     });
-    effect(() => {
-      if (!this.hasServerSideSorting()) return;
-      const current = this.#sortingState();
-      const last = this.#lastSorting();
-      if (last === undefined) {
-        this.#lastSorting.set(current);
-        return;
-      }
-      if (isSortingEqual(current, last)) return;
-      this.#lastSorting.set(current);
-      this.sortingChange.emit({ sorting: current });
+    igntTableEmitServerSorting({
+      enabled: this.hasServerSideSorting,
+      sorting: this.#sortingState,
+      emit: sorting => {
+        this.sortingChange.emit({ sorting });
+      },
     });
+    igntTableDropHiddenSort({ apply: this.#applySorting.bind(this), sorting: this.#sortingState, visibility: this.#columnVisibility });
   }
 
   protected ariaLabelForDataRow(rowIndex: number): string {
@@ -557,18 +612,24 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
   }
 
   /**
-   * Handles pointer and keyboard activation for a row. Emits `rowInteraction` when `interactiveRows` is true.
+   * Emits `rowInteraction` for a row activated by pointer or keyboard (Enter/Space) while `interactiveRows` is true.
    * Nested controls (buttons, links, etc.) should call `stopPropagation()` on `click` and `keydown` (Enter/Space) so the row does not also activate.
    */
-  protected emitRowInteractionIfAllowed(event: MouseEvent | KeyboardEvent, row: Row<TData>): void {
-    if (!this.interactiveRows()) return;
-    if (event instanceof KeyboardEvent) {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-    }
+  protected emitRowInteraction(event: MouseEvent | KeyboardEvent, row: Row<TData>): void {
     if (event instanceof KeyboardEvent) {
       event.preventDefault();
     }
-    this.rowInteraction.emit({ index: this.#flattenedRowIndex(row), item: row.original, originalEvent: event });
+    const index = igntTableFlattenedRowIndex({ offsets: this.#parentSubRowOffsets(), row });
+    this.rowInteraction.emit({ index, item: row.original, originalEvent: event });
+  }
+
+  protected focusFirstNewRow(rowIndex: number): void {
+    focusIgntTableRow({ host: this.#host.nativeElement, offsets: this.isCardView() ? this.#parentSubRowOffsets() : undefined, rowIndex });
+  }
+
+  /** Stores the width the user dragged a column to; the host persists `columnWidths` if it wants it kept. */
+  protected onColumnResized(columnId: string, width: number): void {
+    this.columnWidths.set({ ...this.columnWidths(), [columnId]: width });
   }
 
   protected onPaginationPageChange(direction: 'previous' | 'next', table: Table<TData>): void {
@@ -587,14 +648,12 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
   }
 
   /**
-   * Expands or collapses a parent row on pointer and keyboard (Enter/Space) activation.
-   * Controls inside the parent row template should call `stopPropagation()` so they do not also toggle it.
+   * Expands or collapses a parent row activated by pointer or keyboard (Enter/Space); `igntTableRowActivation`
+   * only fires while the parent is expandable. Controls inside the parent row template should call
+   * `stopPropagation()` so they do not also toggle it.
    */
-  protected toggleParentRowOnActivation(event: MouseEvent | KeyboardEvent, row: Row<TData>): void {
-    if (!row.getCanExpand()) return;
-
+  protected toggleParentRow(event: MouseEvent | KeyboardEvent, row: Row<TData>): void {
     if (event instanceof KeyboardEvent) {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
       event.preventDefault();
     }
     toggleIgntTableParentRow(row);
@@ -602,6 +661,12 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
 
   /** Stores the next expanded state where it lives: the host's `expandedRowIds` when it set one, the table otherwise. */
   #applyExpanded(next: ExpandedState): void {
+    if (this.#keepsExpansionOnAppend()) {
+      this.#collapsedRowIds.set(
+        igntTableCollapsedIdsFromState({ collapsedIds: this.#collapsedRowIds(), ids: this.#parentRowIds(), state: next }),
+      );
+      return;
+    }
     const current = this.expandedRowIds();
     if (current === undefined) {
       this.#expandedState.set(next);
@@ -621,36 +686,10 @@ export class IgntTableComponent<TData extends IgntTableRowData> {
   #buildHeaderView(header: Header<TData, unknown>): IgntTableHeaderView<TData> {
     return buildIgntTableHeaderView({
       header,
+      resizable: this.resizableColumns(),
       widthStyleFromColumnSize: igntTableWidthStyleForColumnSize,
+      resizeColumnAriaLabel: column => this.#translations().resizeColumnAriaLabel(column),
       sortColumnAriaLabel: params => this.#translations().sortColumnAriaLabel(params),
     });
-  }
-
-  #buildParentCellViews(
-    row: Row<TData>,
-    templates: Map<string, TemplateRef<IgntTableParentRowContext<TData>>>,
-  ): IgntTableParentCellView<TData>[] {
-    return buildIgntTableParentCellViews({
-      labelColumnId: this.#parentLabelColumnId(),
-      // The projected parent row component is not generic, so its template is declared against the base row type.
-      labelTemplate: this.parentRowTemplate() as TemplateRef<IgntTableParentRowContext<TData>> | undefined,
-      row,
-      templates,
-      widthStyleFromColumnSize: igntTableWidthStyleForColumnSize,
-    });
-  }
-
-  #flattenedRowIndex(row: Row<TData>): number {
-    return igntTableFlattenedRowIndex({ offsets: this.#parentSubRowOffsets(), row });
-  }
-
-  /**
-   * Resolves TanStack's pagination updater (function or next state) to the next page index.
-   * Used by both server-side (pageIndex model) and client-side (#clientPageIndex) handlers.
-   */
-  #nextPageIndexFromUpdater(currentPageIndex: number, updater: Updater<PaginationState>): number {
-    const current: PaginationState = { pageIndex: currentPageIndex, pageSize: this.pageSize() };
-    const next = typeof updater === 'function' ? updater(current) : updater;
-    return next.pageIndex;
   }
 }

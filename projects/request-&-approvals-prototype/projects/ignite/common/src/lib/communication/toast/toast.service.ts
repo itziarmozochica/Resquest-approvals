@@ -40,11 +40,11 @@ const DEFAULT_DURATION_MS_BY_SENTIMENT: Record<IgntToastSentiment, number> = {
  * - A message that is not tied to the surrounding page content and can disappear on its own
  *
  * ### When NOT to use
- * - A persistent state, warning, or confirmation tied to the surrounding content → use [Alert](?path=/docs/components-communication-alert--docs) instead.
- * - A single inline field validation message → use [FieldError](?path=/docs/components-fields-field-error--docs) instead.
+ * - A persistent state, warning, or confirmation tied to the surrounding content → use [Alert](?path=/docs/components-alert--docs) instead.
+ * - A single inline field validation message → use the error text of [Form Field](?path=/docs/components-form-field--docs) instead.
  *
  * ### Related
- * - [Alert](?path=/docs/components-communication-alert--docs) — persistent, content-tied messaging instead of a transient notification
+ * - [Alert](?path=/docs/components-alert--docs) — persistent, content-tied messaging instead of a transient notification
  *
  * The first `show()` creates a single `IgntToastOutletComponent`, appends it to `document.body` and promotes it to
  * the browser top layer through the native Popover API, so toasts render above every containing block and every

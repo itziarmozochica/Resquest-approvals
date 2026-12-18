@@ -1,0 +1,219 @@
+@use 'foundations/text-styles' as text-styles;
+
+:host {
+  display: block;
+}
+
+.ignt-calendar-month-grid__table {
+  table-layout: fixed;
+  inline-size: calc(7 * (var(--fv-size-touch-target-recommended) + 2 * var(--fv-spacing-2xs)));
+  max-inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+
+  tbody::before {
+    content: '';
+    display: table-row;
+    block-size: var(--fv-spacing-md);
+  }
+}
+
+.ignt-calendar-month-grid__weekday {
+  padding-block: var(--fv-spacing-sm);
+  padding-inline: 0;
+  border-block-end: var(--fv-border-width-sm) solid var(--fv-color-border-static-secondary);
+  color: var(--fv-color-content-static-secondary);
+  text-align: center;
+
+  @include text-styles.fv-font-body-md-default;
+}
+
+// The table is seven touch targets wide and narrows with its container, the day buttons shrinking with it.
+// The cell keeps a 2xs margin around the button, so two buttons sit 2 × 2xs apart and a range band can fill the gap.
+.ignt-calendar-month-grid__day {
+  position: relative;
+  padding: var(--fv-spacing-2xs);
+  color: var(--fv-color-content-static-primary);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  &[aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+}
+
+.ignt-calendar-month-grid__day-button {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  max-inline-size: var(--fv-size-touch-target-recommended);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  border: var(--fv-border-width-xs) solid var(--fv-color-border-static-secondary);
+  border-radius: var(--fv-border-radius-container-sm);
+  color: inherit;
+
+  @include text-styles.fv-font-label-lg-default;
+
+  // Hover keeps the rest look (border and text) and adds the weak hover fill; only a picked day turns dark.
+  .ignt-calendar-month-grid__day:hover:not([aria-disabled='true']) & {
+    background-color: var(--fv-color-surface-interactive-neutral-weak-hover);
+  }
+
+  .ignt-calendar-month-grid__day:focus-visible & {
+    outline: var(--fv-focus-ring-inset-outline);
+    outline-offset: var(--fv-focus-ring-inset-outline-offset);
+    box-shadow: var(--fv-focus-ring-inset-shadow);
+  }
+}
+
+// Only the days of the month carry the border: an outside day keeps the secondary text and still reacts to the pointer,
+// and an unavailable day adds a lighter text and a strike.
+.ignt-calendar-month-grid__day--outside {
+  color: var(--fv-color-content-static-secondary);
+
+  .ignt-calendar-month-grid__day-button {
+    border-color: transparent;
+  }
+}
+
+.ignt-calendar-month-grid__day--today .ignt-calendar-month-grid__day-button {
+  border-width: var(--fv-border-width-sm);
+  border-color: var(--fv-color-border-interactive-neutral-default);
+
+  @include text-styles.fv-font-label-lg-strong;
+}
+
+.ignt-calendar-month-grid__day--unavailable {
+  color: var(--fv-color-content-static-tertiary);
+
+  .ignt-calendar-month-grid__day-button {
+    border-color: transparent;
+    background-color: transparent;
+    text-decoration: line-through;
+  }
+}
+
+.ignt-calendar-month-grid__day--selected {
+  &,
+  &:hover:not([aria-disabled='true']) {
+    .ignt-calendar-month-grid__day-button {
+      border-color: transparent;
+      background-color: var(--fv-color-surface-interactive-neutral-strong-selected);
+      color: var(--fv-color-content-static-on-inverse);
+    }
+  }
+}
+
+// A range band runs behind the day buttons and through the margins between them, so a range reads as one strip.
+.ignt-calendar-month-grid__day--in-range,
+.ignt-calendar-month-grid__day--in-preview,
+.ignt-calendar-month-grid__day--range-start:not(.ignt-calendar-month-grid__day--range-end),
+.ignt-calendar-month-grid__day--range-end:not(.ignt-calendar-month-grid__day--range-start) {
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: var(--fv-spacing-2xs);
+    inset-inline: 0;
+    background-color: var(--fv-color-surface-interactive-neutral-weak-selected);
+  }
+}
+
+// Same selectors as the band above, so the half band wins over its `inset-inline: 0`.
+.ignt-calendar-month-grid__day--range-start:not(.ignt-calendar-month-grid__day--range-end)::before {
+  inset-inline-start: 50%;
+}
+
+.ignt-calendar-month-grid__day--range-end:not(.ignt-calendar-month-grid__day--range-start)::before {
+  inset-inline-end: 50%;
+}
+
+.ignt-calendar-month-grid__day--in-range .ignt-calendar-month-grid__day-button {
+  border-color: transparent;
+}
+
+.ignt-calendar-month-grid__day--in-preview {
+  &::before {
+    background-color: var(--fv-color-surface-interactive-neutral-weak-hover);
+  }
+
+  .ignt-calendar-month-grid__day-button {
+    border-color: transparent;
+  }
+}
+
+// The ends of a preview take half the band, so it joins the day picked first and stops at the middle of the hovered day.
+.ignt-calendar-month-grid__day--preview-start,
+.ignt-calendar-month-grid__day--preview-end {
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: var(--fv-spacing-2xs);
+    inset-inline: 0;
+    background-color: var(--fv-color-surface-interactive-neutral-weak-hover);
+  }
+}
+
+.ignt-calendar-month-grid__day--preview-start::before {
+  inset-inline-start: 50%;
+}
+
+.ignt-calendar-month-grid__day--preview-end::before {
+  inset-inline-end: 50%;
+}
+
+// The hovered end is filled with a translucent token, so its band stops at the button's edge instead of showing through.
+.ignt-calendar-month-grid__day--in-preview.ignt-calendar-month-grid__day--preview-end::before {
+  inset-inline-end: calc(100% - var(--fv-spacing-2xs));
+}
+
+.ignt-calendar-month-grid__day--in-preview.ignt-calendar-month-grid__day--preview-start::before {
+  inset-inline-start: calc(100% - var(--fv-spacing-2xs));
+}
+
+// The side of the hovered end that meets the band is square, so the band and the button read as one strip.
+.ignt-calendar-month-grid__day--in-preview.ignt-calendar-month-grid__day--preview-end .ignt-calendar-month-grid__day-button {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.ignt-calendar-month-grid__day--in-preview.ignt-calendar-month-grid__day--preview-start .ignt-calendar-month-grid__day-button {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+// The hovered end of a preview takes the selected hover fill and no border, so it reads as the end it would become.
+.ignt-calendar-month-grid__day.ignt-calendar-month-grid__day--in-preview:is(
+    .ignt-calendar-month-grid__day--preview-start,
+    .ignt-calendar-month-grid__day--preview-end
+  )
+  .ignt-calendar-month-grid__day-button {
+  border-color: transparent;
+  background-color: var(--fv-color-surface-interactive-neutral-weak-selected-hover);
+}
+
+.ignt-calendar-month-grid__day--empty {
+  cursor: default;
+}
+
+// An empty cell holds an invisible day button, so a week with no day of the month keeps the height of any other week
+// and the grid does not change height between months.
+.ignt-calendar-month-grid__day-placeholder {
+  visibility: hidden;
+}
+
+@media (forced-colors: active) {
+  .ignt-calendar-month-grid__day--in-range .ignt-calendar-month-grid__day-button {
+    border-color: Highlight;
+  }
+
+  .ignt-calendar-month-grid__day--selected .ignt-calendar-month-grid__day-button {
+    outline: var(--fv-border-width-md) solid Highlight;
+  }
+}

@@ -11,6 +11,24 @@ import { IconsModule } from '@fz-original/app/shared/icons/icons.module';
 import { IgntDividerComponent } from '../ignt-divider/ignt-divider.component';
 import { IgntWrapperCardComponent } from '../ignt-wrapper-card/ignt-wrapper-card.component';
 
+/**
+ * A panel with a header that the user clicks to show or hide the content. It has three variants: `card`, `borderless` and `menu`.
+ *
+ * ### When to use
+ * - An existing screen that already uses this panel
+ * - A panel that keeps some content visible while it is collapsed, through the `[always-visible-modifier]` slot
+ * - A page menu that collapses on mobile and stays open on larger screens (`variant="menu"`)
+ * - A panel that needs `elevation` or the chevron at the start of the header (`chevronPosition="start"`)
+ *
+ * ### When NOT to use
+ * - A new collapsible section that needs none of the cases above → use [Accordion](?path=/docs/components-accordion--docs)
+ * - Several collapsible rows that read as one group → use [Accordion](?path=/docs/components-accordion--docs)
+ * - Views that replace each other → use [Tabs](?path=/docs/components-tabs--docs)
+ *
+ * ### Related
+ * - [Accordion](?path=/docs/components-accordion--docs) — the newer component for collapsible content. Its `panel` variant looks like this panel
+ * - [Tabs](?path=/docs/components-tabs--docs) — views that the user switches between
+ */
 @Component({
   selector: 'ignt-expansion-panel',
   templateUrl: './ignt-expansion-panel.component.html',

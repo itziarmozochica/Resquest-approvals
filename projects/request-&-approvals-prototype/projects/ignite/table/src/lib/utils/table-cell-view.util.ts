@@ -1,6 +1,16 @@
-import type { FlexRenderContent } from '@tanstack/angular-table';
+import type { TemplateRef } from '@angular/core';
 
-import type { IgntTableCellContext, IgntTableDesktopCellView, IgntTableRowData } from '../models';
+import { flexRenderComponent, type FlexRenderComponent, type FlexRenderContent } from '@tanstack/angular-table';
+import type { CellContext, Row } from '@tanstack/table-core';
+
+import type {
+  IgntTableCellContext,
+  IgntTableCellRenderView,
+  IgntTableDesktopCellView,
+  IgntTableFlexRenderContent,
+  IgntTableRowData,
+} from '../models';
+import { IgntTableCellOutletComponent } from '../table-cell-outlet.component';
 import { getIgntTableColumnMeta, type IgntTableCardCell } from './table-card-cells.util';
 
 type IgntTableSizedCell<TData extends IgntTableRowData> = IgntTableDesktopCellView<TData>['cell'];
@@ -37,22 +47,91 @@ export function buildIgntTableCellContext<TData extends IgntTableRowData>(params
   return { $implicit: item, index, item, value: getValue() };
 }
 
+/**
+ * Column `cell` definition for a projected cell template. It returns the same outlet content for the
+ * same cell context, so change detection does not reset the outlet's inputs, and new content only
+ * when TanStack builds a new context, i.e. when `data` changes.
+ */
+export function igntTableTemplateCellRenderer<TData extends IgntTableRowData>(params: {
+  cellTemplateRef: TemplateRef<IgntTableCellContext<TData>>;
+  indexOf: (row: Row<TData>) => number;
+}): (ctx: CellContext<TData, unknown>) => FlexRenderComponent<IgntTableCellOutletComponent<TData>> {
+  const { cellTemplateRef, indexOf } = params;
+  const renderedByContext = new WeakMap<CellContext<TData, unknown>, FlexRenderComponent<IgntTableCellOutletComponent<TData>>>();
+
+  return ctx => {
+    let rendered = renderedByContext.get(ctx);
+    if (!rendered) {
+      rendered = flexRenderComponent(IgntTableCellOutletComponent<TData>, {
+        inputs: {
+          context: buildIgntTableCellContext({ getValue: ctx.getValue, index: indexOf(ctx.row), item: ctx.row.original }),
+          templateRef: cellTemplateRef,
+        },
+      });
+      renderedByContext.set(ctx, rendered);
+    }
+
+    return rendered;
+  };
+}
+
+export type IgntTableTemplateCellRendererCache<TData extends IgntTableRowData> = WeakMap<
+  TemplateRef<IgntTableCellContext<TData>>,
+  ReturnType<typeof igntTableTemplateCellRenderer<TData>>
+>;
+
+export function igntTableCachedTemplateCellRenderer<TData extends IgntTableRowData>(params: {
+  cache: IgntTableTemplateCellRendererCache<TData>;
+  cellTemplateRef: TemplateRef<IgntTableCellContext<TData>>;
+  indexOf: (row: Row<TData>) => number;
+}): ReturnType<typeof igntTableTemplateCellRenderer<TData>> {
+  const { cache, cellTemplateRef, indexOf } = params;
+  // bugbot: false positive. A WeakMap value that closes over its own key does not keep the key alive (ephemeron).
+  const renderer = cache.get(cellTemplateRef) ?? igntTableTemplateCellRenderer<TData>({ cellTemplateRef, indexOf });
+  cache.set(cellTemplateRef, renderer);
+  return renderer;
+}
+
+/**
+ * What a cell renders. A custom cell goes through `flexRender` with the cell context as props. While
+ * row ids are stable (`keepCustomViews`), its content is the column's own `cell` function, whose
+ * reference holds across `data` changes, so TanStack updates the rendered component's inputs instead
+ * of destroying and recreating it. With positional ids a different item can land in the same row, so
+ * the content is the rendered component itself, new for every cell context: a `data` change then
+ * rebuilds the view and no cell state carries over to another item. Other cells print their resolved content.
+ */
+export function igntTableCellRender<TData extends IgntTableRowData>(params: {
+  cell: IgntTableCardCell<TData>;
+  keepCustomViews: boolean;
+}): IgntTableCellRenderView {
+  const { cell, keepCustomViews } = params;
+  if (!getIgntTableColumnMeta(cell.column)?.cellTemplateRef) {
+    return { cellContent: igntTableCellContent<TData>(cell), isCustom: false };
+  }
+  const render = cell.column.columnDef.cell as (ctx: CellContext<TData, unknown>) => FlexRenderContent<object>;
+
+  return {
+    flexRenderContent: (keepCustomViews ? render : render(cell.getContext())) as IgntTableFlexRenderContent,
+    flexRenderProps: cell.getContext(),
+    isCustom: true,
+  };
+}
+
 /** View for one cell of the desktop table body. */
-export function buildIgntTableDesktopCellView<TData extends IgntTableRowData>(
-  cell: IgntTableSizedCell<TData>,
-): IgntTableDesktopCellView<TData> {
+export function buildIgntTableDesktopCellView<TData extends IgntTableRowData>(params: {
+  cell: IgntTableSizedCell<TData>;
+  keepCustomViews: boolean;
+}): IgntTableDesktopCellView<TData> {
+  const { cell, keepCustomViews } = params;
   const meta = getIgntTableColumnMeta(cell.column);
-  const cellContent = igntTableCellContent<TData>(cell);
 
   return {
     align: meta?.align,
     cell,
-    cellContent,
-    flexRenderContent: cellContent as string | number | ((props: object) => FlexRenderContent<object>) | null | undefined,
-    flexRenderProps: meta?.cellTemplateRef ? {} : cell.getContext(),
     isAction: meta?.columnType === 'action',
-    isCustom: Boolean(meta?.cellTemplateRef),
     isPrimary: meta?.columnType === 'primary',
+    pinned: meta?.pinned ?? null,
     widthStyle: igntTableWidthStyleForColumnSize(cell.column.columnDef.size),
+    ...igntTableCellRender<TData>({ cell, keepCustomViews }),
   };
 }

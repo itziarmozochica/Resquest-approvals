@@ -19,6 +19,32 @@ export type IconButtonVariant = 'default' | 'sharp' | 'danger';
 export type IconButtonSentiment = 'primary' | 'secondary' | 'tertiary';
 export type IconButtonSize = 'small' | 'medium' | 'large';
 
+/**
+ * Triggers a common, recognizable action with an icon in place of a text label, where space is limited.
+ *
+ * ### When to use
+ * - An action that a known icon can express, such as close, edit or delete
+ * - An action that repeats in a small space, such as a table row or a toolbar
+ * - A destructive icon action (`variant="danger"`)
+ * - A floating action (`fab`)
+ *
+ * ### When NOT to use
+ * - An action that needs a text label → use [Button](?path=/docs/components-button--docs)
+ * - Navigation shown as text → use [Link](?path=/docs/components-link--docs)
+ * - An icon that the user cannot click → use [Icon](?path=/docs/components-icon--docs)
+ *
+ * It is an attribute on a native element: `<button ignt-icon-button>` or `<a ignt-icon-button>`.
+ *
+ * ### Accessibility
+ * The component adds no accessible name. Set `aria-label` on the host element.
+ *
+ * ### Related
+ * - [Button](?path=/docs/components-button--docs) — an action with a text label and optional icons
+ * - [Icon](?path=/docs/components-icon--docs) — an icon with no action
+ * - [Tooltip](?path=/docs/components-tooltip--docs) — a hint that says what the icon does
+ *
+ * @deprecated Use `IgntIconButtonComponent` from `@ignite/common` instead.
+ */
 @Component({
   selector: 'button[ignt-icon-button], a[ignt-icon-button]',
   templateUrl: './ignt-icon-button.component.html',

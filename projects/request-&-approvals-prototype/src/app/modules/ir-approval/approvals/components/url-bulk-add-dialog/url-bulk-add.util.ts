@@ -73,6 +73,6 @@ function findNextHeader(bytes: Uint8Array, from: number): number {
 }
 
 async function inflateRaw(data: Uint8Array): Promise<string> {
-  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
   return new Response(stream).text();
 }

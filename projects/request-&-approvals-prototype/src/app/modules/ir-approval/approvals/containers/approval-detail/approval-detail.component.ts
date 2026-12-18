@@ -119,6 +119,7 @@ import {
 import { ZiflowFoldersService } from '../../services/ziflow-folders.service';
 import { ApprovalAssetTree, ApprovalAssetTreeFolder, buildApprovalAssetTree } from '../../utils/approval-asset-tree.util';
 import {
+  approvalItemCounts,
   driveSyncFingerprint,
   hasDriveImportRunning,
   hasReachedReviewTool,
@@ -127,6 +128,8 @@ import {
   isRemovableBeforeDrive,
 } from '../../utils/approval-items.util';
 import { approvalStatusKey, approvalStatusSentiment } from '../../utils/approval-status.util';
+import { RecordTurnStatusComponent } from '../../../shared/components/record-turn-status/record-turn-status.component';
+import { RecordTurn } from '../../../shared/record-turn/record-turn.service';
 
 type DetailErrorKey = 'loadFailed' | 'forbidden' | 'notFound';
 interface ApprovalDetailField {
@@ -170,6 +173,7 @@ type AssetFilter = 'all' | 'pending' | 'approved' | 'rejected';
   styleUrls: ['./approval-detail.component.scss'],
   imports: [
     CommonModule,
+    RecordTurnStatusComponent,
     FontAwesomeModule,
     ReactiveFormsModule,
     TranslateModule,
@@ -1110,6 +1114,19 @@ export class ApprovalDetailComponent {
 
   canInformOpen(approval: Approval): boolean {
     return this.#canCreate() && this.hasAction(approval, 'inform_open');
+  }
+
+  /** The turn the approval's own status implies; null once it is settled, then the plain status tag shows. */
+  turnFallback(approval: Approval): RecordTurn | null {
+    if (approval.status === ApprovalStatus.IN_REVIEW) return 'partner';
+    if (approval.status === ApprovalStatus.CHANGES_REQUESTED || approval.status === ApprovalStatus.REJECTED) return 'fever';
+    return null;
+  }
+
+  /** Every item has a decision: the partner can then send the approval for review. */
+  allItemsDecided(approval: Approval): boolean {
+    const counts = approvalItemCounts(approval);
+    return counts.total > 0 && counts.inReview === 0;
   }
 
   canReviewItems(approval: Approval): boolean {

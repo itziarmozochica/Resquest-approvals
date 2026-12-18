@@ -14,7 +14,7 @@ import { Directive, effect, ElementRef, inject, input, Renderer2 } from '@angula
  *   free of inline-style bindings.
  *
  * ### Related
- * - [Color Picker](?path=/docs/components-form-color-picker--docs) — the owning component
+ * - [Color Picker](?path=/docs/components-color-picker--docs) — the owning component
  */
 @Directive({
   selector: '[igntColorSwatch]',

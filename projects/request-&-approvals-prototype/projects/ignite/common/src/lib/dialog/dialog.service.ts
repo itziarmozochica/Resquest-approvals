@@ -22,6 +22,7 @@ import {
   IgntDialogSidePanelConfig,
 } from './models/dialog-options';
 import { IGNT_DIALOG_REF } from './models/dialog-ref';
+import { IGNT_DIALOG_TITLE_REGISTRY } from './models/dialog-title';
 
 /**
  * Service to open a dialogs of type modal and sidepanel.
@@ -199,6 +200,7 @@ export class IgntDialogService {
       providers: [
         { provide: IGNT_DIALOG_DATA, useValue: options.data },
         { provide: IGNT_DIALOG_REF, useValue: dialogRef },
+        { provide: IGNT_DIALOG_TITLE_REGISTRY, useValue: dialogRef },
       ],
     });
 

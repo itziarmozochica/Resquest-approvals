@@ -15,6 +15,27 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
 import { IconsModule } from '@fz-original/app/shared/icons/icons.module';
 
+/**
+ * Lets the user turn one option on or off. It can show a label, a description and an error message.
+ *
+ * ### When to use
+ * - One option the user accepts or declines, such as a consent
+ * - A list where the user can select several options, with one checkbox for each option
+ * - A value of a form: it binds with `ngModel` and with reactive forms
+ * - A checkbox with no visible text, such as the selection of a table row. Set `ariaLabel` to name it
+ *
+ * ### When NOT to use
+ * - A setting that takes effect right away → use [Switch](?path=/docs/components-switch--docs)
+ * - Only one option of a group can be selected → use [Radio Group](?path=/docs/components-radio-group--docs)
+ * - Several values from a long list → use [Select](?path=/docs/components-select--docs)
+ *
+ * ### Related
+ * - [Radio Group](?path=/docs/components-radio-group--docs) — one option of a group instead of an independent on/off choice
+ * - [Switch](?path=/docs/components-switch--docs) — an on/off setting that takes effect right away
+ * - [Select](?path=/docs/components-select--docs) — one or several values from a list that opens in a panel
+ *
+ * @deprecated Use `IgntCheckboxComponent` from `@ignite/common` instead.
+ */
 @Component({
   selector: 'ignt-checkbox',
   templateUrl: './ignt-checkbox.component.html',
@@ -100,6 +121,7 @@ export class IgntCheckboxComponent implements AfterViewInit, ControlValueAccesso
 
   setDisabledState(isDisabled: boolean): void {
     this.disabled = isDisabled;
+    this.cdr.markForCheck();
   }
 
   // ControlValueAccessor implementation

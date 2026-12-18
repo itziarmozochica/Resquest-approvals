@@ -27,3 +27,5 @@ const cssValue = token => {
 export const render = (tokens, ctx) => cssBlock(tokens, ctx, token => [[cssVar(token.path), cssValue(token)]]);
 
 export const codeSyntax = token => `var(${cssVar(token.path)})`;
+
+export const webDocs = token => ({ variant: null, properties: { value: cssVar(token.path) } });

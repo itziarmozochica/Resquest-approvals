@@ -7,6 +7,7 @@ import {
   IconPrefix as ThirdPartyIconPrefix,
 } from '@fortawesome/fontawesome-svg-core';
 
+import type { IgntIconGradient } from './interfaces/ignt-icon-gradient';
 import { IgntIconParams } from './interfaces/ignt-icon-params';
 import { IgntIconDefinition } from './interfaces/ignt-icon-rendered';
 import { IgntIconVariant } from './interfaces/ignt-icon-variant';
@@ -16,6 +17,7 @@ import { duotoneIcons } from './sets/duotone-icons';
 import { lightIcons } from './sets/light-icons';
 import { regularIcons } from './sets/regular-icons';
 import { solidIcons } from './sets/solid-icons';
+import { paintIconWithGradient } from './utils/ignt-icon-gradient.util';
 
 /**
  * @internal
@@ -24,6 +26,8 @@ import { solidIcons } from './sets/solid-icons';
 export class IgntIconService {
   readonly #faIconLibrary = inject(FaIconLibrary);
   readonly #cache = new Map<string, ThirdPartyIconDefinition>();
+
+  #gradientCount = 0;
 
   getIconDefinition(name: string, variant: IgntIconVariant, params: IgntIconParams = {}): IgntIconDefinition | null {
     const cacheKey = `${name}-${variant}`;
@@ -101,12 +105,18 @@ export class IgntIconService {
     }
   }
 
+  // One id per rendered icon: see `paintIconWithGradient`.
+  #paint(svg: string, gradient: IgntIconGradient): string {
+    this.#gradientCount += 1;
+    return paintIconWithGradient(svg, gradient, `ignt-icon-gradient-${this.#gradientCount}`);
+  }
+
   #renderIcon(iconDef: ThirdPartyIconDefinition, variant: IgntIconVariant, params: IgntIconParams): IgntIconDefinition {
     const classes: string[] = this.#getCSSClasses(params);
-    const svg = thirdPartyIconLookup(iconDef, { classes }).html.join('\n');
+    const html = thirdPartyIconLookup(iconDef, { classes }).html.join('\n');
     return {
       name: iconDef.iconName as IgntIconName,
-      svg,
+      svg: params.gradient ? this.#paint(html, params.gradient) : html,
       variant,
     };
   }

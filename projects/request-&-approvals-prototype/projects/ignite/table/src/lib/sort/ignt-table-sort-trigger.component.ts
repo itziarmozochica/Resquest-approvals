@@ -1,5 +1,6 @@
 import { booleanAttribute, ChangeDetectionStrategy, Component, input } from '@angular/core';
 
+import { IgntTooltipDirective } from '@ignite/common/tooltip';
 import { IgntIconComponent } from '@ignite/icon';
 
 import type { IgntTableColumnAlign, IgntTableSortIconName } from '../models';
@@ -16,7 +17,7 @@ export interface IgntTableSortContext {
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IgntIconComponent],
+  imports: [IgntIconComponent, IgntTooltipDirective],
   selector: 'ignt-table-sort-trigger',
   standalone: true,
   styleUrl: './ignt-table-sort-trigger.component.scss',

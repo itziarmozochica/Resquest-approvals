@@ -12,6 +12,10 @@ export interface CreateEventQuickSetupWizardData {
   readonly resumePlanId?: number;
   // Defaults to 'events_list' when omitted.
   readonly source?: CreateEventQuickSetupWizardSource;
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: request title for the breadcrumb when opened from Project management.
+  readonly breadcrumbTitle?: string;
+  // DESIGN SHORTCUT, NOT PART OF THE TASK: route of the request detail, for its breadcrumb step.
+  readonly breadcrumbDetailLink?: readonly string[];
 }
 
 export interface CreateEventQuickSetupWizardResult {

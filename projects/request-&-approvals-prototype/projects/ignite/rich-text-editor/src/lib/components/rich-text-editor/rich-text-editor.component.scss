@@ -1,22 +1,68 @@
 @use '../../styles/rich-text-content' as content;
 @use './tokens' as tokens;
-@use 'foundations' as foundations;
+@use 'foundations/text-styles' as text-styles;
+
+%editor-focus {
+  border-color: var(--ignt-rich-text-editor-border, #{tokens.$editor-border-focus});
+  outline: var(--fv-focus-ring-inset-outline);
+  outline-offset: var(--fv-focus-ring-inset-outline-offset);
+  box-shadow: var(--fv-focus-ring-inset-shadow);
+}
+
+:host {
+  display: block;
+}
+
+:host(.ignt-rich-text-editor--danger) {
+  --ignt-rich-text-editor-border: #{tokens.$editor-border-danger};
+}
+
+:host(.ignt-rich-text-editor--warning) {
+  --ignt-rich-text-editor-border: #{tokens.$editor-border-warning};
+}
+
+:host([aria-disabled]) {
+  --ignt-rich-text-editor-button-disabled-opacity: 1;
+
+  opacity: var(--fv-opacity-disabled);
+}
 
 .ignt-rich-text-editor {
   position: relative;
   width: 100%;
 
+  :host(:not([aria-readonly], [aria-disabled], .ignt-rich-text-editor--danger, .ignt-rich-text-editor--warning))
+    &:hover:not(:focus-within) {
+    --ignt-rich-text-editor-border: #{tokens.$editor-border-hover};
+  }
+
   &__editor {
+    // No size token is this tall; kept as the body height the editor has always had.
     min-height: 200px;
-    padding: foundations.$space-3;
+    padding: var(--fv-spacing-sm);
     color: tokens.$editor-text;
     background: tokens.$editor-bg;
-    border: 1px solid tokens.$editor-border;
+    border: var(--fv-border-width-sm) solid tokens.$editor-border;
     border-radius: 0 0 tokens.$editor-radius tokens.$editor-radius;
+
+    :host([aria-readonly]) & {
+      background: tokens.$editor-bg-readonly;
+    }
+
+    :host([aria-disabled]) & {
+      cursor: not-allowed;
+    }
+
+    // The editable area keeps no outline of its own, so the body carries the focus: the selected border plus the
+    // inset focus ring, drawn inside the body so it stays flush with the toolbar above it.
+    &:focus-within {
+      @extend %editor-focus;
+    }
 
     // TipTap mounts .tiptap/.ProseMirror at runtime without Angular emulated encapsulation
     // attributes, so ::ng-deep is required to style the editable content area.
     ::ng-deep .tiptap {
+      // The editable area fills the body: its height minus the body padding, rounded to the legacy value.
       min-height: 180px;
       outline: none;
 
@@ -33,18 +79,18 @@
       }
 
       .ProseMirror-selectednode {
-        outline: 2px solid tokens.$editor-selection;
+        outline: var(--fv-border-width-md) solid tokens.$editor-selection;
       }
 
       [data-resize-handle] {
-        width: 10px;
-        height: 10px;
+        width: var(--fv-size-xs);
+        height: var(--fv-size-xs);
         background: tokens.$editor-selection;
-        border: 1px solid tokens.$editor-bg;
-        border-radius: foundations.$radii-0;
+        border: var(--fv-border-width-sm) solid tokens.$editor-bg;
+        border-radius: var(--fv-border-radius-none);
         opacity: 0;
         pointer-events: none;
-        z-index: 1;
+        z-index: var(--fv-z-index-raised);
       }
 
       .ProseMirror-selectednode [data-resize-handle],
@@ -88,29 +134,51 @@
   // offsets keeps its static position right under the toolbar while leaving the normal flow.
   &__emoji-panel {
     position: absolute;
-    z-index: 2;
-    max-height: 22rem;
+    z-index: var(--fv-z-index-dropdown);
+    max-height: calc(2 * var(--fv-size-7xl));
     overflow: hidden;
-    background: foundations.$palette-neutral-white;
-    border: 1px solid tokens.$editor-border;
+    background: tokens.$editor-bg;
+    border: var(--fv-border-width-sm) solid var(--fv-color-border-static-secondary);
     border-top: 0;
     border-radius: 0 0 tokens.$editor-radius tokens.$editor-radius;
-    box-shadow: foundations.$shadow-100;
+    box-shadow: var(--fv-elevation-floating);
+
+    // The panel already frames the picker, so the picker's own frame would draw a second outline
+    // a pixel inside it. The picker is another component's view, hence `::ng-deep`.
+    ::ng-deep emoji-picker {
+      --border-size: 0;
+    }
   }
 
   &__source-container {
-    border: 1px solid tokens.$editor-border;
+    border: var(--fv-border-width-sm) solid tokens.$editor-border;
     border-radius: 0 0 tokens.$editor-radius tokens.$editor-radius;
     overflow: hidden;
+
+    &:focus-within {
+      @extend %editor-focus;
+    }
   }
 
   &__source-textarea {
     width: 100%;
+
+    // Matches the editor body, which has no size token either.
     min-height: 200px;
-    padding: foundations.$space-3;
+    padding: var(--fv-spacing-sm);
     border: 0;
-    font-size: foundations.$size-small;
-    font-family: 'Monaco', 'Menlo', monospace;
+    color: tokens.$editor-text;
+    background: tokens.$editor-bg;
+
+    @include text-styles.fv-font-body-md-numeric;
+
+    :host([aria-readonly]) & {
+      background: tokens.$editor-bg-readonly;
+    }
+
+    :host([aria-disabled]) & {
+      cursor: not-allowed;
+    }
 
     &:focus {
       outline: none;

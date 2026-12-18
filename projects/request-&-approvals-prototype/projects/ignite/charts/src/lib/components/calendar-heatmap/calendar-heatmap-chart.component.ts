@@ -15,6 +15,7 @@ import {
   IgntCalendarHeatmapData,
   IgntCalendarHeatmapVisualMapConfig,
 } from '../../models/calendar-heatmap-chart';
+import type { IgntChartTheme } from '../../models/chart-theme';
 
 echarts.use([HeatmapChart, CalendarComponent, TooltipComponent, VisualMapComponent, CanvasRenderer]);
 
@@ -23,6 +24,20 @@ echarts.use([HeatmapChart, CalendarComponent, TooltipComponent, VisualMapCompone
  *
  * Shared inputs (animation, tooltip) are provided by chart host directives
  * (see `directives/chart-*`) via `hostDirectives` and are not declared in this class.
+ *
+ * ### When to use
+ * - One numeric value per day over a calendar range (the current year by default)
+ * - Finding the days, weeks, or seasons with high and low values
+ * - A quick view of intensity: the colour scale (`visualMapConfig`) maps each value to a colour
+ *
+ * ### When NOT to use
+ * - The reader needs the exact value of each day → use [Table](?path=/docs/components-table--docs)
+ * - Several series must be compared over time → use [Bar Line](?path=/docs/components-charts-bar-line--docs) or [Area](?path=/docs/components-charts-area--docs)
+ * - The data is per category, not per date → use [Bar Line](?path=/docs/components-charts-bar-line--docs)
+ *
+ * ### Related
+ * - [Area](?path=/docs/components-charts-area--docs) — the trend of a value over ordered categories
+ * - [Bar Line](?path=/docs/components-charts-bar-line--docs) — values per category as bars or lines, for one or more series
  *
  * @example
  * <ignt-calendar-heatmap-chart
@@ -50,23 +65,26 @@ export class IgntCalendarHeatmapChartComponent {
   readonly #chartTooltip = inject(IgntChartTooltipDirective);
 
   /** Calendar configuration including date range and layout options. See {@link IgntCalendarHeatmapCalendarConfig}. */
-  calendarConfig: InputSignal<IgntCalendarHeatmapCalendarConfig> = input<IgntCalendarHeatmapCalendarConfig>({
+  readonly calendarConfig: InputSignal<IgntCalendarHeatmapCalendarConfig> = input<IgntCalendarHeatmapCalendarConfig>({
     range: new Date().getFullYear().toString(),
   });
 
   /** Heatmap data as `[date, value]` tuples. Date format: `YYYY-MM-DD`. See {@link IgntCalendarHeatmapData}. */
-  data: InputSignal<IgntCalendarHeatmapData> = input<IgntCalendarHeatmapData>([]);
+  readonly data: InputSignal<IgntCalendarHeatmapData> = input<IgntCalendarHeatmapData>([]);
 
   /** Default cell size in pixels for square cells. */
-  defaultCellSize: InputSignal<number> = input<number>(13);
+  readonly defaultCellSize: InputSignal<number> = input<number>(13);
 
   /** VisualMap configuration for color gradient min/max and visibility. See {@link IgntCalendarHeatmapVisualMapConfig}. */
-  visualMapConfig: InputSignal<IgntCalendarHeatmapVisualMapConfig> = input<IgntCalendarHeatmapVisualMapConfig>({});
+  readonly visualMapConfig: InputSignal<IgntCalendarHeatmapVisualMapConfig> = input<IgntCalendarHeatmapVisualMapConfig>({});
 
   /** Weekday labels array starting from Sunday. Allows i18n customization. */
-  weekdayLabels: InputSignal<string[]> = input<string[]>(['S', 'M', 'T', 'W', 'T', 'F', 'S']);
+  readonly weekdayLabels: InputSignal<string[]> = input<string[]>(['S', 'M', 'T', 'W', 'T', 'F', 'S']);
 
-  chartOptions: Signal<EChartsOption> = computed<EChartsOption>(() => {
+  /** ECharts theme built from the fv tokens, see {@link IgntChartColorsDirective.theme}. */
+  protected readonly chartTheme: Signal<IgntChartTheme> = this.#chartColors.theme;
+
+  readonly chartOptions: Signal<EChartsOption> = computed<EChartsOption>(() => {
     const config = this.calendarConfig();
     const visualConfig = this.visualMapConfig();
     const dataValues = this.data().map(item => item[1]);

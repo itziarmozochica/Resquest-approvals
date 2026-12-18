@@ -1,34 +1,106 @@
-@use 'foundations' as foundations;
+@use 'foundations/text-styles' as text-styles;
 
 @mixin host {
+  @include text-styles.fv-font-label-lg-default;
+
   display: inline-flex;
   align-items: flex-start;
+  box-sizing: border-box;
   width: 100%;
-  gap: foundations.$space-1;
-  padding: foundations.$space-3;
-  background-color: var(--ignt-menu-item__background-color, #{foundations.$color-background-main});
-  color: var(--ignt-menu-item__color, #{foundations.$color-action-text-main});
-  font: foundations.$font-base-regular;
+  min-height: var(--fv-size-touch-target-recommended);
+  gap: var(--fv-spacing-xs);
+  padding-block: calc((var(--fv-size-touch-target-recommended) - var(--fv-font-label-lg-default-line-height)) / 2);
+  padding-inline: var(--fv-spacing-sm);
+  border-radius: var(--fv-border-radius-container-md);
+  background-color: var(--ignt-menu-item__background-color, var(--fv-color-surface-static-primary));
+  color: var(--ignt-menu-item__color, var(--fv-color-content-static-primary));
+  cursor: pointer;
   user-select: none;
 
   &:focus {
     outline: none;
   }
 
-  &:focus-visible,
+  // Focus keeps the rest fill; the inset ring below is what marks it.
   &:hover {
-    --ignt-menu-item__background-color: var(--ignt-menu-item__background-color--hover, #{foundations.$color-background-primary-weak});
+    --ignt-menu-item__background-color: var(
+      --ignt-menu-item__background-color--hover,
+      var(--fv-color-surface-interactive-neutral-weak-hover)
+    );
   }
 
+  // Items sit inside a panel that clips, so the ring is drawn inside the edge.
+  &:focus-visible {
+    outline: var(--fv-focus-ring-inset-outline);
+    outline-offset: var(--fv-focus-ring-inset-outline-offset);
+    box-shadow: var(--fv-focus-ring-inset-shadow);
+  }
+
+  // Disabled dims the rest look rather than repainting it; the knobs still let a caller repaint it.
   &.cdk-menu-item-disabled {
     pointer-events: none;
-    --ignt-menu-item__color: var(--ignt-menu-item__color--disabled, #{foundations.$color-action-text-disable});
-    --ignt-menu-item__background-color: var(--ignt-menu-item__background-color--disabled, #{foundations.$color-action-background-disable});
+    opacity: var(--fv-opacity-disabled);
+
+    --ignt-menu-item__color: var(--ignt-menu-item__color--disabled, var(--fv-color-content-static-primary));
+    --ignt-menu-item__background-color: var(--ignt-menu-item__background-color--disabled, var(--fv-color-surface-static-primary));
   }
 }
 
+// The parts of the row mirror `ignt-select-option`, so a menu and a Select panel read the same.
+// A part beside the label is centred on the label's first line, so it stays there when the label wraps.
+@mixin first-line {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  min-block-size: var(--fv-font-label-lg-default-line-height);
+}
+
+// The host sets the label font, so the icon drops its line height to keep the Select option's box.
+@mixin icon {
+  @include first-line;
+
+  line-height: normal;
+}
+
+@mixin text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
 @mixin label {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
+}
+
+@mixin description {
+  color: var(--fv-color-content-static-secondary);
+
+  @include text-styles.fv-font-body-sm-default;
+}
+
+@mixin tag {
+  @include first-line;
+}
+
+// Title of a group, as the group label of the Select panel.
+@mixin group-host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fv-spacing-2xs);
+
+  &:not(:first-child) {
+    padding-block-start: var(--fv-spacing-3xs);
+    border-block-start: var(--fv-border-width-sm) solid var(--fv-color-border-static-tertiary);
+  }
+}
+
+@mixin group-label {
+  box-sizing: border-box;
+  min-height: var(--fv-size-sm);
+  padding-block: var(--fv-spacing-xs) var(--fv-spacing-2xs);
+  padding-inline: var(--fv-spacing-sm);
+  color: var(--fv-color-content-static-tertiary);
+
+  @include text-styles.fv-font-label-sm-strong;
 }

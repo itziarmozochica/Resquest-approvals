@@ -1,5 +1,7 @@
 import { booleanAttribute, DestroyRef, Directive, ElementRef, inject, input, NgZone, Renderer2, RendererStyleFlags2 } from '@angular/core';
 
+import { parseCssTimeToMs } from '../../core/utils/css-time.util';
+
 // Mirrors the `--ignt-ripple-duration` default in `ignt-base.scss`, only used if that
 // stylesheet isn't loaded (so the reduced-motion cleanup timer still has a sane value).
 const FALLBACK_RIPPLE_DURATION_MS = 500;
@@ -27,7 +29,7 @@ export class IgntRippleDirective {
   /**
    * Suppresses the ripple entirely, e.g. while the host is disabled or loading.
    */
-  rippleDisabled = input(false, { transform: booleanAttribute });
+  readonly rippleDisabled = input(false, { transform: booleanAttribute });
 
   readonly #elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #renderer = inject(Renderer2);
@@ -124,18 +126,4 @@ export class IgntRippleDirective {
 
     this.#renderer.appendChild(container, ripple);
   }
-}
-
-/**
- * Registered `<time>` custom properties report their computed value in seconds (e.g. `0.5s`),
- * not the `ms` they may have been declared with, so this can't just be a bare `parseFloat`.
- */
-function parseCssTimeToMs(cssTime: string): number | null {
-  if (cssTime.endsWith('ms')) {
-    return parseFloat(cssTime);
-  }
-  if (cssTime.endsWith('s')) {
-    return parseFloat(cssTime) * 1000;
-  }
-  return null;
 }

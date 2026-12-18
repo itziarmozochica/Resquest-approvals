@@ -70,23 +70,34 @@ export function hasDriveImportRunning(approval: Approval): boolean {
  * 'approved' (all approved), 'rejected' (all rejected) or 'partial' (a mix).
  * Returns null when no item has been decided yet.
  */
-export function approvalResult(approval: Approval): ApprovalResult | null {
+function itemStatusOf(approval: Approval, id: string): string | undefined {
   const reviews = (approval.payload?.['item_reviews'] ?? {}) as Record<string, unknown>;
-  const statusOf = (id: string): string | undefined => {
-    const asset = approval.assets.find(item => item.id === id);
-    if (asset?.reviewStatus) {
-      return asset.reviewStatus;
-    }
-    // item_reviews entries are objects shaped like { status: 'APPROVED' | 'REJECTED' } (legacy: a bare string).
-    const review = reviews[id];
-    if (typeof review === 'string') {
-      return review;
-    }
-    if (review && typeof review === 'object' && typeof (review as { status?: unknown }).status === 'string') {
-      return (review as { status: string }).status;
-    }
-    return approval.rows.find(row => row.id === id)?.status;
-  };
+  const asset = approval.assets.find(item => item.id === id);
+  if (asset?.reviewStatus) {
+    return asset.reviewStatus;
+  }
+  // item_reviews entries are objects shaped like { status: 'APPROVED' | 'REJECTED' } (legacy: a bare string).
+  const review = reviews[id];
+  if (typeof review === 'string') {
+    return review;
+  }
+  if (review && typeof review === 'object' && typeof (review as { status?: unknown }).status === 'string') {
+    return (review as { status: string }).status;
+  }
+  return approval.rows.find(row => row.id === id)?.status;
+}
+
+/** How many of the approval's items are still in review, approved or rejected. */
+export function approvalItemCounts(approval: Approval): { inReview: number; approved: number; rejected: number; total: number } {
+  const ids = collectApprovalItemIds(approval);
+  const statuses = ids.map(id => itemStatusOf(approval, id));
+  const approved = statuses.filter(status => status === ApprovalStatus.APPROVED).length;
+  const rejected = statuses.filter(status => status === ApprovalStatus.REJECTED).length;
+  return { inReview: ids.length - approved - rejected, approved, rejected, total: ids.length };
+}
+
+export function approvalResult(approval: Approval): ApprovalResult | null {
+  const statusOf = (id: string): string | undefined => itemStatusOf(approval, id);
   const decided = collectApprovalItemIds(approval)
     .map(statusOf)
     .filter((status): status is string => status === ApprovalStatus.APPROVED || status === ApprovalStatus.REJECTED);

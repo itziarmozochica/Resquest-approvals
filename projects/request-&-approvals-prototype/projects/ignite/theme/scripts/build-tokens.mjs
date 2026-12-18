@@ -1,5 +1,6 @@
 // Entry point: resolves tokens/** in memory, renders the selected platforms,
-// writes their files into dist/<platform>/ (write.mjs), and brings each
+// writes their files into dist/<platform>/ and the Storybook docs file into
+// dist/docs/ (write.mjs), and brings each
 // published token's Figma code syntax in tokens/** up to date for those
 // platforms (code-syntax.mjs).
 //
@@ -8,7 +9,7 @@
 // --platforms=<a,b> picks the platforms (selection.mjs); with no flag, every
 // platform. The tests follow the flag the package script passes.
 import { writeCodeSyntax } from './code-syntax.mjs';
-import { renderPlatforms } from './emit.mjs';
+import { renderDocs, renderPlatforms } from './emit.mjs';
 import { resolveCombinations } from './resolve.mjs';
 import { selectPlatforms } from './selection.mjs';
 import { writeOutputs } from './write.mjs';
@@ -21,7 +22,8 @@ console.log(`Resolved ${resolved.length} combinations:`);
 for (const combo of resolved) {
   console.log(`  ${combo.name}`);
 }
-console.log(`Wrote ${writeOutputs(renderPlatforms({ resolved, platforms })).join(', ')}`);
+const rendered = renderPlatforms({ resolved, platforms }).set('docs', renderDocs({ resolved }));
+console.log(`Wrote ${writeOutputs(rendered).join(', ')}`);
 
 const updated = writeCodeSyntax({ resolved, platforms });
 console.log(updated.length ? `Updated the code syntax in ${updated.join(', ')}` : 'Code syntax already up to date');

@@ -1,19 +1,23 @@
-@use 'foundations' as foundations;
-@use 'tokens' as checkbox;
+@use 'foundations/text-styles' as text-styles;
+
+%focus-ring {
+  outline: var(--fv-focus-ring-outline);
+  outline-offset: var(--fv-focus-ring-outline-offset);
+  box-shadow: var(--fv-focus-ring-shadow);
+}
 
 .checkbox {
+  position: relative;
   display: flex;
   align-items: flex-start;
-  gap: var(--ignt-checkbox-gap, foundations.$space-1);
+  gap: var(--fv-spacing-xs);
+  margin: 0;
   cursor: pointer;
   user-select: none;
-  margin-top: var(--ignt-checkbox-margin-top, foundations.$space-4);
-  // Containing block for the absolutely positioned input below. Without it the input resolves its
-  // static position against some ancestor outside any scroll container the checkbox sits in, so it
-  // stops moving with the rows and hands the browser a stale rectangle to scroll focus into.
-  position: relative;
 
   &--disabled {
+    opacity: var(--fv-opacity-disabled);
+    pointer-events: none;
     cursor: not-allowed;
   }
 
@@ -21,9 +25,9 @@
   // off-canvas, so focusing it by keyboard does not scroll the page sideways.
   &__input {
     position: absolute;
-    opacity: 0;
     width: 1px;
     height: 1px;
+    opacity: 0;
     pointer-events: none;
   }
 
@@ -34,145 +38,112 @@
   }
 
   &__icon {
+    box-sizing: border-box;
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    height: 16px;
-    position: relative;
-    border: checkbox.$dimensions-border-width solid checkbox.$color-border-default;
-    border-radius: checkbox.$dimensions-border-radius;
-    background-color: checkbox.$color-background-default;
-    flex-shrink: 0;
-    transition: all 0.2s ease-in-out;
-    font-size: 12px;
-    margin-top: 3px;
-    min-width: 16px;
-    border-width: foundations.$dimension-px;
+    // Centre the control on the first line of label/lg (same optical calc as Radio).
+    margin-top: calc((var(--fv-font-label-lg-default-line-height) - var(--fv-size-xs)) / 2);
+    width: var(--fv-size-xs);
+    height: var(--fv-size-xs);
+    min-width: var(--fv-size-xs);
+    border: var(--fv-border-width-md) solid var(--fv-color-border-interactive-neutral-default);
+    border-radius: 4px;
+    background-color: var(--fv-color-surface-static-primary);
+    font-size: calc(var(--fv-size-xs) - 2 * var(--fv-border-width-md));
+    cursor: pointer;
 
     &--small {
-      margin-top: 2px;
+      margin-top: calc((var(--fv-font-label-md-default-line-height) - var(--fv-size-xs)) / 2);
     }
 
     fa-icon {
-      color: checkbox.$color-icon-checked;
-    }
-
-    &--unchecked {
-      background-color: checkbox.$color-background-default;
-      border-color: checkbox.$color-border-default;
+      color: var(--fv-color-content-static-fixed-white);
     }
   }
 
   &__content {
     display: flex;
     flex-direction: column;
-    gap: foundations.$space-1;
+    gap: var(--fv-spacing-3xs);
     min-width: 0;
   }
 
   &__label {
-    color: checkbox.$color-text-label;
     display: flex;
     align-items: center;
-    font: checkbox.$font-label;
-    font-weight: var(--ignt-checkbox-label-font-weight, 500);
-    line-height: 1.4;
+    margin: 0;
     padding: 0;
-    margin-left: 0;
+    color: var(--fv-color-content-static-primary);
+    cursor: pointer;
+
+    @include text-styles.fv-font-label-lg-default;
 
     &--small {
-      font: checkbox.$font-label-small;
-      line-height: 1.2;
+      @include text-styles.fv-font-label-md-default;
     }
   }
 
   &__description {
-    font: checkbox.$font-description;
-    color: checkbox.$color-text-description;
-    line-height: 1.4;
+    color: var(--fv-color-content-static-secondary);
+    cursor: pointer;
 
-    &--small {
-      font: checkbox.$font-description-small;
-      line-height: 1.2;
-    }
+    @include text-styles.fv-font-caption-default;
   }
 
   &__error {
-    font: checkbox.$font-description;
-    color: checkbox.$color-text-error;
-    line-height: 1.4;
+    color: var(--fv-color-content-static-danger);
 
-    &--small {
-      font: checkbox.$font-description-small;
-      line-height: 1.2;
-    }
+    @include text-styles.fv-font-caption-default;
   }
 
-  // Checked state
+  // Checked: solid brand selected fill (Figma filled control; Radio uses a border ring instead).
   &__input:checked + &__icon {
-    background-color: checkbox.$color-background-checked;
-    border-color: checkbox.$color-border-checked;
+    border-color: var(--fv-color-border-interactive-brand-selected);
+    background-color: var(--fv-color-surface-interactive-brand-strong-selected);
   }
 
-  // Focus state
   &__input:focus-visible + &__icon {
-    outline: 2px solid checkbox.$color-border-focus;
-    outline-offset: 2px;
+    @extend %focus-ring;
   }
 
-  // Hover state
+  // Hover only on the stroke (same as Radio).
   &:hover:not(&--disabled) &__icon {
-    border-color: checkbox.$color-border-hover;
+    border-color: var(--fv-color-border-interactive-neutral-hover);
   }
 
-  // Disabled state
-  &--disabled &__input {
-    cursor: not-allowed;
-    pointer-events: none;
+  &:hover:not(&--disabled) &__input:checked + &__icon {
+    border-color: var(--fv-color-border-interactive-brand-selected-hover);
   }
 
-  &--disabled &__icon {
-    background-color: checkbox.$color-background-disabled;
-    border-color: checkbox.$color-border-disabled;
-    cursor: not-allowed;
-
-    fa-icon {
-      color: checkbox.$color-text-disabled;
-    }
-  }
-
-  &--disabled &__label {
-    color: checkbox.$color-text-disabled;
-    cursor: not-allowed;
-  }
-
+  &--disabled &__input,
+  &--disabled &__icon,
+  &--disabled &__label,
   &--disabled &__description {
-    color: checkbox.$color-text-disabled;
     cursor: not-allowed;
   }
 
-  &--disabled &__input:checked + &__icon {
-    background-color: checkbox.$color-background-disabled;
-    border-color: checkbox.$color-border-disabled;
-  }
-
-  // Error state
+  // Error / danger sentiment — borders and fills stay on the danger ramp; disabled still fades once.
   &--error &__icon {
-    border-color: checkbox.$color-border-error;
+    border-color: var(--fv-color-border-interactive-danger-default);
   }
 
   &--error:hover:not(&--disabled) &__icon {
-    border-color: checkbox.$color-border-error-hover;
+    border-color: var(--fv-color-border-interactive-danger-hover);
   }
 
   &--error &__input:focus-visible + &__icon {
-    outline: 2px solid checkbox.$color-border-error-focus;
-    outline-offset: 2px;
+    @extend %focus-ring;
   }
 
   &--error &__input:checked + &__icon {
-    background-color: checkbox.$color-border-error;
-    border-color: checkbox.$color-border-error;
+    border-color: var(--fv-color-border-interactive-danger-selected);
+    // Danger has no strong/selected step; default is the solid danger fill at rest.
+    background-color: var(--fv-color-surface-interactive-danger-strong-default);
+  }
+
+  &--error:hover:not(&--disabled) &__input:checked + &__icon {
+    border-color: var(--fv-color-border-interactive-danger-hover);
   }
 }

@@ -2,22 +2,40 @@
 
 :host {
   --ignt-dialog-footer-flex-direction: column-reverse;
+  --ignt-button-inline-size: 100%;
 
-  padding-block-end: calc(var(--fv-spacing-lg) + env(safe-area-inset-bottom, 0px));
+  // In the shell's scroll layout, bleeds into its inline padding so the divider and the edge shadow span the whole
+  // dialog. Elsewhere the bleed is 0 and the box stays where the caller's layout puts it.
+  margin-inline: calc(-1 * var(--ignt-dialog-edge-bleed));
+  padding-block: var(--fv-spacing-sm) calc(var(--fv-spacing-lg) + env(safe-area-inset-bottom, 0px));
+  padding-inline: var(--ignt-dialog-edge-bleed);
+  border-block-start: var(--fv-border-width-sm) solid var(--fv-color-border-static-tertiary);
   background-color: var(--fv-color-surface-static-primary);
+  box-shadow: var(--fv-elevation-edge-bottom);
   display: flex;
   flex-direction: var(--ignt-dialog-footer-flex-direction);
   justify-content: end;
   gap: var(--fv-spacing-md);
 
+  // Where scroll-driven animations exist, the divider and the edge shadow show only while content scrolls behind the footer.
+  @supports (animation-timeline: scroll()) {
+    border-block-start-color: transparent;
+    box-shadow: none;
+    animation: ignt-dialog-footer-divider linear both;
+    animation-timeline: --ignt-dialog-content;
+    animation-range: calc(100% - var(--fv-spacing-lg)) 100%;
+  }
+
   @include abstracts.ignt-media-breakpoint-up(tablet) {
     --ignt-dialog-footer-flex-direction: row;
+    --ignt-button-inline-size: auto;
   }
 }
 
 :host-context(ignt-dialog-sidepanel-shell) {
   @include abstracts.ignt-media-breakpoint-up(tablet) {
     --ignt-dialog-footer-flex-direction: column-reverse;
+    --ignt-button-inline-size: 100%;
   }
 }
 
@@ -25,5 +43,18 @@
 :host-context(.ignt-dialog-sidepanel-shell--xl) {
   @include abstracts.ignt-media-breakpoint-up(tablet) {
     --ignt-dialog-footer-flex-direction: row;
+    --ignt-button-inline-size: auto;
+  }
+}
+
+@keyframes ignt-dialog-footer-divider {
+  from {
+    border-block-start-color: var(--fv-color-border-static-tertiary);
+    box-shadow: var(--fv-elevation-edge-bottom);
+  }
+
+  to {
+    border-block-start-color: transparent;
+    box-shadow: none;
   }
 }

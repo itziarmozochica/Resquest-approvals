@@ -12,10 +12,10 @@ import { isValidHex, normalizeHex, normalizeHexInput } from './color-picker.util
  *   color picker and quick presets together.
  *
  * ### When NOT to use
- * - A binary or enumerated choice → use `ignt-pill-button` or a select instead.
+ * - A binary or enumerated choice → use [Pill Button](?path=/docs/components-pill-button--docs) or [Select](?path=/docs/components-select--docs) instead.
  *
  * ### Related
- * - [Pill Button](?path=/docs/components-selection-pill-button--docs) — selectable option pill
+ * - [Pill Button](?path=/docs/components-pill-button--docs) — selectable option pill
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,

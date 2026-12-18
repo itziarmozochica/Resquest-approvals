@@ -1,5 +1,4 @@
-import type { FlexRenderContent } from '@tanstack/angular-table';
-import type { Row } from '@tanstack/table-core';
+import type { Row, Table } from '@tanstack/table-core';
 
 import type { IgntTableCardCellView, IgntTableCardRowView, IgntTableRowData } from '../models';
 import {
@@ -9,23 +8,19 @@ import {
   getIgntTableColumnMeta,
   type IgntTableCardCell,
 } from './table-card-cells.util';
+import { igntTableCellRender } from './table-cell-view.util';
 
 function buildCardCellView<TData extends IgntTableRowData>(params: {
   cell: IgntTableCardCell<TData>;
-  getCellContent: (cell: IgntTableCardCell<TData>) => FlexRenderContent<object>;
+  keepCustomViews: boolean;
 }): IgntTableCardCellView<TData> {
-  const { cell, getCellContent } = params;
-  const meta = getIgntTableColumnMeta(cell.column);
+  const { cell, keepCustomViews } = params;
   const header = cell.column.columnDef.header;
-  const cellContent = getCellContent(cell);
 
   return {
     cell,
-    cellContent,
-    flexRenderContent: cellContent as string | number | ((props: object) => FlexRenderContent<object>) | null | undefined,
-    flexRenderProps: meta?.cellTemplateRef ? {} : cell.getContext(),
     headerLabel: typeof header === 'string' ? header : '',
-    isCustom: Boolean(meta?.cellTemplateRef),
+    ...igntTableCellRender<TData>({ cell, keepCustomViews }),
   };
 }
 
@@ -36,12 +31,12 @@ function buildCardCellView<TData extends IgntTableRowData>(params: {
 export function buildIgntTableCardRowView<TData extends IgntTableRowData>(params: {
   dataRowIndex: number;
   expandedRowIds: ReadonlySet<string>;
+  keepCustomViews: boolean;
   row: Row<TData>;
   translations: { seeLess: string; seeMore: string };
-  getCellContent: (cell: IgntTableCardCell<TData>) => FlexRenderContent<object>;
 }): IgntTableCardRowView<TData> {
-  const { dataRowIndex, expandedRowIds, getCellContent, row, translations } = params;
-  const toView = (cell: IgntTableCardCell<TData>): IgntTableCardCellView<TData> => buildCardCellView({ cell, getCellContent });
+  const { dataRowIndex, expandedRowIds, keepCustomViews, row, translations } = params;
+  const toView = (cell: IgntTableCardCell<TData>): IgntTableCardCellView<TData> => buildCardCellView({ cell, keepCustomViews });
   const primaryCell = getIgntTableCardPrimaryCell(row);
   const actionCell = getIgntTableCardActionCell(row);
   const contentCells = getIgntTableCardContentCells(row);
@@ -61,4 +56,18 @@ export function buildIgntTableCardRowView<TData extends IgntTableRowData>(params
     visibleContentViews,
     ...(hasMore && { moreButtonLabel: isExpanded ? translations.seeLess : translations.seeMore }),
   };
+}
+
+export function buildIgntTableCardRowViews<TData extends IgntTableRowData>(params: {
+  expandedRowIds: ReadonlySet<string>;
+  keepCustomViews: boolean;
+  nested: boolean;
+  table: Table<TData>;
+  translations: { seeLess: string; seeMore: string };
+}): IgntTableCardRowView<TData>[] {
+  const { expandedRowIds, keepCustomViews, nested, table, translations } = params;
+  const rows = nested ? table.getPreExpandedRowModel().flatRows.filter(row => row.depth > 0) : table.getRowModel().rows;
+  return rows.map((row, index) =>
+    buildIgntTableCardRowView({ dataRowIndex: nested ? index : row.index, expandedRowIds, keepCustomViews, row, translations }),
+  );
 }

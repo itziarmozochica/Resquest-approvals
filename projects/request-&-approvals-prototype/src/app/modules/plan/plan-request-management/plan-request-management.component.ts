@@ -156,7 +156,7 @@ export class PlanRequestManagementComponent implements OnInit {
       );
   }
 
-  @HostListener('window:scroll', ['$event'])
+  @HostListener('window:scroll')
   loadMore(): void {
     if (this.isLoadingPlanRequests) {
       return;
@@ -186,7 +186,7 @@ export class PlanRequestManagementComponent implements OnInit {
       this.screenSize = ScreenSize.MOBILE;
     }
   }
-  @HostListener('window:resize', ['$event'])
+  @HostListener('window:resize')
   onResize(): void {
     this.calculateResizeParams();
     this.updateTableHeaders();

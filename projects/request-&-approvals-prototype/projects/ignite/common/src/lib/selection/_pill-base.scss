@@ -1,0 +1,220 @@
+@use 'foundations/text-styles' as text-styles;
+
+// The interactive tints are translucent: they sit on the surface instead of replacing it.
+@mixin tinted-surface($tint) {
+  background: linear-gradient($tint, $tint), var(--fv-color-surface-static-primary);
+}
+
+// An outline is drawn outside the box, as the design's outside stroke, so it adds nothing to the pill's height, and
+// it stays visible in forced colors mode, where box shadows are dropped.
+@mixin outside-stroke($color) {
+  outline: var(--fv-border-width-sm) solid $color;
+  outline-offset: 0;
+}
+
+@mixin focus-ring($stroke-color) {
+  outline: var(--fv-focus-ring-outline);
+  outline-offset: var(--fv-focus-ring-outline-offset);
+  box-shadow:
+    0 0 0 var(--fv-border-width-sm) $stroke-color,
+    var(--fv-focus-ring-shadow);
+}
+
+// The host is a box of the pill's own size, so a menu or popover anchored to it lines up with the pill.
+@mixin host {
+  display: inline-flex;
+  max-width: 100%;
+}
+
+// Box, states and sizes shared by the pill button and the pill dropdown, so both stay in sync. Include it in the
+// component's root class: the elements are `__toggle`, `__content`, `__icon`, `__label`, `__angle` and `__close`, and
+// the modifiers `--checked`, `--disabled`, `--static`, `--medium` and `--small`.
+@mixin surface {
+  $root: &;
+
+  @include outside-stroke(var(--fv-color-border-static-primary));
+
+  border-radius: var(--fv-border-radius-full);
+  background: var(--fv-color-surface-static-primary);
+  color: var(--fv-color-content-static-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--fv-size-2xl);
+  min-height: var(--fv-size-touch-target-recommended);
+  margin: 0;
+  position: relative;
+  box-sizing: border-box;
+  max-width: 100%;
+
+  @include text-styles.fv-font-label-md-strong;
+
+  &--checked {
+    @include tinted-surface(var(--fv-color-surface-interactive-brand-weak-selected));
+    @include outside-stroke(var(--fv-color-border-interactive-brand-selected));
+  }
+
+  &--disabled {
+    opacity: var(--fv-opacity-disabled);
+    cursor: not-allowed;
+
+    // The close button fades itself when disabled; the pill's opacity already covers it. `.ignt-icon-button--disabled`
+    // is an internal class of `ignt-icon-button`: renaming it there silently brings the double fade back.
+    #{$root}__close ::ng-deep .ignt-icon-button--disabled {
+      opacity: 1;
+    }
+  }
+
+  &:not(&--checked, &--disabled):has(&__toggle:hover) {
+    @include tinted-surface(var(--fv-color-surface-interactive-neutral-weak-hover));
+  }
+
+  &--checked:not(&--disabled):has(&__toggle:hover) {
+    @include tinted-surface(var(--fv-color-surface-interactive-brand-weak-selected-hover));
+  }
+
+  &__toggle {
+    appearance: none;
+    background: transparent;
+    border: none;
+    margin: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    flex: 1 1 auto;
+    align-self: stretch;
+    min-width: 0;
+    min-height: var(--fv-size-touch-target-recommended);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--fv-spacing-2xs);
+    padding: 0 var(--fv-spacing-sm);
+    border-radius: inherit;
+
+    &:disabled {
+      cursor: not-allowed;
+    }
+
+    &:focus-visible {
+      outline: none;
+    }
+  }
+
+  &:has(&__toggle:focus-visible) {
+    @include focus-ring(var(--fv-color-border-static-primary));
+  }
+
+  &--checked:has(&__toggle:focus-visible) {
+    @include focus-ring(var(--fv-color-border-interactive-brand-selected));
+  }
+
+  &:has(&__close) &__toggle {
+    padding-inline-end: 0;
+  }
+
+  &__icon {
+    flex: 0 0 auto;
+    color: currentcolor;
+  }
+
+  // Turns up while the panel is open.
+  &__angle {
+    flex: 0 0 auto;
+    color: currentcolor;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform var(--fv-motion-duration-normal) ease;
+    }
+
+    &--expanded {
+      transform: rotate(180deg);
+    }
+  }
+
+  &__label {
+    overflow: hidden;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+    color: currentcolor;
+  }
+
+  // Reset, cursor, and focus states come from ignt-icon-button itself — only layout here. The margin keeps the 44px
+  // box around its 32px circle that the close button has always taken; the small size sets its own.
+  &__close {
+    flex: 0 0 auto;
+    margin-inline: calc((var(--fv-size-touch-target-recommended) - var(--fv-size-md)) / 2);
+  }
+
+  // Same box as the toggle, so a static pill lines up with interactive ones in a row.
+  &__content {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: var(--fv-size-touch-target-recommended);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--fv-spacing-2xs);
+    padding: 0 var(--fv-spacing-sm);
+  }
+
+  &:has(&__close) &__content {
+    padding-inline-end: 0;
+  }
+
+  // A transparent outline still shows as a border in forced colors mode.
+  &--static {
+    outline-color: transparent;
+    background: var(--fv-color-surface-interactive-neutral-weak-default);
+  }
+
+  &--medium,
+  &--small {
+    // The close button circle sits flush with the pill's end.
+    #{$root}__close {
+      margin-inline-end: 0;
+    }
+  }
+
+  // At 32px the toggle keeps a 44px touch target through an invisible pseudo-element that reaches past the pill
+  // above and below, as the small button does.
+  &--medium {
+    min-height: var(--fv-size-md);
+
+    #{$root}__toggle,
+    #{$root}__content {
+      min-height: var(--fv-size-md);
+    }
+
+    #{$root}__toggle {
+      position: relative;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset-inline: 0;
+        inset-block: calc((100% - var(--fv-size-touch-target-recommended)) / 2);
+      }
+    }
+  }
+
+  // At 24px the toggle is its own touch target: it meets the 24px minimum, so it takes no pseudo-element that would
+  // reach into the rows above and below. The close button sits the 4px gap of the design after the label.
+  &--small {
+    min-height: var(--fv-size-sm);
+
+    @include text-styles.fv-font-label-sm-strong;
+
+    #{$root}__toggle,
+    #{$root}__content {
+      min-height: var(--fv-size-sm);
+      padding-inline: var(--fv-spacing-xs);
+    }
+
+    #{$root}__close {
+      margin-inline-start: var(--fv-spacing-2xs);
+    }
+  }
+}

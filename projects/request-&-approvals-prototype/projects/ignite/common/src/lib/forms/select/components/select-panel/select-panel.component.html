@@ -1,0 +1,93 @@
+@if (isSearchable()) {
+  <ignt-form-field
+    class="ignt-select-panel__search"
+    size="medium"
+    [label]="searchPlaceholder()"
+    [leadingIcon]="searchIcon"
+    [showLabel]="false"
+  >
+    <input
+      #searchBox
+      aria-autocomplete="list"
+      aria-expanded="true"
+      autocomplete="off"
+      igntInput
+      role="combobox"
+      type="search"
+      [attr.aria-activedescendant]="activeOptionId()"
+      [attr.aria-controls]="panelId()"
+      [id]="searchId()"
+      [placeholder]="searchPlaceholder()"
+      (input)="onSearchInput($event)"
+      (keydown)="onSearchKeydown($event)"
+    />
+  </ignt-form-field>
+}
+<div
+  class="ignt-select-panel__listbox"
+  role="listbox"
+  [attr.aria-labelledby]="labelledBy()"
+  [attr.aria-multiselectable]="ariaMultiselectable()"
+  [id]="panelId()"
+>
+  @if (isSelectAllShown()) {
+    <ignt-select-option
+      isSelectAll
+      [isActiveShown]="isActiveRingShown()"
+      [isIndeterminate]="isPartiallySelected()"
+      [isMultiple]="true"
+      [isSelected]="isAllSelected()"
+      [option]="selectAllOption()"
+      [optionId]="selectAllId()"
+      (picked)="onSelectAllPicked()"
+    />
+    <div aria-hidden="true" class="ignt-select-panel__divider"></div>
+  }
+  <div #list class="ignt-select-panel__list" role="presentation" (scroll)="onListScroll($event)">
+    @for (row of rows(); track row.id) {
+      <div
+        [attr.aria-labelledby]="row.group?.labelId ?? null"
+        [attr.role]="row.group === null ? 'presentation' : 'group'"
+        [class.ignt-select-panel__group]="row.group !== null"
+        [class.ignt-select-panel__single]="row.group === null"
+      >
+        @if (row.group; as group) {
+          <div class="ignt-select-panel__group-label" role="presentation" [id]="group.labelId">{{ group.label }}</div>
+        }
+        @for (optionRow of row.options; track optionRow.id) {
+          <ignt-select-option
+            [ariaDescribedBy]="optionRow.describedBy"
+            [isActiveShown]="isActiveRingShown()"
+            [isIndeterminate]="optionRow.isIndeterminate"
+            [isMultiple]="isMultiple()"
+            [isSelected]="optionRow.isSelected"
+            [matchText]="matchText()"
+            [option]="optionRow.option"
+            [optionId]="optionRow.id"
+            [partiallySelectedLabel]="partiallySelectedLabel()"
+            (picked)="onPicked($event)"
+          />
+        }
+      </div>
+    }
+  </div>
+  <ng-template #createRow>
+    <div aria-hidden="true" class="ignt-select-panel__divider"></div>
+    <ignt-select-option
+      isCreate
+      [isActiveShown]="isActiveRingShown()"
+      [option]="createOption()"
+      [optionId]="createId()"
+      (picked)="onCreatePicked()"
+    />
+  </ng-template>
+  <ng-container [ngTemplateOutlet]="isCreateShown() ? createRow : null" />
+</div>
+<ignt-select-panel-footer
+  [clearLabel]="clearLabel()"
+  [footerText]="footerText()"
+  [isClearDisabled]="isClearDisabled()"
+  [isMultiple]="isMultiple()"
+  [status]="status()"
+  (cleared)="onClear()"
+/>

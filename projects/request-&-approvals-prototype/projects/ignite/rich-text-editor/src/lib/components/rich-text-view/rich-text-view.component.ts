@@ -26,11 +26,11 @@ import { buildSchemaExtensions } from '../../utils/build-schema-extensions.util'
  * - Rendering stored rich text whose dialect predates the current editor
  *
  * ### When NOT to use
- * - The text can be edited → `IgntRichTextEditorComponent` with `readonly` for a locked field
+ * - The text can be edited → use [Rich Text Editor](?path=/docs/components-rich-text-editor--docs), with `readonly` for a locked field
  * - The value is plain text → interpolate it
  *
  * ### Related
- * - [Rich Text Editor](?path=/docs/components-fields-rich-text-editor--docs) — the authoring surface
+ * - [Rich Text Editor](?path=/docs/components-rich-text-editor--docs) — the authoring surface
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -163,9 +163,9 @@ const approval = (id: string, launchId: string, overrides: Record<string, unknow
   status: 'SUBMITTED',
   available_actions: ['approve', 'reject', 'request_changes'],
   upload_method: 'link',
-  title: 'Pricing table',
-  approval_type: 'PRICING',
-  description: 'Please review the ticket prices before the sales launch.',
+  title: 'Event copy sheet',
+  approval_type: 'MARKETING_COPY',
+  description: 'Please validate the event copy before the sales launch.',
   due_date: iso(7),
   drive_url: 'https://docs.google.com/spreadsheets/d/abcdef',
   assets: [],
@@ -193,6 +193,9 @@ const approval = (id: string, launchId: string, overrides: Record<string, unknow
 export const approvals = [
   approval('cccccccc-cccc-cccc-cccc-cccccccccccc', launches[0].id, {}),
   approval('dddddddd-dddd-dddd-dddd-dddddddddddd', launches[0].id, {
+    title: 'Spring festival creatives',
+    approval_type: 'MARKETING_ASSET',
+    description: 'Please approve or reject each creative before the campaign goes live.',
     upload_method: 'computer',
     drive_folder_url: 'https://drive.google.com/drive/folders/mock-approval-folder',
     drive_url: undefined,
@@ -338,6 +341,7 @@ const FILLER_REQUEST_TITLES = [
   'Provide artist rider',
   'Upload venue floor plan',
 ];
+const FILLER_REQUEST_STATUSES = ['PENDING', 'IN_REVIEW', 'IN_REVIEW', 'APPROVED', 'APPROVED', 'APPROVED', 'CANCELLED', 'IN_REVIEW'];
 const FILLER_APPROVAL_TITLES = [
   'Ticket artwork v1',
   'Poster draft',
@@ -355,6 +359,9 @@ informationRequests.push(
     informationRequest(fillerId('a1a1a1a1', index), launches[1].id, {
       title,
       type: index % 2 === 0 ? 'OPERATIONS' : 'CONTENT',
+      // 18 Dec: only 3 requests wait on the partner (with the first two). The rest: answered (Fever reviews),
+      // approved or cancelled, so every status pill has rows.
+      status: FILLER_REQUEST_STATUSES[index],
       description: `${title} for the Barcelona Light Show.`,
       created_at: iso(-(index + 1)),
       updated_at: iso(-(index + 1)),
@@ -368,7 +375,7 @@ approvals.push(
     approval(fillerId('b2b2b2b2', index), launches[1].id, {
       title,
       status: 'IN_REVIEW',
-      approval_type: index % 2 === 0 ? 'MARKETING_ASSET' : 'PRICING',
+      approval_type: index % 2 === 0 ? 'MARKETING_ASSET' : 'MARKETING_COPY',
       description: `Please review: ${title.toLowerCase()}.`,
       due_date: iso(index + 3),
       created_at: iso(-(index + 1)),
@@ -488,7 +495,7 @@ export const requestTemplates = [
   },
   {
     key: 'event_main_plan',
-    label: 'Event · Main plan information request',
+    label: 'Event · Main event',
     group: 'listing',
     questions: [
       question('q-plan-name', 'TEXT', 'Plan name', true, 'Plan'),
@@ -499,7 +506,7 @@ export const requestTemplates = [
   },
   {
     key: 'marketing_general',
-    label: 'Marketing · General',
+    label: 'Marketing · Marketing content',
     group: 'marketing',
     questions: [
       question('q-mkt-copy', 'TEXTAREA', 'Short description for marketing', true, 'Copy'),

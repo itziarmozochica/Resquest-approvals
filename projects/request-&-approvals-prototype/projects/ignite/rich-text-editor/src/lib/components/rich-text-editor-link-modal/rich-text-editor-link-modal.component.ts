@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, type Signal } fro
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, Validators, type AbstractControl } from '@angular/forms';
 
-import { IGNT_DIALOG_DATA, IGNT_DIALOG_REF, IgntButtonComponent, IgntDialogModule, type IgntDialogRef } from '@ignite/common';
+import { IgntButtonComponent } from '@ignite/common/button';
+import { IGNT_DIALOG_DATA, IGNT_DIALOG_REF, IgntDialogModule, type IgntDialogRef } from '@ignite/common/dialog';
 import { IgntInputFieldComponent } from '@ignite/legacy/components/ignt-input-field/ignt-input-field.component';
 import type { IngtFormError } from '@ignite/legacy/models/ignt-input.model';
 

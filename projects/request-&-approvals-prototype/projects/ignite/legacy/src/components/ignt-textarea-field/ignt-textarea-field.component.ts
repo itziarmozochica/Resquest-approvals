@@ -37,6 +37,9 @@ import { FormInputFieldValue } from '@fz-original/app/app/models/html-tag.model'
 import { IgntFieldErrorComponent } from '@ignite/legacy/components/ignt-field-error/ignt-field-error.component';
 import { IngtFormError } from '@ignite/legacy/models/ignt-input.model';
 
+/**
+ * @deprecated Use `IgntTextareaDirective` with `IgntInputDirective` in an `IgntFormFieldComponent` from `@ignite/common` instead.
+ */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, NgClass, IgntFieldErrorComponent],

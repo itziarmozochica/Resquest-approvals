@@ -16,12 +16,28 @@ import {
 } from '../../directives/chart-radial-radius/chart-radial-radius.directive';
 import { IGNT_CHART_RADIAL_RADIUS_DEFAULT } from '../../directives/chart-radial-radius/chart-radial-radius.token';
 import { IgntChartTooltipDirective, withIgntChartTooltip } from '../../directives/chart-tooltip/chart-tooltip.directive';
+import type { IgntChartTheme } from '../../models/chart-theme';
 import type { IgntDoughnutChartDataItem } from '../../models/doughnut-chart';
 
 echarts.use([PieChart, LegendComponent, TooltipComponent, CanvasRenderer]);
 
 /**
  * Proportional doughnut (ring). `radius` matches {@link IgntPieChartComponent}; default ring {@link IgntDoughnutChartComponent.defaultRingRadius}.
+ *
+ * ### When to use
+ * - The share of each category in one total
+ * - A small number of categories, or a two-way split such as yes and no
+ * - A ring is wanted by default: set `radius` to change how thick it is
+ *
+ * ### When NOT to use
+ * - A full disc with no hole → use [Pie](?path=/docs/components-charts-pie--docs)
+ * - Shares must be compared across several categories or periods → use [Stacked Bar Chart](?path=/docs/components-charts-stacked-bar-chart--docs) with `normalized`
+ * - Many categories with similar small values: the slices are hard to tell apart → use [Stacked Bar Chart](?path=/docs/components-charts-stacked-bar-chart--docs) or [Table](?path=/docs/components-table--docs)
+ * - The values do not add up to a meaningful total → use [Bar Line](?path=/docs/components-charts-bar-line--docs)
+ *
+ * ### Related
+ * - [Pie](?path=/docs/components-charts-pie--docs) — the same data as a full disc by default
+ * - [Stacked Bar Chart](?path=/docs/components-charts-stacked-bar-chart--docs) — shares compared across several categories, with `normalized`
  *
  * @example
  * <ignt-doughnut-chart [data]="[{ name: 'A', value: 40 }, { name: 'B', value: 60 }]" />
@@ -58,9 +74,12 @@ export class IgntDoughnutChartComponent {
   readonly #chartRadialRadius = inject(IgntChartRadialRadiusDirective);
   readonly #chartTooltip = inject(IgntChartTooltipDirective);
 
-  data: InputSignal<IgntDoughnutChartDataItem[]> = input<IgntDoughnutChartDataItem[]>([]);
+  readonly data: InputSignal<IgntDoughnutChartDataItem[]> = input<IgntDoughnutChartDataItem[]>([]);
 
-  chartOptions: Signal<EChartsOption> = computed<EChartsOption>(() => {
+  /** ECharts theme built from the fv tokens, see {@link IgntChartColorsDirective.theme}. */
+  protected readonly chartTheme: Signal<IgntChartTheme> = this.#chartColors.theme;
+
+  readonly chartOptions: Signal<EChartsOption> = computed<EChartsOption>(() => {
     const data = this.data();
 
     return {
@@ -80,7 +99,7 @@ export class IgntDoughnutChartComponent {
     return [
       {
         data: data.map((item, index) => ({
-          itemStyle: { color: this.#chartColors.resolveColor(index, 'bar') },
+          itemStyle: { color: this.#chartColors.resolveFillColor(index, 'bar') },
           name: item.name,
           value: item.value,
         })),

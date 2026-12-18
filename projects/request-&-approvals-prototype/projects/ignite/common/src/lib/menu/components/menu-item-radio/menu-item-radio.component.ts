@@ -15,7 +15,18 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
+import { IgntIconComponent } from '@ignite/icon';
+
+import type { IgntTagColor, IgntTagVariant } from '../../../communication/tag/models/tag.model';
+import { IgntTagComponent } from '../../../communication/tag/tag.component';
 import { IgntMenuComponent } from '../../menu.component';
+import {
+  IGNT_MENU_ITEM_TAG_DEFAULT_COLOR,
+  IGNT_MENU_ITEM_TAG_DEFAULT_VARIANT,
+  type IgntMenuItemIcon,
+  type IgntMenuItemTag,
+} from '../../models/menu-item.model';
+import { menuItemSecondaryText } from '../../utils/menu-item.util';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -30,7 +41,7 @@ import { IgntMenuComponent } from '../../menu.component';
       outputs: ['cdkMenuItemTriggered: triggered'],
     },
   ],
-  imports: [NgTemplateOutlet],
+  imports: [IgntIconComponent, IgntTagComponent, NgTemplateOutlet],
   selector: 'ignt-menu-item-radio',
   styleUrl: './menu-item-radio.component.scss',
   templateUrl: './menu-item-radio.component.html',
@@ -46,16 +57,29 @@ export class IgntMenuItemRadioComponent {
   readonly value = input.required<string>();
   /* Whether the item is the checked option of its radio group */
   readonly checked = input(false, { transform: booleanAttribute });
+  /* Second line under the label */
+  readonly description = input<string>();
   /* Whether the item is disabled or not */
   readonly disabled = input(false, { transform: booleanAttribute });
+  /* Why a disabled item cannot be picked. Replaces the description while the item is disabled. */
+  readonly disabledReason = input<string>();
+  /* Icon before the label, at the size of a Select option's icon, from the `light` or `regular` set. A projected `ignt-icon` is still drawn when it is not set, and follows the same rule. */
+  readonly icon = input<IgntMenuItemIcon>();
+  /* Tag after the label */
+  readonly tag = input<IgntMenuItemTag>();
 
   protected readonly isChecked = signal(false);
   protected readonly menuItemCustomTemplate = computed(() => this.#parentMenu.menuItemCustomTemplate());
+  protected readonly secondaryText = computed(() => menuItemSecondaryText(this.description(), this.disabledReason(), this.disabled()));
+  protected readonly tagColor = computed<IgntTagColor>(() => this.tag()?.color ?? IGNT_MENU_ITEM_TAG_DEFAULT_COLOR);
+  protected readonly tagVariant = computed<IgntTagVariant>(() => this.tag()?.variant ?? IGNT_MENU_ITEM_TAG_DEFAULT_VARIANT);
   protected readonly templateContext = computed(() => ({
     $implicit: {
       checked: this.isChecked(),
+      description: this.description(),
       disabled: this.disabled(),
       label: this.label(),
+      tag: this.tag(),
       value: this.value(),
     },
   }));

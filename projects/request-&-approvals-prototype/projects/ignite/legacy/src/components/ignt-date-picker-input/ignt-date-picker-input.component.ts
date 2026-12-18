@@ -74,7 +74,7 @@ export class IgntDatePickerInputComponent implements OnChanges {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes.startDate === null) return;
+    if (!changes.startDate && !changes.timezone) return;
     this.selectedDate = this.#toGuardedNgbDate(this.startDate, this.timezone);
   }
 
