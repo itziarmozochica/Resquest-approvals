@@ -1,6 +1,6 @@
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, HostListener, inject, signal, viewChild } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 
@@ -149,12 +149,7 @@ export class InformationRequestDetailComponent {
   readonly breadcrumbItems = computed<IgntBreadcrumbItem[]>(() => [
     {
       label: String(this.#translateService.instant('projectManagement.records.breadcrumbRoot')),
-      routerLink: ['/project-management/projects'],
-      type: 'router',
-    },
-    {
-      label: String(this.#translateService.instant('projectManagement.records.listTitle')),
-      // The launch is a filter of the home table now, not a screen of its own (back keeps the home's filters).
+      // The launch is a filter of the home table, not a screen of its own: back keeps the launch filtered.
       routerLink: ['/project-management/projects'],
       queryParams: { launch: this.launchId() },
       type: 'router',
@@ -276,7 +271,20 @@ export class InformationRequestDetailComponent {
   #forcedSyncPollRequested = false;
   #submitAcceptedRequestId: string | null = null;
 
+  /** Launch shown as the subtitle of the request: «code | name», or the name alone. */
+  readonly launchLabel = signal<string>('');
+
   constructor() {
+    combineLatest([toObservable(this.partnerId), toObservable(this.launchId)])
+      .pipe(
+        filter(([partnerId, launchId]) => partnerId !== null && !!launchId),
+        switchMap(([partnerId, launchId]) => this.#projectsService.get(partnerId as number, launchId)),
+        takeUntilDestroyed(),
+      )
+      .subscribe(response => {
+        const project = response.data;
+        this.launchLabel.set(project ? (project.displayCode ? `${project.displayCode} | ${project.name}` : project.name) : '');
+      });
     this.#syncPoll$
       .pipe(
         debounceTime(InformationRequestDetailComponent.uploadRefreshDebounceMs),

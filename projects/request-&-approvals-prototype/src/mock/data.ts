@@ -173,6 +173,16 @@ const approval = (id: string, launchId: string, overrides: Record<string, unknow
     { id: 'row-1', row_index: 0, values: { 'Plan name': 'Madrid Spring Festival', Capacity: 1200 }, status: 'SUBMITTED' },
   ],
   timeline: [timeline('SUBMITTED', 'partner@example.com', 'Submitted for review', -4)],
+  // Comments on every item, as on the assets (the first URL already has a thread).
+  item_comments: {
+    can_post: true,
+    counts: { 'url-0': 2 },
+    enabled: true,
+    mentionable: [
+      { email: 'jon@partner.com', name: 'Jon Garnica' },
+      { email: 'marta@example.com', name: 'Marta Lopez' },
+    ],
+  },
   alert_config: {
     alerts_enabled: true,
     frequency: 'every_2_days',

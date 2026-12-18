@@ -13,16 +13,22 @@
     @let ir = request()!;
 
     <header class="information-request-detail__header">
-      <div class="information-request-detail__title-group">
-        <h1 class="information-request-detail__title" data-testid="information-request-detail-title">
-          {{ ir.title || ('informationRequests.detail.title' | translate) }}
-        </h1>
-        @if (turnFallback(ir); as fallback) {
-          <app-record-turn-status [recordId]="ir.id" [fallbackTurn]="fallback" [allDecided]="allAnswered()" />
-        } @else {
-          <ignt-tag [sentiment]="statusTagSentiment(ir.status)" variant="outline" [attr.data-status]="ir.status">
-            {{ statusLabelKey(ir.status) | translate }}
-          </ignt-tag>
+      <div class="information-request-detail__heading">
+        <div class="information-request-detail__title-group">
+          <h1 class="information-request-detail__title" data-testid="information-request-detail-title">
+            {{ ir.title || ('informationRequests.detail.title' | translate) }}
+          </h1>
+          @if (turnFallback(ir); as fallback) {
+            <app-record-turn-status [recordId]="ir.id" [fallbackTurn]="fallback" [allDecided]="allAnswered()" />
+          } @else {
+            <ignt-tag [sentiment]="statusTagSentiment(ir.status)" variant="outline" [attr.data-status]="ir.status">
+              {{ statusLabelKey(ir.status) | translate }}
+            </ignt-tag>
+          }
+        </div>
+        @if (launchLabel()) {
+          <!-- The launch the request belongs to, as a subtitle of its title. -->
+          <p class="information-request-detail__subtitle" data-testid="information-request-detail-launch">{{ launchLabel() }}</p>
         }
       </div>
       <div class="information-request-detail__header-actions">
@@ -109,15 +115,25 @@
     }
 
     <div class="information-request-detail__box" data-testid="information-request-detail-box">
+      <!-- Who sent it and its dates: small, at the top left of the box. -->
+      <div class="information-request-detail__facts" data-testid="information-request-detail-facts">
+        <span class="information-request-detail__fact">
+          <span class="information-request-detail__fact-label">{{ 'informationRequests.detail.createdBy' | translate }}</span>
+          <span class="information-request-detail__fact-value information-request-detail__fact-value--person">{{ ir.createdBy || '—' }}</span>
+        </span>
+        <span class="information-request-detail__fact">
+          <span class="information-request-detail__fact-label">{{ 'informationRequests.detail.createdAt' | translate }}</span>
+          <span class="information-request-detail__fact-value">{{ ir.createdAt | date: 'medium' }}</span>
+        </span>
+        <span class="information-request-detail__fact">
+          <span class="information-request-detail__fact-label">{{ 'informationRequests.detail.dueDate' | translate }}</span>
+          <span class="information-request-detail__fact-value" data-testid="information-request-detail-due-date">{{ ir.dueDate ? (ir.dueDate | date: 'mediumDate') : '—' }}</span>
+        </span>
+      </div>
       <dl class="information-request-detail__meta" data-testid="information-request-detail-meta">
-        <dt>{{ 'informationRequests.detail.description' | translate }}</dt>
+        <!-- A note from the partner manager to the partner, more than a description. -->
+        <dt>{{ 'approvals.detail.comment' | translate }}</dt>
         <dd data-testid="information-request-detail-description">{{ ir.description || '—' }}</dd>
-        <dt>{{ 'informationRequests.detail.createdBy' | translate }}</dt>
-        <dd>{{ ir.createdBy || '—' }}</dd>
-        <dt>{{ 'informationRequests.detail.createdAt' | translate }}</dt>
-        <dd>{{ ir.createdAt | date: 'medium' }}</dd>
-        <dt>{{ 'informationRequests.detail.dueDate' | translate }}</dt>
-        <dd data-testid="information-request-detail-due-date">{{ ir.dueDate ? (ir.dueDate | date: 'mediumDate') : '—' }}</dd>
       </dl>
     </div>
 

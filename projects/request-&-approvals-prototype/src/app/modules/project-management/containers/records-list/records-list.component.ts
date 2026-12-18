@@ -406,6 +406,13 @@ export class RecordsListComponent implements OnInit {
       const value = translate('projectManagement.records.status' + status.charAt(0).toUpperCase() + status.slice(1));
       pills.push({ id: `status:${status}`, label: `${translate('projectManagement.records.statusFilterTitle')}: ${value}` });
     }
+    // Several launches picked in the first-level select: one pill each, like the other filters (one alone reads in the select).
+    if (this.showLaunchFilter() && this.launchFilter().length > 1) {
+      const labels = new Map(this.launchSelectOptions().map(option => [option.value, option.label]));
+      for (const launch of this.launchFilter()) {
+        pills.push({ id: `launch:${launch}`, label: `${translate('projectManagement.records.launchPill')}: ${labels.get(launch) ?? launch}` });
+      }
+    }
     for (const city of this.cityFilter()) {
       pills.push({ id: `city:${city}`, label: `${translate('projectManagement.records.cityPill')}: ${city}` });
     }

@@ -1,4 +1,7 @@
 import { CommonModule, DOCUMENT } from '@angular/common';
+import { DesignViewerRoleService } from '@fz-original/app/shared/design-shortcuts/design-viewer-role.service';
+import { NEW_ITEM_COMMENTS } from '@fz-original/app/shared/design-shortcuts/record-comments.mock';
+import { ApprovalEditPanelComponent, ApprovalEditPanelData, ApprovalEditPanelResult } from '../../components/approval-edit-panel/approval-edit-panel.component';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -65,6 +68,8 @@ import {
   IgntMenuItemComponent,
   IgntMenuTriggerForDirective,
   IgntTooltipDirective,
+  IgntBadgeComponent,
+  IgntIconButtonComponent as IgntDsIconButtonComponent,
 } from '@ignite/common';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { IgntIconComponent } from '@ignite/icon';
@@ -194,6 +199,8 @@ type AssetFilter = 'all' | 'pending' | 'approved' | 'rejected';
     IgntTabsItemComponent,
     IgntIconButtonComponent,
     IgntIconComponent,
+    IgntBadgeComponent,
+    IgntDsIconButtonComponent,
     ApprovalItemCommentsComponent,
     ApprovalItemReviewComponent,
     ApprovalReviewProgressComponent,
@@ -219,12 +226,7 @@ export class ApprovalDetailComponent {
   readonly breadcrumbItems = computed<IgntBreadcrumbItem[]>(() => [
     {
       label: String(this.#translate.instant('projectManagement.records.breadcrumbRoot')),
-      routerLink: ['/project-management/projects'],
-      type: 'router',
-    },
-    {
-      label: String(this.#translate.instant('projectManagement.records.listTitle')),
-      // The launch is a filter of the home table now, not a screen of its own (back keeps the home's filters).
+      // The launch is a filter of the home table, not a screen of its own: back keeps the launch filtered.
       routerLink: ['/project-management/projects'],
       queryParams: { launch: this.launchId() },
       type: 'router',
@@ -370,6 +372,7 @@ export class ApprovalDetailComponent {
     return map;
   });
 
+  readonly #designViewerRole = inject(DesignViewerRoleService);
   readonly #userService = inject(UserService);
   readonly #optimizely = inject(OptimizelyService);
   readonly currentUserEmail: string | null = this.#userService.getUser()?.email ?? null;
@@ -396,7 +399,20 @@ export class ApprovalDetailComponent {
   #stateRevision = 0;
   #historyRevision = 0;
 
+  /** Launch shown in the information box: «code | name», or the name alone. */
+  readonly launchLabel = signal<string>('');
+
   constructor() {
+    combineLatest([toObservable(this.partnerId), toObservable(this.launchId)])
+      .pipe(
+        filter(([partnerId, launchId]) => partnerId !== null && !!launchId),
+        switchMap(([partnerId, launchId]) => this.#projectsService.get(partnerId as number, launchId)),
+        takeUntilDestroyed(this.#destroyRef),
+      )
+      .subscribe(response => {
+        const project = response.data;
+        this.launchLabel.set(project ? (project.displayCode ? `${project.displayCode} | ${project.name}` : project.name) : '');
+      });
     toObservable(this.#unmountedAddingThreadIds)
       .pipe(
         filter(itemIds => itemIds.length > 0),
@@ -565,7 +581,18 @@ export class ApprovalDetailComponent {
   }
 
   canAddItems(): boolean {
-    return this.#canCreate() && !this.isCancelled();
+    // DESIGN SHORTCUT, NOT PART OF THE TASK: the partner never adds items.
+    return this.#canCreate() && !this.isCancelled() && !this.#isPartnerViewer();
+  }
+
+  /** Edit approval in the ⋮ menu: Fever only, while the approval is not cancelled. */
+  canEditApprovalFromMenu(): boolean {
+    return this.#canCreate() && !this.isCancelled() && !this.#isPartnerViewer();
+  }
+
+  /** DESIGN SHORTCUT, NOT PART OF THE TASK: viewer role picked in the floating toggle. */
+  #isPartnerViewer(): boolean {
+    return this.#designViewerRole.role() === 'partner';
   }
 
   canManageAlerts(): boolean {
@@ -765,7 +792,8 @@ export class ApprovalDetailComponent {
    */
   canCancel(): boolean {
     const status = this.approval()?.status;
-    return this.#canAdminLifecycle() && (status === ApprovalStatus.IN_REVIEW || status === ApprovalStatus.CHANGES_REQUESTED);
+    // DESIGN SHORTCUT, NOT PART OF THE TASK: the partner never cancels an approval.
+    return !this.#isPartnerViewer() && this.#canAdminLifecycle() && (status === ApprovalStatus.IN_REVIEW || status === ApprovalStatus.CHANGES_REQUESTED);
   }
 
   canReactivate(): boolean {
@@ -1220,11 +1248,57 @@ export class ApprovalDetailComponent {
   }
 
   /** Opens the whole conversation of an asset in a modal, as a thread of messages. */
+  /** Edit approval: one side panel for what was created (title, description, sent by, due date) and its notifications. */
+  openEditPanel(): void {
+    const approval = this.approval();
+    if (!approval) {
+      return;
+    }
+    this.#dialogService
+      .openSidePanel<ApprovalEditPanelResult | undefined, ApprovalEditPanelData>(ApprovalEditPanelComponent, {
+        data: { approval, partnerId: this.partnerId(), currentUserEmail: this.currentUserEmail },
+        size: 'lg',
+      })
+      .closed$.pipe(take(1), takeUntilDestroyed(this.#destroyRef))
+      .subscribe(result => {
+        if (!result) {
+          return;
+        }
+        const alertConfig = result.alertConfigChanged ? (toAlertConfigPayload(result.alertConfig) ?? approval.alertConfig) : approval.alertConfig;
+        // DESIGN SHORTCUT, NOT PART OF THE TASK: the prototype keeps the edited fields locally (no endpoint for them yet).
+        this.approval.set({
+          ...approval,
+          title: result.title || approval.title,
+          description: result.description,
+          createdBy: result.createdBy || approval.createdBy,
+          dueDate: result.dueDate ?? undefined,
+          alertConfig,
+        });
+        const partnerId = this.partnerId();
+        if (result.alertConfigChanged && partnerId !== null && alertConfig) {
+          this.#service.updateAlertConfig(partnerId, approval.id, alertConfig).pipe(takeUntilDestroyed(this.#destroyRef)).subscribe();
+        }
+        this.#toastService.add({ autoHide: true, message: this.#translate.instant('approvals.detail.edit.saved'), sentiment: 'positive' });
+      });
+  }
+
+  /** DESIGN SHORTCUT, NOT PART OF THE TASK: red dot while the item has comments this viewer has not opened. */
+  hasNewItemComments(itemId: string): boolean {
+    const side = NEW_ITEM_COMMENTS[itemId];
+    if (!side || this.#readItemComments().has(itemId)) {
+      return false;
+    }
+    return side === (this.#isPartnerViewer() ? 'partner' : 'fever');
+  }
+
+  readonly #readItemComments = signal<ReadonlySet<string>>(new Set());
+
   openCommentsModal(asset: { id: string }): void {
     const template = this.commentsModalTemplate();
     if (!template) {
       return;
     }
+    this.#readItemComments.update(read => new Set([...read, asset.id]));
     this.commentsModalAssetId.set(asset.id);
     this.#dialogService
       .openModal(template, { size: 'md' })

@@ -13,14 +13,20 @@
     @let a = approval()!;
 
     <header class="approval-detail__header">
-      <div class="approval-detail__title-group">
-        <h1 class="approval-detail__title" data-testid="approval-detail-title">{{ a.title || ('approvals.detail.title' | translate) }}</h1>
-        @if (turnFallback(a); as fallback) {
-          <app-record-turn-status [recordId]="a.id" [fallbackTurn]="fallback" [allDecided]="allItemsDecided(a)" />
-        } @else {
-          <ignt-tag [sentiment]="overallStatusSentiment(a.status)" variant="outline" [attr.data-status]="overallStatusKey(a.status)">
-            {{ 'approvals.status.' + overallStatusKey(a.status) | translate }}
-          </ignt-tag>
+      <div class="approval-detail__heading">
+        <div class="approval-detail__title-group">
+          <h1 class="approval-detail__title" data-testid="approval-detail-title">{{ a.title || ('approvals.detail.title' | translate) }}</h1>
+          @if (turnFallback(a); as fallback) {
+            <app-record-turn-status [recordId]="a.id" [fallbackTurn]="fallback" [allDecided]="allItemsDecided(a)" />
+          } @else {
+            <ignt-tag [sentiment]="overallStatusSentiment(a.status)" variant="outline" [attr.data-status]="overallStatusKey(a.status)">
+              {{ 'approvals.status.' + overallStatusKey(a.status) | translate }}
+            </ignt-tag>
+          }
+        </div>
+        @if (launchLabel()) {
+          <!-- The launch the approval belongs to, as a subtitle of its title. -->
+          <p class="approval-detail__subtitle" data-testid="approval-detail-launch">{{ launchLabel() }}</p>
         }
       </div>
       <div class="approval-detail__header-actions">
@@ -32,7 +38,16 @@
             data-testid="approval-detail-inform-open"
           ></ignt-button>
         }
-        @if (isDriveButtonVisible()) {
+        <!-- Main actions of the approval, at the top: its Drive folder and adding more items. -->
+        @if (a.driveFolderUrl) {
+          <ignt-button
+            variant="secondary"
+            [label]="'approvals.detail.openDrive' | translate"
+            [disabled]="selectedItemCount() > 0"
+            (click)="openDriveUrl(a.driveFolderUrl)"
+            data-testid="approval-detail-open-drive"
+          />
+        } @else if (isDriveButtonVisible()) {
           <app-drive-folder-button
             [launchId]="launchId()"
             [folderUrl]="a.driveFolderUrl ?? null"
@@ -40,23 +55,53 @@
             [hasLaunchFallback]="!a.isHubPermissionsEnabled"
           />
         }
-        @if (canCancel()) {
+        @if (canAddItems() && addItemsKind(a)) {
           <ignt-button
             variant="secondary"
-            sentiment="danger"
-            [label]="'approvals.detail.cancel' | translate"
-            [disabled]="isLifecycleUpdating()"
-            (click)="cancel()"
-            data-testid="approval-detail-cancel"
+            [label]="'common.add' | translate"
+            [disabled]="selectedItemCount() > 0"
+            (click)="openAddItemsModal()"
+            data-testid="approval-detail-add-items-open"
           />
-        } @else if (canReactivate()) {
-          <ignt-button
+        }
+        @if (canEditApprovalFromMenu() || canCancel() || canReactivate()) {
+          <ignt-icon-button
             variant="secondary"
-            [label]="'approvals.detail.reactivate' | translate"
-            [disabled]="isLifecycleUpdating()"
-            (click)="reactivate()"
-            data-testid="approval-detail-reactivate"
+            sentiment="neutral"
+            [icon]="{ name: 'ellipsis-vertical', variant: 'solid' }"
+            [ariaLabel]="'approvals.detail.moreActions' | translate"
+            [igntMenuTriggerFor]="approvalMenu"
+            data-testid="approval-detail-more"
           />
+          <ng-template #approvalMenu>
+            <ignt-menu>
+              @if (canEditApprovalFromMenu()) {
+                <ignt-menu-item
+                  [label]="'approvals.detail.edit.menu' | translate"
+                  value="edit"
+                  (triggered)="openEditPanel()"
+                  data-testid="approval-detail-edit"
+                />
+              }
+              @if (canCancel()) {
+                <ignt-menu-item
+                  [label]="'approvals.detail.cancel' | translate"
+                  value="cancel"
+                  [disabled]="isLifecycleUpdating()"
+                  (triggered)="cancel()"
+                  data-testid="approval-detail-cancel"
+                />
+              } @else if (canReactivate()) {
+                <ignt-menu-item
+                  [label]="'approvals.detail.reactivate' | translate"
+                  value="reactivate"
+                  [disabled]="isLifecycleUpdating()"
+                  (triggered)="reactivate()"
+                  data-testid="approval-detail-reactivate"
+                />
+              }
+            </ignt-menu>
+          </ng-template>
         }
       </div>
     </header>
@@ -73,16 +118,32 @@
         </p>
       }
 
+      <!-- Who sent it and its dates: small, at the top left of the box. -->
+      <div class="approval-detail__facts" data-testid="approval-detail-facts">
+        <span class="approval-detail__fact">
+          <span class="approval-detail__fact-label">{{ 'approvals.detail.createdBy' | translate }}</span>
+          <span class="approval-detail__fact-value approval-detail__fact-value--person">{{ a.createdBy || '—' }}</span>
+        </span>
+        <span class="approval-detail__fact">
+          <span class="approval-detail__fact-label">{{ 'approvals.detail.createdAt' | translate }}</span>
+          <span class="approval-detail__fact-value">{{ a.createdAt | date: 'medium' }}</span>
+        </span>
+        <span class="approval-detail__fact">
+          <span class="approval-detail__fact-label">{{ 'approvals.detail.dueDate' | translate }}</span>
+          <span class="approval-detail__fact-value" data-testid="approval-detail-due-date">{{ a.dueDate ? (a.dueDate | date: 'mediumDate') : '—' }}</span>
+        </span>
+      </div>
+
       <dl class="approval-detail__meta" data-testid="approval-detail-meta">
-        <dt>{{ 'approvals.detail.description' | translate }}</dt>
+        <!-- A note from the partner manager to the partner, more than a description. -->
+        <dt>{{ 'approvals.detail.comment' | translate }}</dt>
         <dd data-testid="approval-detail-description">{{ a.description || '—' }}</dd>
-        <dt>{{ 'approvals.detail.createdBy' | translate }}</dt>
-        <dd>{{ a.createdBy || '—' }}</dd>
-        <dt>{{ 'approvals.detail.createdAt' | translate }}</dt>
-        <dd>{{ a.createdAt | date: 'medium' }}</dd>
-        <dt>{{ 'approvals.detail.dueDate' | translate }}</dt>
-        <dd data-testid="approval-detail-due-date">{{ a.dueDate ? (a.dueDate | date: 'mediumDate') : '—' }}</dd>
       </dl>
+
+      <!-- Notifications live in the same box as the rest of the approval's information; they are edited from «Edit approval». -->
+      <div class="approval-detail__box-notifications" data-testid="approval-detail-notifications">
+        <app-alert-config-summary [config]="a.alertConfig" [canEdit]="false" [collapsible]="true" />
+      </div>
     </div>
 
     @if (a.sheetSync?.status === 'FAILED') {
@@ -140,15 +201,9 @@
       </div>
     }
 
-    <ignt-tabs
-      data-testid="approval-detail-tabs"
-      [variant]="'default'"
-      [hasExtraLine]="true"
-      [keepAlive]="true"
-      [selectedIndex]="activeTabIndex()"
-      (selectedIndexChange)="onTabChange($event)"
-    >
-      <ignt-tabs-item [label]="'approvals.detail.tabs.detail' | translate">
+    <!-- Items to approve, and the activity history in a second column next to them (no tabs). -->
+    <div class="approval-detail__columns" data-testid="approval-detail-columns">
+      <div class="approval-detail__main">
         <ng-template #bulkActions let-a="a">
           @if (a.assets.length) {
             <div class="approval-detail__bulk" data-testid="approval-detail-bulk">
@@ -204,27 +259,6 @@
               <div class="approval-detail__assets-title-group">
                 <h2 class="approval-detail__assets-title">{{ (isUrlSection(a) ? 'approvals.detail.urls' : 'approvals.detail.assets') | translate }}</h2>
                 <span class="approval-detail__count" data-testid="approval-detail-assets-count">{{ isUrlSection(a) ? urlItems(a).length : a.assets.length }}</span>
-              </div>
-              <div class="approval-detail__assets-actions">
-                @if (a.driveFolderUrl) {
-                  <ignt-button
-                    class="approval-detail__drive-button"
-                    variant="secondary"
-                    [label]="'approvals.detail.openDrive' | translate"
-                    [disabled]="selectedItemCount() > 0"
-                    (click)="openDriveUrl(a.driveFolderUrl)"
-                    data-testid="approval-detail-open-drive"
-                  />
-                }
-                @if (canAddItems() && addItemsKind(a)) {
-                  <ignt-button
-                    variant="secondary"
-                    [label]="'common.add' | translate"
-                    [disabled]="selectedItemCount() > 0"
-                    (click)="openAddItemsModal()"
-                    data-testid="approval-detail-add-items-open"
-                  />
-                }
               </div>
             </header>
 
@@ -339,6 +373,9 @@
                             [attr.data-testid]="'approval-detail-url-comment-count-' + item.id"
                           >
                             <ignt-icon name="message-dots" variant="light" size="sm" />{{ itemCommentCount(item.id) }}
+                            @if (hasNewItemComments(item.id)) {
+                              <ignt-badge class="approval-detail__comment-new" isDot color="red" variant="strong" [ariaLabel]="'projectManagement.records.commentsNewAria' | translate" />
+                            }
                           </button>
                         } @else if (!item.informOnly && commentFor(item.id)) {
                           <!-- Review comment without a thread: same icon + count as the assets; the text shows on hover. -->
@@ -580,6 +617,9 @@
                             [attr.data-testid]="'approval-detail-asset-comment-count-' + asset.id"
                           >
                             <ignt-icon name="message-dots" variant="light" size="sm" />{{ itemCommentCount(asset.id) }}
+                            @if (hasNewItemComments(asset.id)) {
+                              <ignt-badge class="approval-detail__comment-new" isDot color="red" variant="strong" [ariaLabel]="'projectManagement.records.commentsNewAria' | translate" />
+                            }
                           </button>
                         }
                       </div>
@@ -762,22 +802,14 @@
             </section>
           </div>
         }
-      </ignt-tabs-item>
+      </div>
 
-      <ignt-tabs-item [label]="'approvals.detail.tabs.history' | translate">
-        <section class="approval-detail__history" data-testid="approval-detail-history">
-          <app-edit-history-view [entries]="a.editHistory" />
-        </section>
-      </ignt-tabs-item>
-
-      <ignt-tabs-item [label]="'approvals.detail.tabs.alerts' | translate">
-        <app-alert-config-summary
-          [config]="a.alertConfig"
-          [canEdit]="canManageAlerts()"
-          (edit)="goToEditAlerts()"
-        />
-      </ignt-tabs-item>
-    </ignt-tabs>
+      <aside class="approval-detail__side" data-testid="approval-detail-history">
+        <h2 class="approval-detail__side-title">{{ 'approvals.detail.tabs.history' | translate }}</h2>
+        <!-- ⚠️ No Ignite activity-history component yet: the existing history view keeps the same data (see new-components reminders). -->
+        <app-edit-history-view [entries]="a.editHistory" />
+      </aside>
+    </div>
   }
 
   <ng-template #addItemsModal>
@@ -791,6 +823,7 @@
               [launchId]="launchId()"
               [approvalId]="ap.id"
               [kind]="kind"
+              [subtype]="ap.category || 'marketing_landings'"
               [description]="ap.description ?? ''"
               [showHeader]="false"
               [filesAsPills]="true"
