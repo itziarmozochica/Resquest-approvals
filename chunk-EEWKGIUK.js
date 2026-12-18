@@ -1,0 +1,1 @@
+import{B as n,s as o}from"./chunk-4DCKRKPN.js";import{$b as r,Ca as e,Ga as i}from"./chunk-5MLD63CR.js";var p=(()=>{class t{#t=i(n);constructor(){this.#t.preloadAllSets()}static{this.\u0275fac=function(c){return new(c||t)}}static{this.\u0275mod=r({type:t})}static{this.\u0275inj=e({imports:[o,o]})}}return t})();export{p as a};

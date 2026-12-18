@@ -1,0 +1,1 @@
+import{A as c,w as e,x as o,y as r,z as i}from"./chunk-4DCKRKPN.js";var n=(function(t){return t.accent="accent",t.danger="danger",t.info="info",t.positive="positive",t.warning="warning",t})(n||{}),g={[n.accent]:r,[n.danger]:e,[n.info]:o,[n.positive]:i,[n.warning]:c};export{n as a};
