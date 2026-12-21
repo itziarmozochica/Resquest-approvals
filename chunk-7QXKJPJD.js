@@ -1,0 +1,1 @@
+function o({containAxisNames:e=!1,isLegendAtBottom:n,showLegend:t}){return{bottom:n&&t?"15%":void 0,containLabel:!e,left:"3%",outerBoundsContain:"all",outerBoundsMode:"same",right:"3%",top:!n&&t?"15%":void 0}}export{o as a};

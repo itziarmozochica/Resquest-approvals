@@ -1,0 +1,1 @@
+import{j as n,l as u}from"./chunk-V62A3CTE.js";var c=class o{constructor(r,t){this.amount=r,this.currency=t}static fromData(r){return r!=null?new o(r.amount,r.currency):null}toString(r="en-US",t){return u(this.amount,r,n(this.currency,"narrow",r),this.currency,t)}};export{c as a};
