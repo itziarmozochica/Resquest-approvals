@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewChild, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
+import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import {
@@ -77,18 +77,19 @@ import { IgntTypeaheadModule } from '@fz-original/app/shared/layout/filters/ignt
 import type { SelectOption } from '@fz-original/app/shared/layout/filters/select/select.interface';
 import { DesignViewerRoleService } from '@fz-original/app/shared/design-shortcuts/design-viewer-role.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { Observable, of, Subject } from 'rxjs';
-import { distinctUntilChanged, filter, map, skip, switchMap, take } from 'rxjs/operators';
+import { concat, Observable, of, Subject } from 'rxjs';
+import { distinctUntilChanged, filter, map, skip, switchMap, take, toArray } from 'rxjs/operators';
 
 import { ApprovalDriveFileTreeComponent } from '../../components/approval-drive-file-tree/approval-drive-file-tree.component';
 import { ApprovalZiflowFolderPickerComponent } from '../../components/approval-ziflow-folder-picker/approval-ziflow-folder-picker.component';
 import { SubtypePayloadEditorComponent } from '../../components/subtype-payload-editor/subtype-payload-editor.component';
-import { isSheetBasedSubtype, isUrlBasedSubtype } from '../../components/subtype-payload-editor/subtype-payload-editor.types';
+import { isSheetBasedSubtype, isUrlBasedSubtype, SubtypePayloadValue } from '../../components/subtype-payload-editor/subtype-payload-editor.types';
+import { SectionHeaderComponent } from '@fz-original/app/modules/ir-approval/shared/components/section-header/section-header.component';
+import { IgntCardComponent, IgntCardHeaderComponent } from '@ignite/common';
 import {
   ApprovalSubtypePayloadFormGroup,
   buildSubtypePayloadForm,
   patchSubtypePayloadForm,
-  resetSubtypePayloadForm,
   subtypePayloadValueFromForm,
 } from '../../components/subtype-payload-editor/subtype-payload-form.util';
 import { ApprovalDriveFileSelection, isApprovalDriveFileSelectionActive } from '../../models/approval-drive-file.model';
@@ -123,7 +124,9 @@ const NO_LAUNCH_OPTION_ID = '__no-launch__';
 
 // B2BOPX-11: launch, type, campaign, subtype, title and due date are merged into one «Context» step;
 // «Content» keeps only what gets reviewed (links, sheet or uploads).
-export type WizardStep = 'context' | 'content' | 'alerts' | 'review';
+// Several types can be picked at once (one approval is created per type). The Event URL gets a screen of
+// its own («event») when it is sent together with marketing types; the marketing types share «content».
+export type WizardStep = 'context' | 'event' | 'content' | 'alerts' | 'review';
 
 interface ApprovalForm {
   title: FormControl<string>;
@@ -183,6 +186,9 @@ export { APPROVAL_CATEGORY_OPTIONS } from './approval-new.catalog';
     IgntOptionTileComponent,
     IgntTypeaheadModule,
     IgntFieldErrorComponent,
+    IgntCardComponent,
+    IgntCardHeaderComponent,
+    SectionHeaderComponent,
   ],
   providers: [AlertConfigPrefetchService],
   standalone: true,
@@ -210,6 +216,11 @@ export class ApprovalNewComponent {
   });
 
   readonly currentStep = signal<WizardStep>('context');
+  /** Every approval type picked on Context, in catalog order. One approval is created per type. */
+  readonly selectedSubtypes = signal<string[]>([]);
+  /** What each picked URL-based type will send, keyed by subtype (one form per type, built on first use). */
+  readonly #payloadForms = new Map<string, ApprovalSubtypePayloadFormGroup>();
+  readonly #payloadValues = signal<Record<string, SubtypePayloadValue | null>>({});
   readonly activeAssetTab = signal<number>(0);
   readonly submitting = signal<boolean>(false);
   readonly error = signal<SubmitErrorKey | null>(null);
@@ -249,16 +260,13 @@ export class ApprovalNewComponent {
   readonly #titleValue = toSignal(this.form.controls.title.valueChanges, { initialValue: '' });
   readonly #dueDateValue = toSignal(this.form.controls.dueDate.valueChanges, { initialValue: '' });
   readonly #categoryValue = toSignal(this.form.controls.category.valueChanges, { initialValue: '' });
-  readonly #subtypeValue = toSignal(this.form.controls.subtype.valueChanges, { initialValue: '' });
   /** Launch owners: marketing approvals need a Marketing owner. */
-  readonly ownerRules = computed(() => approvalOwnerRules(this.#subtypeValue()));
-  readonly #subtypePayloadRaw = toSignal(
-    this.form.controls.subtypePayload.valueChanges.pipe(map(() => this.form.controls.subtypePayload.getRawValue())),
-    {
-      initialValue: this.form.controls.subtypePayload.getRawValue(),
-    },
-  );
-  readonly #subtypePayloadValue = computed(() => subtypePayloadValueFromForm(this.#subtypeValue(), this.#subtypePayloadRaw()));
+  readonly ownerRules = computed(() => approvalOwnerRules(this.#ownerSubtype()));
+  /** A marketing type decides the owners when there is one (they need a Marketing owner); otherwise Event. */
+  readonly #ownerSubtype = computed(() => {
+    const picked = this.selectedSubtypes();
+    return picked.find(subtype => categoryOfSubtype(subtype) === 'marketing') ?? picked[0] ?? '';
+  });
   readonly #marketingRequestLink = toSignal(this.form.controls.marketingRequestLink.valueChanges, { initialValue: '' });
   readonly #specificCampaignName = toSignal(this.form.controls.specificCampaignName.valueChanges, { initialValue: '' });
   readonly #specificCampaignStartDate = toSignal(this.form.controls.specificCampaignStartDate.valueChanges, { initialValue: '' });
@@ -287,13 +295,28 @@ export class ApprovalNewComponent {
   });
   readonly availableSubtypes = computed(() => subtypesForCategory(this.#categoryValue()));
   readonly isMarketing = computed(() => this.#categoryValue() === 'marketing');
-  readonly isMarketingAsset = computed(() => this.#subtypeValue() === 'marketing_asset');
-  readonly showValidationMode = computed(() => supportsValidationMode(this.#subtypeValue()));
-  readonly isUrlBasedSubtype = computed(() => isUrlBasedSubtype(this.#subtypeValue()));
-  readonly isSheetBasedSubtype = computed(() => isSheetBasedSubtype(this.#subtypeValue()));
+  readonly isMarketingAsset = computed(() => this.selectedSubtypes().includes('marketing_asset'));
+  readonly showValidationMode = computed(() => this.selectedSubtypes().some(subtype => supportsValidationMode(subtype)));
+
+  /** Event sent together with marketing types: its URL goes on a screen of its own, before the marketing content. */
+  readonly hasEventScreen = computed(() => {
+    const picked = this.selectedSubtypes();
+    return picked.includes('event') && picked.some(subtype => subtype !== 'event');
+  });
+  /** Types whose content is filled on the given step, one section each. */
+  subtypesForStep(step: WizardStep): string[] {
+    const picked = this.selectedSubtypes();
+    if (!this.hasEventScreen()) {
+      return step === 'content' ? picked : [];
+    }
+    if (step === 'event') {
+      return ['event'];
+    }
+    return step === 'content' ? picked.filter(subtype => subtype !== 'event') : [];
+  }
 
   readonly steps = computed<WizardStep[]>(() => {
-    return ['context', 'content', 'alerts', 'review'];
+    return this.hasEventScreen() ? ['context', 'event', 'content', 'alerts', 'review'] : ['context', 'content', 'alerts', 'review'];
   });
   readonly isFirstStep = computed(() => this.steps().indexOf(this.currentStep()) <= 0);
   readonly isLastStep = computed(() => {
@@ -335,29 +358,64 @@ export class ApprovalNewComponent {
   readonly #contextValid = computed(
     () =>
       (!this.isStandalone() || this.selectedProjectId() !== null) &&
-      !!this.#categoryValue() &&
-      !!this.#subtypeValue() &&
+      this.selectedSubtypes().length > 0 &&
       this.#campaignValid() &&
       this.#titleValue().trim().length > 0 &&
       this.#dueDateValue().trim().length > 0,
   );
-  readonly #configureValid = computed(
+  /** Whether a picked type has something for the partner to review. */
+  isSubtypeContentComplete(subtype: string): boolean {
+    const payload = isUrlBasedSubtype(subtype) || isSheetBasedSubtype(subtype) ? (this.#payloadValues()[subtype] ?? null) : null;
+    return isConfigureComplete(subtype, this.#titleValue() || ' ', payload, this.hasUploads());
+  }
+  #stepContentValid(step: WizardStep): boolean {
+    return this.subtypesForStep(step).every(subtype => this.isSubtypeContentComplete(subtype));
+  }
+  /** Continue was refused and this section is still empty: it shows its own message. */
+  sectionMissing(subtype: string): boolean {
+    return this.#showStepErrors() && !this.isSubtypeContentComplete(subtype);
+  }
+  readonly canSubmit = computed(
     () =>
-      isConfigureComplete(this.#subtypeValue(), this.#titleValue(), this.#subtypePayloadValue(), this.hasUploads()) &&
-      this.#dueDateValue().trim().length > 0,
+      this.#contextValid() &&
+      this.selectedSubtypes().every(subtype => this.isSubtypeContentComplete(subtype)),
   );
-  readonly canSubmit = computed(() => !!this.#categoryValue() && !!this.#subtypeValue() && this.#campaignValid() && this.#configureValid());
 
   readonly uploadCount = computed(
     () => this.#assetIds().length + this.#driveFiles().reduce((count, file) => count + this.#driveSelectionCount(file), 0),
   );
-  readonly summaryLinks = computed(() => {
-    const value = this.#subtypePayloadValue();
+  /** Review: the links one approval sends. */
+  linksFor(subtype: string): { url: string; mode: string; description: string }[] {
+    const value = this.#payloadValues()[subtype];
     const urls = value?.urls ?? [];
     const modes = value?.urlPartnerReviewModes ?? [];
     const descriptions = value?.urlDescriptions ?? [];
     return urls.map((url, i) => ({ url, mode: modes[i] ?? 'approve', description: descriptions[i] ?? '' }));
-  });
+  }
+  categoryOf(subtype: string): ApprovalCategory {
+    return categoryOfSubtype(subtype);
+  }
+  isUrlBased(subtype: string): boolean {
+    return isUrlBasedSubtype(subtype) || isSheetBasedSubtype(subtype);
+  }
+
+  /** The content form of one URL-based type; built (and watched for the Review and the checks) on first use. */
+  payloadFormFor(subtype: string): ApprovalSubtypePayloadFormGroup {
+    let form = this.#payloadForms.get(subtype);
+    if (!form) {
+      const created = buildSubtypePayloadForm();
+      form = created;
+      this.#payloadForms.set(subtype, created);
+      const publish = () =>
+        this.#payloadValues.update(values => ({ ...values, [subtype]: subtypePayloadValueFromForm(subtype, created.getRawValue()) }));
+      created.valueChanges.pipe(takeUntilDestroyed(this.#destroyRef)).subscribe(() => {
+        publish();
+        this.form.markAsDirty();
+      });
+      publish();
+    }
+    return form;
+  }
 
   /** Review step: notified people as table rows (name, email, role, channels). */
   reviewRecipientRows(): AlertRecipientSummaryRow[] {
@@ -474,13 +532,11 @@ export class ApprovalNewComponent {
     // A type the newly picked launch doesn't offer is unselected.
     effect(() => {
       const offered = this.typeOptions().map(option => option.subtype);
-      const current = untracked(() => this.form.controls.subtype.value);
-      if (current && !offered.includes(current)) {
-        untracked(() => this.form.controls.subtype.setValue(''));
+      const current = untracked(() => this.selectedSubtypes());
+      if (current.some(subtype => !offered.includes(subtype))) {
+        untracked(() => this.#setSelectedSubtypes(current.filter(subtype => offered.includes(subtype))));
       }
     });
-
-    this.form.addValidators(() => this.#approvalReadinessErrors());
 
     const routeProjectId = this.#activatedRoute.parent?.snapshot.paramMap.get('projectId') ?? '';
     this.launchId.set(routeProjectId);
@@ -503,14 +559,16 @@ export class ApprovalNewComponent {
         this.form.controls.specificCampaignEndDate.setValue('');
       }
     });
-    this.form.controls.subtype.valueChanges.pipe(takeUntilDestroyed(this.#destroyRef)).subscribe(() => {
-      resetSubtypePayloadForm(this.form.controls.subtypePayload);
-      this.form.updateValueAndValidity();
-    });
-    this.form.controls.subtype.valueChanges.pipe(distinctUntilChanged(), takeUntilDestroyed(this.#destroyRef)).subscribe(subtype => {
-      this.#resetAssetStep();
-      this.#dropValidationModeUnsupportedBy(subtype);
-    });
+    // Unpicking Marketing assets drops what was uploaded for it; the URL lists of the other types are kept.
+    toObservable(this.isMarketingAsset)
+      .pipe(distinctUntilChanged(), skip(1), filter(picked => !picked), takeUntilDestroyed(this.#destroyRef))
+      .subscribe(() => {
+        this.#resetAssetStep();
+        this.#clearCollectedAssets();
+      });
+    toObservable(this.showValidationMode)
+      .pipe(distinctUntilChanged(), takeUntilDestroyed(this.#destroyRef))
+      .subscribe(supported => this.#dropValidationModeUnsupportedBy(supported ? null : this.#ownerSubtype()));
     toObservable(this.directoryProjectId)
       .pipe(distinctUntilChanged(), skip(1), takeUntilDestroyed(this.#destroyRef))
       .subscribe(() => this.#resetAssetStep());
@@ -688,8 +746,9 @@ export class ApprovalNewComponent {
     switch (step) {
       case 'context':
         return this.#contextValid();
+      case 'event':
       case 'content':
-        return this.#configureValid();
+        return this.#stepContentValid(step);
       case 'alerts':
         return this.#validationRuleHasSomebodyToWaitFor();
       default:
@@ -704,10 +763,10 @@ export class ApprovalNewComponent {
       if (!this.#titleValue().trim()) missing.push('title');
       if (this.isStandalone() && this.selectedProjectId() === null) missing.push('launch');
       if (!this.#dueDateValue().trim()) missing.push('dueDate');
-      if (!this.#categoryValue() || !this.#subtypeValue()) missing.push('type');
+      if (!this.selectedSubtypes().length) missing.push('type');
       if (!this.#campaignValid()) missing.push('campaign');
-    } else if (step === 'content') {
-      if (!this.#configureValid()) missing.push('content');
+    } else if (step === 'content' || step === 'event') {
+      if (!this.#stepContentValid(step)) missing.push('content');
     } else if (step === 'alerts') {
       if (this.#partnerUserMissing()) missing.push('partnerUser');
       if (!this.#validationRuleHasSomebodyToWaitFor()) missing.push('validation');
@@ -717,25 +776,6 @@ export class ApprovalNewComponent {
 
   #validationRuleHasSomebodyToWaitFor(): boolean {
     return !validationModeNeedsRecipient(this.form.controls.alertConfig.value);
-  }
-
-  #approvalReadinessErrors(): ValidationErrors | null {
-    const raw = this.form.getRawValue();
-    const payload = subtypePayloadValueFromForm(raw.subtype, raw.subtypePayload);
-    const complete =
-      !!raw.category &&
-      !!raw.subtype &&
-      isCampaignComplete(
-        raw.category === 'marketing',
-        raw.marketingRequestLink,
-        raw.specificCampaignName,
-        raw.specificCampaignStartDate,
-        raw.specificCampaignEndDate,
-      ) &&
-      isConfigureComplete(raw.subtype, raw.title, payload, raw.assetIds.length > 0 || raw.driveFiles.length > 0 || !!raw.ziflowFolder) &&
-      raw.dueDate.trim().length > 0;
-
-    return complete ? null : { approvalIncomplete: true };
   }
 
   openDatePicker(event: Event): void {
@@ -771,13 +811,32 @@ export class ApprovalNewComponent {
     this.#prefetchAlertDirectory();
   }
 
-  /** Picks the approval type: the category follows from the subtype, so both are set from one choice. */
-  selectApprovalType(category: string, subtype: string): void {
+  /** Picks or unpicks an approval type; several can be picked and each becomes its own approval. */
+  toggleApprovalType(subtype: string): void {
+    const current = this.selectedSubtypes();
+    this.#setSelectedSubtypes(current.includes(subtype) ? current.filter(picked => picked !== subtype) : [...current, subtype]);
+    this.form.markAsDirty();
+  }
+
+  /**
+   * Keeps the picked types in catalog order and the single-type controls in step: `subtype` holds the first one
+   * and `category` is marketing as soon as a marketing type is picked (it shows the campaign block).
+   */
+  #setSelectedSubtypes(subtypes: string[]): void {
+    const order = APPROVAL_CATEGORY_OPTIONS.flatMap(option => option.subtypes);
+    const sorted = [...new Set(subtypes)].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    sorted.filter(subtype => this.isUrlBased(subtype)).forEach(subtype => this.payloadFormFor(subtype));
+    this.selectedSubtypes.set(sorted);
+    const category = sorted.some(subtype => categoryOfSubtype(subtype) === 'marketing') ? 'marketing' : sorted.length ? 'event' : '';
     this.form.controls.category.setValue(category);
-    this.form.controls.subtype.setValue(subtype);
+    this.form.controls.subtype.setValue(sorted[0] ?? '');
     // Marketing approvals start as "not linked to a campaign"; the toggle links one.
     if (category === 'marketing' && !this.form.controls.marketingRequestLink.value) {
       this.form.controls.marketingRequestLink.setValue('none');
+    }
+    // Leaving a step that no longer exists (Event screen gone) falls back to Context.
+    if (!this.steps().includes(this.currentStep())) {
+      this.currentStep.set('context');
     }
   }
 
@@ -989,66 +1048,86 @@ export class ApprovalNewComponent {
     this.skippedDriveFiles.set([]);
 
     const projectId = this.#effectiveProjectId();
-    const payload = buildApprovalCreatePayload(this.form.getRawValue(), this.isMarketing(), {
-      alertConfig: toAlertConfigPayload(finalizedAlertConfig.value),
-      saveAsDraft,
-      supersedeId: this.supersedeDraftId(),
+    const raw = this.form.getRawValue();
+    const alertConfig = toAlertConfigPayload(finalizedAlertConfig.value);
+    const subtypes = this.selectedSubtypes();
+    // One approval per picked type, all with the same context (title, launch, due date, campaign) and notifications.
+    const payloads = subtypes.map((subtype, index) => {
+      const category = categoryOfSubtype(subtype);
+      const isAsset = subtype === 'marketing_asset';
+      return buildApprovalCreatePayload(
+        {
+          ...raw,
+          category,
+          subtype,
+          subtypePayload: this.isUrlBased(subtype) ? this.payloadFormFor(subtype).getRawValue() : buildSubtypePayloadForm().getRawValue(),
+          assetIds: isAsset ? raw.assetIds : [],
+          assetRelativePaths: isAsset ? raw.assetRelativePaths : {},
+          driveFiles: isAsset ? raw.driveFiles : [],
+          ziflowFolder: isAsset ? raw.ziflowFolder : null,
+          ziflowFolderThumbnail: isAsset ? raw.ziflowFolderThumbnail : null,
+        },
+        category === 'marketing',
+        { alertConfig, saveAsDraft, supersedeId: index === 0 ? this.supersedeDraftId() : null },
+      );
     });
 
-    const create$ =
+    const createOne$ = (payload: (typeof payloads)[number]) =>
       projectId !== null ? this.#service.create(partnerId, projectId, payload) : this.#service.createStandalone(partnerId, payload);
 
-    create$.pipe(takeUntilDestroyed(this.#destroyRef)).subscribe({
-      next: response => {
-        this.submitting.set(false);
-        if (response.error || !response.data) {
-          this.#handleSubmitFailure(saveAsDraft);
-          return;
-        }
-        // A non-draft approval is created PENDING, so it joins the server-derived pending counters
-        // straight away and the cached projects list would otherwise report one too few. That holds
-        // for a standalone approval too: the partner-wide pending total counts it. A draft is created
-        // DRAFT, which the counters do not count, so it does not need the list refetched.
-        if (!saveAsDraft) {
-          this.#projectsService.invalidate(partnerId);
-        }
-        let target: unknown[];
-        if (projectId !== null) {
-          target = saveAsDraft
-            ? ['/project-management/projects', projectId, 'approvals']
-            : ['/project-management/projects', projectId, 'approvals', response.data.id];
-        } else {
-          target = saveAsDraft ? ['/project-management/approvals'] : ['/project-management/approvals', response.data.id];
-        }
-        const skipped = saveAsDraft ? [] : response.data.skippedDriveFiles;
-        this.#exitConfirmed = true;
-        if (this.#exitDecision) {
-          this.#exitDecision.next(true);
-          this.#exitDecision = null;
-          return;
-        }
-        if (skipped.length > 0) {
-          this.created.set(true);
-          this.skippedDriveFiles.set(skipped);
-          this.#createdApprovalTarget = target;
-          return;
-        }
-        if (saveAsDraft) {
+    concat(...payloads.map(createOne$))
+      .pipe(toArray(), takeUntilDestroyed(this.#destroyRef))
+      .subscribe({
+        next: responses => {
+          this.submitting.set(false);
+          const createdOnes = responses.filter(response => !response.error && !!response.data);
+          if (!createdOnes.length) {
+            this.#handleSubmitFailure(saveAsDraft);
+            return;
+          }
+          // A non-draft approval is created PENDING, so it joins the server-derived pending counters
+          // straight away and the cached projects list would otherwise report too few.
+          if (!saveAsDraft) {
+            this.#projectsService.invalidate(partnerId);
+          }
+          // Submitted: back to the Project management table (not the detail), where the new approvals are listed.
+          let target: unknown[] = ['/project-management/projects'];
+          if (saveAsDraft) {
+            target = projectId !== null ? ['/project-management/projects', projectId, 'approvals'] : ['/project-management/approvals'];
+          }
+          const skipped = saveAsDraft ? [] : createdOnes.flatMap(response => response.data?.skippedDriveFiles ?? []);
+          this.#exitConfirmed = true;
+          if (this.#exitDecision) {
+            this.#exitDecision.next(true);
+            this.#exitDecision = null;
+            return;
+          }
+          if (skipped.length > 0) {
+            this.created.set(true);
+            this.skippedDriveFiles.set(skipped);
+            this.#createdApprovalTarget = target;
+            this.#createdCount = createdOnes.length;
+            return;
+          }
           this.#router.navigate(target);
-          return;
-        }
-        // Submitted: open the new approval, with a confirmation toast.
-        this.#router.navigate(target);
-        this.#toastService.add({
-          autoHide: true,
-          message: this.#translate.instant('approvals.new.createdToast'),
-          sentiment: AlertSentiment.positive,
-        });
-      },
-      error: () => {
-        this.submitting.set(false);
-        this.#handleSubmitFailure(saveAsDraft);
-      },
+          if (!saveAsDraft) {
+            this.#showCreatedToast(createdOnes.length);
+          }
+        },
+        error: () => {
+          this.submitting.set(false);
+          this.#handleSubmitFailure(saveAsDraft);
+        },
+      });
+  }
+
+  #createdCount = 0;
+
+  #showCreatedToast(count: number): void {
+    this.#toastService.add({
+      autoHide: true,
+      message: count > 1 ? this.#translate.instant('approvals.new.createdToastMany', { count }) : this.#translate.instant('approvals.new.createdToast'),
+      sentiment: AlertSentiment.positive,
     });
   }
 
@@ -1059,13 +1138,16 @@ export class ApprovalNewComponent {
       this.#exitDecision = null;
     }
     if (!saveAsDraft) {
-      this.currentStep.set('content');
+      this.currentStep.set(this.steps().includes('event') ? 'event' : 'content');
     }
   }
 
   goToCreatedApproval(): void {
     if (this.#createdApprovalTarget) {
       this.#router.navigate(this.#createdApprovalTarget);
+      if (this.#createdCount) {
+        this.#showCreatedToast(this.#createdCount);
+      }
     }
   }
 
@@ -1221,10 +1303,19 @@ export class ApprovalNewComponent {
         }
         const { patch, subtypePayload } = parseDraftPayload(response.data);
         this.form.patchValue(patch);
-        patchSubtypePayloadForm(this.form.controls.subtypePayload, subtypePayload);
+        if (patch.subtype) {
+          this.#setSelectedSubtypes([patch.subtype]);
+          if (this.isUrlBased(patch.subtype)) {
+            patchSubtypePayloadForm(this.payloadFormFor(patch.subtype), subtypePayload);
+          }
+        }
         this.form.updateValueAndValidity();
       });
   }
+}
+
+function categoryOfSubtype(subtype: string): ApprovalCategory {
+  return APPROVAL_CATEGORY_OPTIONS.find(option => option.subtypes.includes(subtype))?.value ?? 'marketing';
 }
 
 function toAssetResult(response: BaseResponse<ApprovalAsset | null>): FzUploadResult {

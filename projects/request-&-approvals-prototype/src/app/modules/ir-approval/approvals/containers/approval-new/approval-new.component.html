@@ -73,19 +73,23 @@
 
             <fieldset class="approval-new__context-block">
               <legend class="approval-new__context-title">{{ 'approvals.new.context.type.title' | translate }}</legend>
-              @if (typesLimitedByLaunch()) {
-                <p class="approval-new__context-hint" data-testid="approval-new-types-by-launch">
-                  {{ (directoryProjectId() ? 'approvals.new.context.type.limitedByLaunch' : 'approvals.new.context.type.limitedNoLaunch') | translate }}
-                </p>
-              }
+              <p class="approval-new__context-hint" data-testid="approval-new-types-hint">
+                {{ 'approvals.new.context.type.multipleHint' | translate }}
+                @if (typesLimitedByLaunch()) {
+                  <span data-testid="approval-new-types-by-launch">
+                    {{ (directoryProjectId() ? 'approvals.new.context.type.limitedByLaunch' : 'approvals.new.context.type.limitedNoLaunch') | translate }}
+                  </span>
+                }
+              </p>
               <div #tileGrid class="approval-new__tile-grid" [style.--tile-columns]="tileColumns()">
                 @for (option of typeOptions(); track option.subtype) {
                   <ignt-option-tile
                     [title]="'approvals.new.metadata.subtype.options.' + option.subtype | translate"
                     [supportingText]="'approvals.new.metadata.category.options.' + option.category | translate"
                     [iconName]="typeIcons[option.subtype]"
-                    [selected]="form.controls.subtype.value === option.subtype"
-                    (tileClick)="selectApprovalType(option.category, option.subtype)"
+                    [multiple]="true"
+                    [selected]="selectedSubtypes().includes(option.subtype)"
+                    (tileClick)="toggleApprovalType(option.subtype)"
                     [attr.data-testid]="'approval-new-type-' + option.subtype"
                   />
                 }
@@ -160,129 +164,12 @@
           </section>
       }
 
+      <!-- Event (own screen) and Content share the same section list. -->
+      @case ('event') {
+          <ng-container *ngTemplateOutlet="contentStep"></ng-container>
+      }
       @case ('content') {
-          <section class="approval-new__section" data-testid="approval-new-step-configure">
-            <ng-template #stepGuide>
-              <aside class="approval-new__guide" data-testid="approval-new-guide">
-                <span class="approval-new__guide-title">{{ 'approvals.new.guide.title' | translate }}</span>
-                <p class="approval-new__guide-text">{{ 'approvals.new.guide.' + form.controls.subtype.value | translate }}</p>
-              </aside>
-            </ng-template>
-
-            <!-- URL editors carry this guide as their own description. -->
-            @if (!hasAssetTabs() && !isUrlBasedSubtype()) {
-              <ng-container *ngTemplateOutlet="stepGuide"></ng-container>
-            }
-
-            @if (isUrlBasedSubtype() || isSheetBasedSubtype()) {
-              <app-subtype-payload-editor
-                [subtype]="form.controls.subtype.value"
-                [partnerId]="partnerId()"
-                [launchId]="directoryProjectId()"
-                [form]="form.controls.subtypePayload"
-                data-testid="approval-new-subtype-payload"
-              ></app-subtype-payload-editor>
-            } @else {
-              @if (partnerId()) {
-                <ng-template #manualUpload>
-                  <app-fz-upload
-                    [enableComputer]="true"
-                    [enableDrive]="true"
-                    [enablePaste]="true"
-                    [enableDriveFolders]="true"
-                    [expandDirectories]="true"
-                    [formatsLabel]="mediaFormatsLabel"
-                    [mutuallyExclusive]="true"
-                    [accept]="mediaAccept"
-                    [acceptedMimeTypes]="mediaMimeTypes"
-                    [fileCommit]="assetCommit"
-                    [driveCommit]="validateDrive"
-                    [downloadDriveSelections]="true"
-                    [previewResolver]="previewAsset"
-                    [urlParser]="parseDriveUrl"
-                    (itemsChange)="onUploadItemsChange($event)"
-                    data-testid="approval-new-upload"
-                  />
-                  @if (drivePreflightSummaries().length) {
-                    <div class="approval-new__drive-preflight-list" data-testid="approval-new-drive-preflight">
-                      @for (summary of drivePreflightSummaries(); track summary.driveFileId) {
-                        <article class="approval-new__drive-preflight-card" data-testid="approval-new-drive-preflight-card">
-                          <p class="approval-new__drive-preflight-title">{{ summary.name }}</p>
-                          <p class="approval-new__drive-preflight-text">
-                            @if (summary.mimeType === driveFolderMimeType) {
-                              {{
-                                'approvals.new.upload.drivePreflightReadyFolder'
-                                  | translate: { acceptedCount: summary.acceptedCount, discoveredCount: summary.discoveredCount }
-                              }}
-                            } @else {
-                              {{ 'approvals.new.upload.drivePreflightReadyFile' | translate }}
-                            }
-                          </p>
-                          @if (summary.skippedCount) {
-                            <p class="approval-new__drive-preflight-warning">
-                              {{
-                                'approvals.new.upload.drivePreflightSkipped'
-                                  | translate
-                                    : {
-                                        skippedCount: summary.skippedCount,
-                                        files: summary.skippedFiles.join(', '),
-                                        formats: summary.acceptedExtensions.join(', '),
-                                      }
-                              }}
-                            </p>
-                          }
-                          @if (summary.acceptedFiles.length) {
-                            <app-approval-drive-file-tree
-                              [files]="summary.acceptedFiles"
-                              [rootUrl]="summary.rootUrl ?? null"
-                              [selectedDriveFileIds]="summary.selectedChildDriveFileIds"
-                              (selectionChange)="onDriveFileSelectionChange(summary.driveFileId, $event)"
-                            />
-                          }
-                        </article>
-                      }
-                    </div>
-                  }
-                </ng-template>
-
-                @if (hasAssetTabs()) {
-                  <ignt-tabs
-                    [keepAlive]="true"
-                    [selectedIndex]="activeAssetTab()"
-                    (selectedIndexChange)="activeAssetTab.set($event)"
-                    data-testid="approval-new-asset-tabs"
-                  >
-                    <ignt-tabs-item [label]="'approvals.new.upload.assetTabs.ziflow' | translate">
-                      <div class="approval-new__tab-body">
-                        <app-approval-ziflow-folder-picker
-                          [partnerId]="partnerId()"
-                          [projectId]="directoryProjectId()"
-                          [selectedFolder]="form.controls.ziflowFolder.value"
-                          (selectionChange)="onZiflowFolderChange($event)"
-                          data-testid="approval-new-ziflow-picker"
-                        />
-                      </div>
-                    </ignt-tabs-item>
-                    <ignt-tabs-item [label]="'approvals.new.upload.assetTabs.manual' | translate">
-                      <div class="approval-new__tab-body">
-                        <ng-container *ngTemplateOutlet="stepGuide"></ng-container>
-                        <ng-container *ngTemplateOutlet="manualUpload"></ng-container>
-                      </div>
-                    </ignt-tabs-item>
-                  </ignt-tabs>
-                } @else {
-                  <ng-container *ngTemplateOutlet="manualUpload"></ng-container>
-                }
-              } @else {
-                <p class="approval-new__hint" data-testid="approval-new-upload-placeholder">
-                  {{ 'approvals.new.upload.hint' | translate }}
-                </p>
-              }
-            }
-            @if (hasStepError('content')) {
-              <ignt-field-error [showError]="true" data-testid="approval-new-content-error">{{ 'approvals.new.stepErrors.content' | translate }}</ignt-field-error>
-            }
-          </section>
+          <ng-container *ngTemplateOutlet="contentStep"></ng-container>
       }
 
       @case ('alerts') {
@@ -319,14 +206,6 @@
             <!-- Summary as plain label/value items (no table box); labels use the "Pending" label type of the launches list. -->
             <dl class="approval-new__summary" data-testid="approval-new-summary">
               <div class="approval-new__summary-item">
-                <dt>{{ 'approvals.new.summary.type' | translate }}</dt>
-                <dd>{{ 'approvals.new.metadata.category.options.' + form.controls.category.value | translate }}</dd>
-              </div>
-              <div class="approval-new__summary-item">
-                <dt>{{ 'approvals.new.summary.subtype' | translate }}</dt>
-                <dd>{{ 'approvals.new.metadata.subtype.options.' + form.controls.subtype.value | translate }}</dd>
-              </div>
-              <div class="approval-new__summary-item">
                 <dt>{{ 'approvals.new.summary.title' | translate }}</dt>
                 <dd>{{ form.controls.title.value }}</dd>
               </div>
@@ -357,48 +236,54 @@
                 }
               }
 
-              @if (summaryLinks().length) {
-                <div class="approval-new__summary-item approval-new__summary-item--wide">
-                  <dt>{{ 'approvals.new.summary.links' | translate }}</dt>
-                  <dd>
-                    <ul class="approval-new__summary-links">
-                      @for (link of summaryLinks(); track link.url) {
-                        <li>
-                          <span class="approval-new__summary-link-title">
-                            @if (link.description) {
-                              <span class="approval-new__summary-link-name">{{ link.description }}</span>
-                            } @else {
-                              <!-- No display name: the URL stays a plain link, not a bold title. -->
-                              <span class="approval-new__summary-url approval-new__summary-url--title">{{ link.url }}</span>
+              <!-- One card per approval that will be created; title, dates, campaign and notifications are shared. -->
+              <div class="approval-new__summary-item approval-new__summary-item--wide">
+                <dt>{{ 'approvals.new.summary.approvalsToCreate' | translate: { count: selectedSubtypes().length } }}</dt>
+                <dd>
+                  <div class="approval-new__summary-cards" data-testid="approval-new-summary-cards">
+                    @for (subtype of selectedSubtypes(); track subtype) {
+                      <ignt-card padding="medium" [attr.data-testid]="'approval-new-summary-card-' + subtype">
+                        <ignt-card-header
+                          [title]="'approvals.new.metadata.subtype.options.' + subtype | translate"
+                          [description]="'approvals.new.metadata.category.options.' + categoryOf(subtype) | translate"
+                        />
+                        @if (isUrlBased(subtype)) {
+                          <ul class="approval-new__summary-links">
+                            @for (link of linksFor(subtype); track link.url) {
+                              <li>
+                                <span class="approval-new__summary-link-title">
+                                  @if (link.description) {
+                                    <span class="approval-new__summary-link-name">{{ link.description }}</span>
+                                  } @else {
+                                    <!-- No display name: the URL stays a plain link, not a bold title. -->
+                                    <span class="approval-new__summary-url approval-new__summary-url--title">{{ link.url }}</span>
+                                  }
+                                  <ignt-tag sentiment="sharp" variant="outline">{{ 'approvals.new.payload.urls.modeTag.' + link.mode | translate }}</ignt-tag>
+                                </span>
+                                @if (link.description) {
+                                  <span class="approval-new__summary-url">{{ link.url }}</span>
+                                }
+                              </li>
                             }
-                            <ignt-tag sentiment="sharp" variant="outline">{{ 'approvals.new.payload.urls.modeTag.' + link.mode | translate }}</ignt-tag>
-                          </span>
-                          @if (link.description) {
-                            <span class="approval-new__summary-url">{{ link.url }}</span>
-                          }
-                        </li>
-                      }
-                    </ul>
-                  </dd>
-                </div>
-              }
-
-              @if (uploadCount() || hasZiflowFolder()) {
-                <div class="approval-new__summary-item approval-new__summary-item--wide">
-                  <dt>{{ 'approvals.new.summary.uploads' | translate }}</dt>
-                  <dd data-testid="approval-new-summary-uploads">
-                    @if (uploadCount()) {
-                      {{ 'approvals.new.summary.fileCount' | translate: { count: uploadCount() } }}
+                          </ul>
+                        } @else {
+                          <p class="approval-new__summary-uploads" data-testid="approval-new-summary-uploads">
+                            @if (uploadCount()) {
+                              {{ 'approvals.new.summary.fileCount' | translate: { count: uploadCount() } }}
+                            }
+                            @if (uploadCount() && hasZiflowFolder()) {
+                              ·
+                            }
+                            @if (hasZiflowFolder()) {
+                              {{ 'approvals.new.summary.ziflowFolder' | translate }}
+                            }
+                          </p>
+                        }
+                      </ignt-card>
                     }
-                    @if (uploadCount() && hasZiflowFolder()) {
-                      ·
-                    }
-                    @if (hasZiflowFolder()) {
-                      {{ 'approvals.new.summary.ziflowFolder' | translate }}
-                    }
-                  </dd>
-                </div>
-              }
+                  </div>
+                </dd>
+              </div>
 
               @if (reviewRecipients(); as recipients) {
                 <div class="approval-new__summary-item approval-new__summary-item--wide">
@@ -443,6 +328,138 @@
       }
     }
 
+    <ng-template #contentStep>
+          <!-- One section per picked type, all on one page. The Event URL has a screen of its own when it goes with marketing types. -->
+          <section class="approval-new__section approval-new__content-sections" data-testid="approval-new-step-configure">
+            @for (subtype of subtypesForStep(currentStep()); track subtype) {
+              <div class="approval-new__content-section" [attr.data-testid]="'approval-new-section-' + subtype">
+                @if (isUrlBased(subtype)) {
+                  <app-subtype-payload-editor
+                    [subtype]="subtype"
+                    [title]="'approvals.new.payload.sectionTitle.' + subtype | translate"
+                    [partnerId]="partnerId()"
+                    [launchId]="directoryProjectId()"
+                    [form]="payloadFormFor(subtype)"
+                    data-testid="approval-new-subtype-payload"
+                  ></app-subtype-payload-editor>
+                } @else {
+                  <ng-template #stepGuide>
+                    <aside class="approval-new__guide" data-testid="approval-new-guide">
+                      <span class="approval-new__guide-title">{{ 'approvals.new.guide.title' | translate }}</span>
+                      <p class="approval-new__guide-text">{{ 'approvals.new.guide.' + subtype | translate }}</p>
+                    </aside>
+                  </ng-template>
+                  <app-section-header
+                    [title]="'approvals.new.payload.sectionTitle.' + subtype | translate"
+                    [description]="hasAssetTabs() ? '' : ('approvals.new.guide.' + subtype | translate)"
+                    [count]="uploadCount() || null"
+                  />
+                  @if (partnerId()) {
+                    <ng-template #manualUpload>
+                      <app-fz-upload
+                        [enableComputer]="true"
+                        [enableDrive]="true"
+                        [enablePaste]="true"
+                        [enableDriveFolders]="true"
+                        [expandDirectories]="true"
+                        [formatsLabel]="mediaFormatsLabel"
+                        [mutuallyExclusive]="true"
+                        [accept]="mediaAccept"
+                        [acceptedMimeTypes]="mediaMimeTypes"
+                        [fileCommit]="assetCommit"
+                        [driveCommit]="validateDrive"
+                        [downloadDriveSelections]="true"
+                        [previewResolver]="previewAsset"
+                        [urlParser]="parseDriveUrl"
+                        (itemsChange)="onUploadItemsChange($event)"
+                        data-testid="approval-new-upload"
+                      />
+                      @if (drivePreflightSummaries().length) {
+                        <div class="approval-new__drive-preflight-list" data-testid="approval-new-drive-preflight">
+                          @for (summary of drivePreflightSummaries(); track summary.driveFileId) {
+                            <article class="approval-new__drive-preflight-card" data-testid="approval-new-drive-preflight-card">
+                              <p class="approval-new__drive-preflight-title">{{ summary.name }}</p>
+                              <p class="approval-new__drive-preflight-text">
+                                @if (summary.mimeType === driveFolderMimeType) {
+                                  {{
+                                    'approvals.new.upload.drivePreflightReadyFolder'
+                                      | translate: { acceptedCount: summary.acceptedCount, discoveredCount: summary.discoveredCount }
+                                  }}
+                                } @else {
+                                  {{ 'approvals.new.upload.drivePreflightReadyFile' | translate }}
+                                }
+                              </p>
+                              @if (summary.skippedCount) {
+                                <p class="approval-new__drive-preflight-warning">
+                                  {{
+                                    'approvals.new.upload.drivePreflightSkipped'
+                                      | translate
+                                        : {
+                                            skippedCount: summary.skippedCount,
+                                            files: summary.skippedFiles.join(', '),
+                                            formats: summary.acceptedExtensions.join(', '),
+                                          }
+                                  }}
+                                </p>
+                              }
+                              @if (summary.acceptedFiles.length) {
+                                <app-approval-drive-file-tree
+                                  [files]="summary.acceptedFiles"
+                                  [rootUrl]="summary.rootUrl ?? null"
+                                  [selectedDriveFileIds]="summary.selectedChildDriveFileIds"
+                                  (selectionChange)="onDriveFileSelectionChange(summary.driveFileId, $event)"
+                                />
+                              }
+                            </article>
+                          }
+                        </div>
+                      }
+                    </ng-template>
+
+                    @if (hasAssetTabs()) {
+                      <ignt-tabs
+                        [keepAlive]="true"
+                        [selectedIndex]="activeAssetTab()"
+                        (selectedIndexChange)="activeAssetTab.set($event)"
+                        data-testid="approval-new-asset-tabs"
+                      >
+                        <ignt-tabs-item [label]="'approvals.new.upload.assetTabs.ziflow' | translate">
+                          <div class="approval-new__tab-body">
+                            <app-approval-ziflow-folder-picker
+                              [partnerId]="partnerId()"
+                              [projectId]="directoryProjectId()"
+                              [selectedFolder]="form.controls.ziflowFolder.value"
+                              (selectionChange)="onZiflowFolderChange($event)"
+                              data-testid="approval-new-ziflow-picker"
+                            />
+                          </div>
+                        </ignt-tabs-item>
+                        <ignt-tabs-item [label]="'approvals.new.upload.assetTabs.manual' | translate">
+                          <div class="approval-new__tab-body">
+                            <ng-container *ngTemplateOutlet="stepGuide"></ng-container>
+                            <ng-container *ngTemplateOutlet="manualUpload"></ng-container>
+                          </div>
+                        </ignt-tabs-item>
+                      </ignt-tabs>
+                    } @else {
+                      <ng-container *ngTemplateOutlet="manualUpload"></ng-container>
+                    }
+                  } @else {
+                    <p class="approval-new__hint" data-testid="approval-new-upload-placeholder">
+                      {{ 'approvals.new.upload.hint' | translate }}
+                    </p>
+                  }
+                }
+                @if (sectionMissing(subtype)) {
+                  <ignt-field-error [showError]="true" [attr.data-testid]="'approval-new-content-error-' + subtype">
+                    {{ (isUrlBased(subtype) ? 'approvals.new.stepErrors.sectionUrls' : 'approvals.new.stepErrors.sectionFiles') | translate }}
+                  </ignt-field-error>
+                }
+              </div>
+            }
+          </section>
+    </ng-template>
+
     @if (error(); as errorKey) {
       <p class="approval-new__error" data-testid="approval-new-error">
         {{ 'approvals.new.errors.' + errorKey | translate }}
@@ -467,7 +484,7 @@
 
     @if (!created()) {
       <app-step-action-bar
-        [primaryLabel]="(isLastStep() ? 'approvals.new.actions.submit' : 'approvals.new.actions.next') | translate"
+        [primaryLabel]="(isLastStep() ? (selectedSubtypes().length > 1 ? 'approvals.new.actions.submitMany' : 'approvals.new.actions.submit') : 'approvals.new.actions.next') | translate: { count: selectedSubtypes().length }"
         [primaryDisabled]="submitting()"
         [showBack]="!isFirstStep()"
         [busy]="submitting()"

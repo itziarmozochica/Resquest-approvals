@@ -3,7 +3,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 
 import { DesignFeedbackKind, DesignFeedbackService } from './design-feedback.service';
-import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-role.service';
+import { DESIGN_VIEWER_ROLES, DesignViewerRoleService, LOCKED_VIEWER_ROLE } from './design-viewer-role.service';
 
 @Component({
   selector: 'app-design-viewer-role-toggle',
@@ -30,6 +30,8 @@ import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-ro
         (dblclick)="resetPosition()"
         >⠿</span
       >
+      <!-- A shared build locked to one role hides the role switcher. -->
+      @if (!lockedRole) {
       <span class="role-toggle__label">View as</span>
       @for (option of options; track option.value) {
         <button
@@ -44,6 +46,7 @@ import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-ro
         </button>
       }
       <span class="role-toggle__divider" aria-hidden="true"></span>
+      }
       <!-- Feedback: point at any part of the screen and leave a comment (listed on the handoff's Versions page). -->
       <button
         type="button"
@@ -124,6 +127,7 @@ import { DESIGN_VIEWER_ROLES, DesignViewerRoleService } from './design-viewer-ro
 export class DesignViewerRoleToggleComponent {
   protected readonly service = inject(DesignViewerRoleService);
   protected readonly options = DESIGN_VIEWER_ROLES;
+  protected readonly lockedRole = LOCKED_VIEWER_ROLE;
   readonly #feedback = inject(DesignFeedbackService);
   readonly #active = signal<DesignFeedbackKind | null>(null);
   protected readonly feedbackActive = computed(() => this.#active() === 'feedback');

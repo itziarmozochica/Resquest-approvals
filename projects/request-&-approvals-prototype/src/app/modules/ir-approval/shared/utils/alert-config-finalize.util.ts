@@ -120,11 +120,9 @@ function buildTargetsFromDeliveryMap(
         const mentionUserId = slackMemberIdForAlertDirectoryRow(row, overrides);
         slack.push({ kind: 'channel', channelId, locale, mentionUserId: mentionUserId ?? undefined });
       } else {
-        const userId = slackMemberIdForAlertDirectoryRow(row, overrides);
-        if (!userId) {
-          errors.push(`slack_dm_missing_user:${row.emailNorm}`);
-          continue;
-        }
+        // Choosing Slack is enough: the person's Slack user is linked to their account internally, so a missing
+        // member ID is resolved from the email instead of asking for it (design, 21 Dec 2026).
+        const userId = slackMemberIdForAlertDirectoryRow(row, overrides) ?? `email:${row.emailNorm}`;
         slack.push({ kind: 'dm', userId, locale });
       }
     }
