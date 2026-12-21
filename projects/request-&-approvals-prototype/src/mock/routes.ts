@@ -143,7 +143,7 @@ export const mockRoutes: MockRoute[] = [
       ok({
         hub_permissions_enabled: false,
         partner_entries: alertDirectoryPartners.map(email => ({ email_display: email, email_norm: email, slack_user_id: null as string | null })),
-        pm_entries: [{ email_display: 'alex.moreno@example.com', email_norm: 'alex.moreno@example.com', slack_user_id: 'U0MOCKPM01' }],
+        pm_entries: [{ email_display: 'alex.moreno@feverup.com', email_norm: 'alex.moreno@feverup.com', slack_user_id: 'U0MOCKPM01' }],
       }),
   },
   // Made-up Slack channels so the Slack channel picker has something to choose.
@@ -245,10 +245,10 @@ export const mockRoutes: MockRoute[] = [
         launch_id: m[1] ?? body['launch_id'] ?? body['project_id'] ?? null,
         project_id: m[1] ?? body['project_id'] ?? null,
         status,
-        created_by: 'alex.moreno@example.com',
+        created_by: 'alex.moreno@feverup.com',
         created_at: now,
         updated_at: now,
-        timeline: [{ id: `tl-${Date.now()}`, status, author_email: 'alex.moreno@example.com', comment: 'Approval created', occurred_at: now }],
+        timeline: [{ id: `tl-${Date.now()}`, status, author_email: 'alex.moreno@feverup.com', comment: 'Approval created', occurred_at: now }],
       };
       approvals.unshift(created);
       return ok({ ...created, skipped_drive_files: [] });
@@ -295,10 +295,10 @@ export const mockRoutes: MockRoute[] = [
         launch_id: m[1] ?? body['launch_id'] ?? body['project_id'] ?? null,
         project_id: m[1] ?? body['project_id'] ?? null,
         status: 'PENDING',
-        created_by: 'alex.moreno@example.com',
+        created_by: 'alex.moreno@feverup.com',
         created_at: now,
         updated_at: now,
-        timeline: [{ id: `tl-${Date.now()}`, status: 'PENDING', author_email: 'alex.moreno@example.com', comment: 'Request created', occurred_at: now }],
+        timeline: [{ id: `tl-${Date.now()}`, status: 'PENDING', author_email: 'alex.moreno@feverup.com', comment: 'Request created', occurred_at: now }],
       };
       informationRequests.unshift(created);
       return ok(created);

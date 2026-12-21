@@ -29,7 +29,7 @@ import { faEnvelope } from '@fortawesome/pro-regular-svg-icons';
 import { SlackChannel } from '@fz-original/app/shared/services/slack-channels/slack-channels.model';
 import { SlackChannelsService } from '@fz-original/app/shared/services/slack-channels/slack-channels.service';
 import { SlackUserIdOverrideService } from '@fz-original/app/shared/services/slack-user-id-override/slack-user-id-override.service';
-import { IgntSwitchComponent, IgntButtonComponent, IgntDialogModule, IgntDialogService, IgntTooltipDirective, type IgntDialogRef } from '@ignite/common';
+import { IgntCardComponent, IgntEmptyStateComponent, IgntPillButtonComponent, type IgntPillButtonIcon, IgntSwitchComponent, IgntButtonComponent, IgntDialogModule, IgntDialogService, IgntTooltipDirective, type IgntDialogRef } from '@ignite/common';
 import { IgntCheckboxComponent } from '@ignite/legacy/components/ignt-checkbox/ignt-checkbox.component';
 import { IgntIconButtonComponent } from '@ignite/legacy/components/ignt-icon-button/ignt-icon-button.component';
 import { IgntInputFieldComponent } from '@ignite/legacy/components/ignt-input-field/ignt-input-field.component';
@@ -102,6 +102,21 @@ const OWNER_GROUP_LABEL_KEYS: Record<OwnerRole, string> = {
   growth: 'alertConfigForm.people.groupGrowth',
   marketing: 'alertConfigForm.people.groupMarketing',
 };
+// DESIGN SHORTCUT, NOT PART OF THE TASK: made-up "people you add most often" per group; the real list would come
+// from the recipients this user picked in their last requests and approvals. Growth has none on purpose.
+const RECENT_PEOPLE_BY_GROUP: Readonly<Partial<Record<OwnerRole | 'partner', ReadonlyArray<string>>>> = {
+  partner: ['ana.garcia@partner.example.com', 'laura.martin@partner.example.com'],
+  pm: ['carlos.ortega@feverup.com'],
+  marketing: ['lucia.vidal@feverup.com', 'diego.ramos@feverup.com', 'marta.soler@feverup.com'],
+};
+/** Fever people are reached on Slack by default (their Slack user is linked to their feverup.com account). */
+function isFeverEmail(emailNorm: string): boolean {
+  return emailNorm.endsWith('@feverup.com');
+}
+function defaultFeverDelivery(emailNorm: string): Partial<RecipientDelivery> {
+  return isFeverEmail(emailNorm) ? { slack: true, slackDelivery: 'individual' } : { email: true };
+}
+const DEFAULT_GROWTH_EMAIL = 'nora.castillo@feverup.com';
 const FEVER_ACCOUNT_REGEX = /^[^\s@]+@feverup\.com$/i;
 
 /** One person in the unified "People to notify" list (list layout). */
@@ -117,6 +132,8 @@ export interface NotifyPerson {
 export interface NotifyPeopleGroup {
   kind: OwnerRole | 'partner';
   labelKey: string;
+  /** Description under the title of a required group ("Add at least one…"); it turns into an error when missing. */
+  hintKey: string;
   required: boolean;
   /** Required role with nobody notified by email or Slack. */
   missing: boolean;
@@ -151,6 +168,9 @@ interface RecipientsSnapshot {
     RecipientDeliveryTableComponent,
     FeverContactPickerComponent,
     SectionHeaderComponent,
+    IgntPillButtonComponent,
+    IgntCardComponent,
+    IgntEmptyStateComponent,
   ],
   providers: [{ provide: NG_VALUE_ACCESSOR, multi: true, useExisting: forwardRef(() => AlertConfigFormComponent) }],
   selector: 'app-alert-config-form',
@@ -275,11 +295,14 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
   readonly availablePartnerRows = computed(() => {
     const added = this.addedPartnerEmails();
     const term = this.#modalSearch().trim().toLowerCase();
-    return this.partnerDirectory().filter(
-      row =>
-        !added.has(row.emailNorm) &&
-        (!term || row.emailDisplay.toLowerCase().includes(term) || this.personName(row).toLowerCase().includes(term)),
-    );
+    return this.partnerDirectory()
+      .filter(
+        row =>
+          !added.has(row.emailNorm) &&
+          (!term || row.emailDisplay.toLowerCase().includes(term) || this.personName(row).toLowerCase().includes(term)),
+      )
+      // Alphabetical by name, so a partner is found at a glance.
+      .sort((a, b) => this.personName(a).localeCompare(this.personName(b)));
   });
 
   openAddPartners(): void {
@@ -444,7 +467,7 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
     }));
   }
 
-  // The selection stays after a change, so the filled bulk selects show the value just applied.
+  // A bulk change completes the action: it is applied to everybody selected and the selection is cleared.
   #patchSelected(patchFor: (entry: RecipientDelivery | undefined) => Partial<RecipientDelivery>): void {
     const selected = this.selectedPeople();
     let partner = this.recipientDelivery();
@@ -462,6 +485,7 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
     }
     this.recipientDelivery.set(partner);
     this.pmRecipientDelivery.set(pm);
+    this.selectedPeople.set(new Set<string>());
     this.#emit();
   }
 
@@ -559,24 +583,61 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
       const people = this.people().filter(person => person.kind === 'pm' && person.role === role);
       const required = rules?.[role] === 'required';
       const notified = people.some(person => delivery[person.row.emailNorm]?.email === true || delivery[person.row.emailNorm]?.slack === true);
-      return { kind: role, labelKey: OWNER_GROUP_LABEL_KEYS[role], required, missing: required && !notified, people };
+      return { kind: role, labelKey: OWNER_GROUP_LABEL_KEYS[role], hintKey: `alertConfigForm.people.requiredHint.${role}`, required, missing: required && !notified, people };
     }).filter(group => group.people.length > 0 || group.required);
     const partners: NotifyPeopleGroup = {
       kind: 'partner',
       labelKey: 'alertConfigForm.people.groupPartner',
-      // At least one partner user is always needed (its own error sits under the list).
+      hintKey: 'alertConfigForm.people.requiredHint.partner',
+      // At least one partner user is always needed.
       required: true,
-      missing: false,
+      missing: !this.hasPartnerUser(),
       people: this.people().filter(person => person.kind === 'partner'),
     };
-    return [...owners, partners];
+    // Partner users first, then the launch owners.
+    return [partners, ...owners];
   });
+
+  readonly suggestionIcon: IgntPillButtonIcon = { name: 'plus', variant: 'light' };
+
+  /**
+   * Up to 3 people this user added most often lately for a group, to add with one click. Groups with no habitual
+   * people (e.g. Growth) get none, and people already in the list are left out.
+   */
+  suggestionsFor(kind: OwnerRole | 'partner'): { email: string; name: string }[] {
+    const added = new Set(this.people().map(person => person.row.emailNorm));
+    const directory = kind === 'partner' ? new Set(this.partnerDirectory().map(row => row.emailNorm)) : null;
+    return (RECENT_PEOPLE_BY_GROUP[kind] ?? [])
+      .filter(email => !added.has(email) && (!directory || directory.has(email)))
+      .slice(0, 3)
+      .map(email => ({ email, name: this.#nameFromEmail(email) }));
+  }
+
+  addSuggestedPerson(kind: OwnerRole | 'partner', email: string): void {
+    if (kind === 'partner') {
+      this.addedPartnerEmails.set(new Set([...this.addedPartnerEmails(), email]));
+      this.recipientDelivery.set(this.#applyPatch(this.recipientDelivery(), { emailNorm: email, patch: { email: true } }));
+    } else {
+      this.#addPmToList(email);
+      this.#setOwnerRole(email, kind);
+    }
+    this.#emit();
+  }
 
   /** First required launch owner role with nobody notified: blocks the step. */
   readonly missingOwnerRole = computed<OwnerRole | null>(() => {
-    const group = this.peopleGroups().find(candidate => candidate.missing);
+    const group = this.peopleGroups().find(candidate => candidate.missing && candidate.kind !== 'partner');
     return group && group.kind !== 'partner' ? group.kind : null;
   });
+  /** Groups show an empty-state box (title + what to add) when nobody is in them yet. */
+  hasEmptyState(_group: NotifyPeopleGroup): boolean {
+    // Every group (Partners, Partner managers, Growth, Marketing) uses the empty-state box; no hint under the title.
+    return true;
+  }
+  /** A required group with nobody, once Continue was refused: its description shows as an error. */
+  isGroupErrorVisible(group: NotifyPeopleGroup): boolean {
+    return this.#showValidationErrors() && group.missing;
+  }
   /** The required hint turns red once Continue was refused. */
   readonly isOwnerErrorVisible = computed(() => this.#showValidationErrors() && this.missingOwnerRole() !== null);
 
@@ -756,7 +817,7 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
     }
     const existing = this.pmRecipientDelivery()[norm];
     if (existing?.email !== true && existing?.slack !== true) {
-      this.pmRecipientDelivery.set(this.#applyPatch(this.pmRecipientDelivery(), { emailNorm: norm, patch: { email: true } }));
+      this.pmRecipientDelivery.set(this.#applyPatch(this.pmRecipientDelivery(), { emailNorm: norm, patch: defaultFeverDelivery(norm) }));
     }
     this.addedPmEmails.set(new Set([...this.addedPmEmails(), norm]));
   }
@@ -781,6 +842,12 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
     }
     this.#listPmSeeded = true;
     this.#addPmToList(email);
+    // DESIGN SHORTCUT, NOT PART OF THE TASK: a made-up Growth owner is already listed when the request shows Growth.
+    const growthRule = this.ownerRules()?.growth;
+    if (growthRule && growthRule !== 'hidden') {
+      this.#addPmToList(DEFAULT_GROWTH_EMAIL);
+      this.#setOwnerRole(DEFAULT_GROWTH_EMAIL, 'growth');
+    }
     this.#emit();
   }
 
@@ -992,7 +1059,7 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
       ]);
     }
     if (!this.pmRecipientDelivery()[norm]) {
-      this.pmRecipientDelivery.set({ ...this.pmRecipientDelivery(), [norm]: { email: true, locale: this.form.controls.locale.value } });
+      this.pmRecipientDelivery.set({ ...this.pmRecipientDelivery(), [norm]: { ...defaultFeverDelivery(norm), locale: this.form.controls.locale.value } });
     }
     this.#emit();
   }
@@ -1233,7 +1300,7 @@ export class AlertConfigFormComponent implements ControlValueAccessor, OnChanges
     if (!row || existing?.email === true || existing?.slack === true) {
       return;
     }
-    const slackOk = SLACK_USER_REGEX.test((row.slackUserId ?? '').trim().replace(MENTION_WRAPPERS, ''));
+    const slackOk = SLACK_USER_REGEX.test((row.slackUserId ?? '').trim().replace(MENTION_WRAPPERS, '')) || isFeverEmail(currentNorm);
     const entry: RecipientDelivery = slackOk
       ? { slack: true, slackDelivery: 'individual', locale: defaultLocale }
       : { email: true, locale: defaultLocale };

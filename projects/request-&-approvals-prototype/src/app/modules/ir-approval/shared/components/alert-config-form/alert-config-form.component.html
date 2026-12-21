@@ -194,7 +194,8 @@
           [selectedOption]="optionFor(validationModeSelectOptions, form.controls.validationMode.value)"
           [editable]="false"
           (selected)="pickOption('validationMode', $event)"
-          data-testid="alert-config-validation-mode"
+          [detachedPopup]="true"
+        data-testid="alert-config-validation-mode"
         />
       </section>
     }
@@ -222,14 +223,31 @@
     </div>
 
     <div class="alert-config-form__field">
-      <ignt-typeahead
-        [fieldLabel]="'alertConfigForm.frequency.label' | translate"
-        [options]="frequencySelectOptions"
-        [selectedOption]="optionFor(frequencySelectOptions, form.controls.frequency.value)"
-        [editable]="false"
-        (selected)="pickOption('frequency', $event)"
+      <!-- "Custom": the days field sits to the right of the frequency, on the same line. -->
+      <div class="alert-config-form__frequency-row">
+        <ignt-typeahead
+          class="alert-config-form__frequency-select"
+          [fieldLabel]="'alertConfigForm.frequency.label' | translate"
+          [options]="frequencySelectOptions"
+          [selectedOption]="optionFor(frequencySelectOptions, form.controls.frequency.value)"
+          [editable]="false"
+          (selected)="pickOption('frequency', $event)"
+          [detachedPopup]="true"
         data-testid="alert-config-frequency"
-      />
+        />
+        @if (showCustomDays()) {
+          <ignt-input-field
+            class="alert-config-form__custom-days"
+            id="alert-config-custom-days"
+            type="number"
+            formControlName="customReminderIntervalDays"
+            [label]="'alertConfigForm.customDays.label' | translate"
+          />
+        }
+      </div>
+      @if (showCustomDays() && form.errors?.['customDaysRange']) {
+        <p class="alert-config-form__error">{{ 'alertConfigForm.errors.customDaysRange' | translate }}</p>
+      }
     </div>
   </div>
 
@@ -249,22 +267,9 @@
         [options]="timezoneSelectOptions"
         [selectedOption]="optionFor(timezoneSelectOptions, form.controls.reminderTimezone.value)"
         (selected)="pickOption('reminderTimezone', $event)"
+        [detachedPopup]="true"
         data-testid="alert-config-timezone"
       />
-    </div>
-  }
-
-  @if (showCustomDays()) {
-    <div class="alert-config-form__field">
-      <ignt-input-field
-        id="alert-config-custom-days"
-        type="number"
-        formControlName="customReminderIntervalDays"
-        [label]="'alertConfigForm.customDays.label' | translate"
-      />
-      @if (form.errors?.['customDaysRange']) {
-        <p class="alert-config-form__error">{{ 'alertConfigForm.errors.customDaysRange' | translate }}</p>
-      }
     </div>
   }
 
@@ -395,16 +400,62 @@
               <span class="people-list__group-required" aria-hidden="true">*</span>
             }
           </span>
-          <!-- Launch owners (OPX-3532): a required role with nobody notified asks for one; red once Continue was refused. -->
-          @if (group.missing && group.kind !== 'partner') {
-            <p
-              class="people-list__group-missing"
-              [class.people-list__group-missing--error]="isOwnerErrorVisible()"
-              [attr.role]="isOwnerErrorVisible() ? 'alert' : null"
-              [attr.data-testid]="'alert-config-owner-required-' + group.kind"
+          <!-- Required groups say what they need under the title; once Continue is refused with nobody in it, the same text shows as an error. -->
+          @if (group.required && !hasEmptyState(group)) {
+            @if (isGroupErrorVisible(group)) {
+              <ignt-field-error
+                class="people-list__group-hint-error"
+                [showError]="true"
+                role="alert"
+                [attr.data-testid]="'alert-config-owner-required-' + group.kind"
+              >
+                {{ group.hintKey | translate }}
+              </ignt-field-error>
+            } @else {
+              <p class="people-list__group-missing" [attr.data-testid]="'alert-config-group-hint-' + group.kind">{{ group.hintKey | translate }}</p>
+            }
+          }
+          <!-- Partners and partner managers with nobody yet: an empty-state box holds what to add (red once Continue was refused). -->
+          @if (hasEmptyState(group) && group.people.length === 0) {
+            <!-- The whole box opens the Add people modal. -->
+            <ignt-card
+              padding="medium"
+              [isInteractive]="!disabled"
+              [ariaLabel]="'alertConfigForm.people.empty.' + group.kind | translate"
+              [hasError]="isGroupErrorVisible(group)"
+              (triggered)="openAddPeople()"
+              [attr.data-testid]="'alert-config-empty-' + group.kind"
             >
-              {{ 'alertConfigForm.people.ownerRequired' | translate: { role: (ownerRoleLabelKey(group.kind) | translate) } }}
-            </p>
+              <ignt-empty-state
+                size="small"
+                [headingLevel]="3"
+                [title]="'alertConfigForm.people.empty.' + group.kind | translate"
+                [description]="isGroupErrorVisible(group) ? undefined : (group.hintKey | translate)"
+              >
+                @if (isGroupErrorVisible(group)) {
+                  <ignt-field-error class="people-list__group-hint-error" [showError]="true" role="alert" [attr.data-testid]="'alert-config-owner-required-' + group.kind">
+                    {{ group.hintKey | translate }}
+                  </ignt-field-error>
+                }
+              </ignt-empty-state>
+            </ignt-card>
+          }
+          <!-- People this user adds most often to this group (max 3); none when there are no habitual ones. -->
+          @if (!disabled && suggestionsFor(group.kind); as suggestions) {
+            @if (suggestions.length) {
+              <div class="people-list__suggestions" [attr.data-testid]="'alert-config-suggestions-' + group.kind">
+                @for (suggestion of suggestions; track suggestion.email) {
+                  <ignt-pill-button
+                    size="medium"
+                    [label]="suggestion.name"
+                    [value]="suggestion.email"
+                    [icon]="suggestionIcon"
+                    (checkedChange)="addSuggestedPerson(group.kind, suggestion.email)"
+                    [attr.data-testid]="'alert-config-suggestion-' + suggestion.email"
+                  />
+                }
+              </div>
+            }
           }
           @if (group.people.length > 0) {
           <ul class="people-list__list">
@@ -567,11 +618,6 @@
           }
         </div>
       }
-    }
-    @if (isPartnerUserErrorVisible()) {
-      <ignt-field-error [showError]="true" role="alert" data-testid="alert-config-people-partner-required">
-        {{ 'alertConfigForm.people.partnerUserRequired' | translate }}
-      </ignt-field-error>
     }
   </div>
 </ng-template>

@@ -42,11 +42,12 @@ export function informationRequestOwnerRules(
   if (templateGroup === 'marketing') {
     return { pm: 'required', growth: 'hidden', marketing: 'required' };
   }
-  return { pm: 'shown', growth: 'hidden', marketing: 'hidden' };
+  // Design (21 Dec 2026): a partner manager (PM) is always required.
+  return { pm: 'required', growth: 'hidden', marketing: 'hidden' };
 }
 
 export function approvalOwnerRules(approvalType: string | null | undefined): OwnerSectionRules {
   return approvalType && MARKETING_APPROVAL_TYPES.has(approvalType)
-    ? { pm: 'shown', growth: 'hidden', marketing: 'required' }
-    : { pm: 'shown', growth: 'hidden', marketing: 'hidden' };
+    ? { pm: 'required', growth: 'hidden', marketing: 'required' }
+    : { pm: 'required', growth: 'hidden', marketing: 'hidden' };
 }

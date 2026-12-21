@@ -52,6 +52,8 @@ import {
 })
 export class SubtypePayloadEditorComponent {
   @Input() subtype = '';
+  /** Section title; New approval names each type's section («Landing page URLs», «Copies»…). */
+  @Input() title: string | null = null;
   @Input() partnerId: number | null = null;
   @Input() launchId: string | null = null;
   @Input({ required: true }) form: ApprovalSubtypePayloadFormGroup = buildSubtypePayloadForm();

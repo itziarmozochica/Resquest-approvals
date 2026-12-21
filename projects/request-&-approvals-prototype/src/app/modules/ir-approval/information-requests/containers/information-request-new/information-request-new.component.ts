@@ -205,7 +205,8 @@ export function dueDateRangeValidator(control: AbstractControl): ValidationError
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InformationRequestNewComponent {
-  readonly steps: WizardStep[] = ['context', 'details', 'alerts', 'review'];
+  // Details (customising the template questions) is gone: the new Quick Setup collects that information.
+  readonly steps: WizardStep[] = ['context', 'alerts', 'review'];
   readonly currentStep = signal<WizardStep>('context');
   readonly submitting = signal<boolean>(false);
   readonly created = signal<boolean>(false);
@@ -431,6 +432,11 @@ export class InformationRequestNewComponent {
       this.form.controls.templateKey.setValue(key);
       this.templateOverrides.set({});
     }
+  }
+
+  /** Event · Main event: the partner fills it in the Quick Setup. */
+  isMainEventRequest(): boolean {
+    return this.#templateKeyValue() === MAIN_EVENT_REQUEST_TEMPLATE_KEY;
   }
 
   // A quick-setup "Event · Main event" request must reach the hub without template_overrides.
